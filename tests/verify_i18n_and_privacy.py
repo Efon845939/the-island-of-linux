@@ -1,9 +1,11 @@
 """Verify 10-language I18n support, English default, and Game Mode IP privacy masking."""
 import os
+import shutil
 import sys
+import tempfile
 from pathlib import Path
 
-os.environ.update(QT_QPA_PLATFORM="offscreen", QT_QUICK_BACKEND="software")
+os.environ.update(QT_QPA_PLATFORM="offscreen", QT_QUICK_BACKEND="software", QT_QUICK_CONTROLS_STYLE="Basic")
 
 from PySide6.QtCore import QUrl, QMetaObject, Q_ARG, qInstallMessageHandler
 from PySide6.QtGui import QGuiApplication
@@ -12,6 +14,13 @@ from PySide6.QtQuick import QQuickItem, QQuickWindow
 
 ROOT = Path(__file__).resolve().parents[1]
 UI = ROOT / "com.arvin.dynamicisland/contents/ui"
+_tmp_ui_ctx = None
+if not (UI / "native/libislandglass.so").exists():
+    _tmp_ui_ctx = tempfile.TemporaryDirectory()
+    _sb = Path(_tmp_ui_ctx.name) / "ui"
+    shutil.copytree(UI, _sb, ignore=shutil.ignore_patterns("native"))
+    shutil.copytree(ROOT / "tests/offscreen/native_stub", _sb / "native")
+    UI = _sb
 
 msgs = []
 qInstallMessageHandler(lambda k, c, m: msgs.append(str(m)))

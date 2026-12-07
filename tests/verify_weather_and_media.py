@@ -1,10 +1,12 @@
 """Verify location-aware / clickable multi-day weather and non-live VOD (Disney+) media handling."""
 import json
 import os
+import shutil
 import sys
+import tempfile
 from pathlib import Path
 
-os.environ.update(QT_QPA_PLATFORM="offscreen", QT_QUICK_BACKEND="software")
+os.environ.update(QT_QPA_PLATFORM="offscreen", QT_QUICK_BACKEND="software", QT_QUICK_CONTROLS_STYLE="Basic")
 
 from PySide6.QtCore import QUrl, qInstallMessageHandler
 from PySide6.QtGui import QGuiApplication
@@ -15,6 +17,13 @@ ROOT = Path(__file__).resolve().parents[1]
 PKG = ROOT / "com.arvin.dynamicisland/contents"
 UI = PKG / "ui"
 CODE = PKG / "code"
+_tmp_ui_ctx = None
+if not (UI / "native/libislandglass.so").exists():
+    _tmp_ui_ctx = tempfile.TemporaryDirectory()
+    _sb = Path(_tmp_ui_ctx.name) / "ui"
+    shutil.copytree(UI, _sb, ignore=shutil.ignore_patterns("native"))
+    shutil.copytree(ROOT / "tests/offscreen/native_stub", _sb / "native")
+    UI = _sb
 sys.path.insert(0, str(CODE))
 
 import linux_tools as lt  # noqa: E402
