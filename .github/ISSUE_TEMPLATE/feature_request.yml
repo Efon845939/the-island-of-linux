@@ -1,0 +1,25 @@
+name: Feature Request
+description: Suggest an improvement, new module, or language translation
+title: "[Feature]: "
+labels: ["enhancement"]
+body:
+  - type: textarea
+    id: need
+    attributes:
+      label: Problem or user need
+      description: Describe what workflow feels slow or missing on Linux today.
+    validations:
+      required: true
+  - type: textarea
+    id: proposal
+    attributes:
+      label: Proposed design or behavior
+      description: How should the Dynamic Island present or toggle this capability cleanly?
+    validations:
+      required: true
+  - type: checkboxes
+    id: checklist
+    attributes:
+      label: Modularity check
+      options:
+        - label: This can be cleanly toggled on/off in Configure Dynamic Island without slowing idle startup.

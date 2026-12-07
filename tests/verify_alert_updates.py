@@ -4,9 +4,10 @@ from pathlib import Path
 
 os.environ.update(QT_QPA_PLATFORM="offscreen", QT_QPA_PLATFORMTHEME="generic")
 
-from PySide6.QtCore import QUrl, qInstallMessageHandler
+from PySide6.QtCore import QEnum, QObject, QUrl, qInstallMessageHandler
 from PySide6.QtGui import QGuiApplication
-from PySide6.QtQml import QQmlEngine, QQmlComponent, QQmlExpression
+from PySide6.QtQml import QQmlComponent, QQmlEngine, QQmlExpression, qmlRegisterSingletonType
+import enum
 
 UI = Path(__file__).resolve().parents[1] / "com.arvin.dynamicisland/contents/ui"
 source = (UI / "main.qml").read_text()
@@ -101,6 +102,28 @@ messages = []
 qInstallMessageHandler(lambda kind, context, message: messages.append(message))
 app = QGuiApplication([])
 engine = QQmlEngine()
+# Register lightweight NotificationManager.Notifications enum stub so CI works without KDE Plasma system packages
+class _NotifStub(QObject):
+    @QEnum
+    class Roles(enum.IntEnum):
+        IdRole = 257
+        SummaryRole = 258
+        BodyRole = 259
+        ApplicationNameRole = 260
+        ApplicationIconNameRole = 261
+        OriginNameRole = 262
+        DesktopEntryRole = 263
+        CreatedRole = 264
+        ExpiredRole = 265
+        HasReplyActionRole = 266
+        ReplyPlaceholderTextRole = 267
+        ActionNamesRole = 268
+        ActionLabelsRole = 269
+        HintsRole = 270
+        UrlsRole = 271
+        Close = 1
+        GroupDisabled = 0
+qmlRegisterSingletonType(_NotifStub, "org.kde.notificationmanager", 1, 0, "Notifications")
 component = QQmlComponent(engine)
 component.setData(qml.encode(), QUrl.fromLocalFile(str(UI / "TestAlertUpdate.qml")))
 obj = component.create()

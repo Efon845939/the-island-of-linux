@@ -1,0 +1,8 @@
+blank_issues_enabled: false
+contact_links:
+  - name: Security Vulnerability Reporting
+    url: https://github.com/Efon845939/the-island-of-linux/blob/main/SECURITY.md
+    about: Please follow private vulnerability reporting instructions instead of opening a public issue.
+  - name: Support & Troubleshooting
+    url: https://github.com/Efon845939/the-island-of-linux/blob/main/SUPPORT.md
+    about: Diagnostics commands and common Plasma 6 Wayland fixes.

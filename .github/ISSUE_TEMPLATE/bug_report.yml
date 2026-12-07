@@ -1,0 +1,39 @@
+name: Bug Report
+description: Report a bug, UI glitch, or compositor issue in The Island of Linux
+title: "[Bug]: "
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thank you for reporting a bug! Please check `docs/TROUBLESHOOTING.md` first and **never paste personal IPs, OAuth tokens, or home paths**.
+  - type: textarea
+    id: description
+    attributes:
+      label: What happened?
+      description: Clear summary of the bug and what you expected to happen.
+    validations:
+      required: true
+  - type: textarea
+    id: reproduce
+    attributes:
+      label: Steps to reproduce
+      description: How can we reproduce the issue?
+      placeholder: |
+        1. Open Dynamic Island on KDE Plasma 6 Wayland
+        2. Trigger ...
+    validations:
+      required: true
+  - type: input
+    id: distro
+    attributes:
+      label: Distribution & Plasma version
+      placeholder: "Fedora 41 / Arch Linux · KDE Plasma 6.3 (Wayland)"
+    validations:
+      required: true
+  - type: textarea
+    id: logs
+    attributes:
+      label: Relevant logs (redacted)
+      description: Output of `journalctl --user -u plasma-plasmashell.service --since "5 minutes ago" --no-pager` (redact private details).
+      render: shell

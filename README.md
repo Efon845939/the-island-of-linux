@@ -1,73 +1,99 @@
-<div align="center">
-
-# The Island of Linux
-
-**A native KDE Plasma 6 Dynamic Island for Wayland — built with Qt 6, KF6 Glass Compositing, and hardened local daemons.**
-
-[![KDE Plasma 6](https://img.shields.io/badge/KDE_Plasma-6.0%2B-1d99f3?style=for-the-badge&logo=kde&logoColor=white)](https://kde.org/plasma-desktop/)
-[![Wayland](https://img.shields.io/badge/Wayland-Native-yellow?style=for-the-badge&logo=wayland&logoColor=black)](https://wayland.freedesktop.org/)
-[![Fedora](https://img.shields.io/badge/Fedora-41%2B-51a2da?style=for-the-badge&logo=fedora&logoColor=white)](#fedora-41--kde-plasma)
-[![Arch Linux](https://img.shields.io/badge/Arch_Linux-Supported-1793d1?style=for-the-badge&logo=archlinux&logoColor=white)](#arch-linux--cachyos--endeavouros)
-[![License: GPL v3](https://img.shields.io/badge/License-GPLv3-blue?style=for-the-badge)](LICENSE)
-
-[Showcase](#visual-showcase) · [Quick Install](#quick-install) · [Features](#feature-highlights) · [Customization](#full-customization--toggles) · [Safelock](#proactive-system-safelock) · [Security](SECURITY.md) · [Roadmap](#roadmap)
-
-<br />
-
-<img src="docs/images/hero-showcase.png" alt="The Island of Linux Overview" width="100%" />
-
-</div>
-
----
-
-## Why Another Widget?
-
-**The Island of Linux** replaces scattered trays, bulky OSDs, and separate utilities with a single hardware-accelerated Wayland pill anchored around your top panel edge:
-
-| Capability | What It Does |
-| :--- | :--- |
-| **Native Wayland Glass** | Custom C++ QML plugin (`libislandglass.so` via `KF6WindowSystem`) controls exact KWin blur regions and pointer input masks with spring animations. |
-| **Proactive Safelock** | Monitors **RAM, VRAM/GTT (`amdgpu`), GPU %, CPU load & thermals** every `1.5s`. Warns early (~29 GB / 32 GB) before freezing (`SIGSTOP`) runaway hogs at critical threshold and flushes disk buffers (`os.sync()`). |
-| **Calls & Live Notes** | Detects Zoom, Google Meet, Teams, Discord, and WhatsApp calls; includes floating **Screen Share Preview**, window MP4 recording, and headless **Buzz** live meeting notes. |
-| **Gaming Telemetry & HUD** | Auto-detects games via GameMode/Wine/Proton/native launchers and splits top-edge FPS, ping, fan RPM, GPU/CPU temp, and VRAM satellites. |
-| **Multi-Language UI** | Ships in **English** by default with **Auto (System) + 10 built-in languages** (`EN`, `TR`, `ES`, `FR`, `DE`, `PT`, `RU`, `ZH`, `JA`, `KO`) switchable live in Settings. |
-| **Everything Toggleable** | Modular toggles, custom city/auto-location weather, interactive 5-day forecasts, stream-safe Game Mode IP masking, and 100+ settings across 6 tabs. |
-
----
-
-## Visual Showcase
-
-### Dynamic Pills & Gaming Edge HUD
-> Compact idle clock, active WhatsApp/Discord voice participant pills with speaker waveform rings, and left/right Gaming HUD telemetry strips.
-
 <p align="center">
-  <img src="docs/images/showcase-pills.png" alt="Dynamic Pills and Game HUD" width="100%" />
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/assets/readme/logo-dark.svg">
+    <img src="docs/assets/readme/logo.svg" width="210" alt="The Island of Linux logo">
+  </picture>
 </p>
 
-### Active Calls, Voice Rosters & Recording
-> Unified call card with live speaker avatars, mic/cam toggles, floating screen-share preview button, and one-click window recording.
+<h1 align="center">The Island of Linux</h1>
 
 <p align="center">
-  <img src="docs/images/showcase-calls.png" alt="Discord and WhatsApp Active Call Cards" width="100%" />
+  One top-panel Dynamic Island doing the job of a dozen Linux desktop tools.<br>
+  Native KDE Plasma 6 glass, hardware Safelock, local AI &amp; modular controls.
 </p>
-
-### Media Player, Per-App Audio Routing, Calendar & Weather
-> MPRIS + browser timeline sync (`127.0.0.1:8974`), per-stream PipeWire device routing, Google Calendar agenda + hover card, and Open-Meteo forecasts.
 
 <p align="center">
-  <img src="docs/images/showcase-media-apps.png" alt="Media, Audio Mixer, Calendar, Weather" width="100%" />
+  <a href="#install">Install</a> ·
+  <a href="#everything-it-does">Features</a> ·
+  <a href="#private-by-default">Privacy</a> ·
+  <a href="CHANGELOG.md">Changelog</a> ·
+  <a href="docs/TROUBLESHOOTING.md">Troubleshooting</a> ·
+  <a href="SUPPORT.md">Support</a> ·
+  <a href="SECURITY.md">Security</a>
 </p>
-
-### System Safelock, RAM Process Manager & Quick Tools
-> Distro-native updates (`dnf5` / `pacman` / `flatpak`), cache cleaner, TCP/UDP port owner inspector, live hardware telemetry, and RAM-sorted Quick-Kill menu.
 
 <p align="center">
-  <img src="docs/images/showcase-system-tools.png" alt="Quick Tools, RAM Process Manager, System Telemetry" width="100%" />
+  <a href="https://github.com/Efon845939/the-island-of-linux/releases"><img src="https://img.shields.io/github/v/release/Efon845939/the-island-of-linux?label=release&color=4c8dff" alt="Latest release"></a>
+  <a href="https://github.com/Efon845939/the-island-of-linux/actions/workflows/ci.yml"><img src="https://img.shields.io/github/actions/workflow/status/Efon845939/the-island-of-linux/ci.yml?branch=main&label=ci" alt="CI status"></a>
+  <a href="#what-you-need"><img src="https://img.shields.io/badge/KDE_Plasma-6.0%2B_Wayland-black" alt="KDE Plasma 6.0+ on Wayland"></a>
+  <a href="#install"><img src="https://img.shields.io/badge/Distros-Fedora_%7C_Arch-51a2da" alt="Fedora and Arch Linux"></a>
+  <a href="LICENSE"><img src="https://img.shields.io/badge/license-GPL--3.0--or--later-blue" alt="License GPL 3.0 or later"></a>
 </p>
 
----
+<p align="center">
+  <img src="docs/assets/readme/panel-home.png" width="206" alt="Control Center card with sliders, recording indicator, and Spotify media playback">
+  <img src="docs/assets/readme/panel-sound.png" width="206" alt="Per-app PipeWire volume mixer with 200 percent boost and output routing">
+  <img src="docs/assets/readme/panel-game.png" width="206" alt="Game Mode panel showing FPS, CPU and GPU thermals, VRAM, and masked server region">
+  <img src="docs/assets/readme/panel-tools.png" width="206" alt="System Tools grid with Updates, Cache Cleaner, Processes, Ports, and System Monitor">
+</p>
 
-## Quick Install
+Per-app PipeWire volume mixing, a hardware-level system Safelock, Gaming HUD telemetry, interactive voice &amp; chat controls, clipboard history, an instant XDG launcher, location-aware weather, and a local AI workspace — behind one Wayland glass pill with **zero account, zero analytics, and zero telemetry**.
+
+## Customize and toggle everything
+
+Start with the full toolkit or turn individual modules on and off without touching config files. Reorder shortcut icons, adjust compact/expanded widths, tune liquid glass blur coverage, set custom Safelock RAM/thermal thresholds, or switch live between **English** (default), **Auto (System)**, and **10 languages** (`EN`, `TR`, `ES`, `FR`, `DE`, `PT`, `RU`, `ZH`, `JA`, `KO`).
+
+<p align="center">
+  <img src="docs/assets/readme/pills-strip.png" width="760" alt="Compact dynamic pills for idle clock, active media, Discord call controls, and live game telemetry">
+</p>
+
+## Everything it does
+
+### Sound
+
+- **Per-app PipeWire mixer.** Adjust volume per running app cleanly, boost quiet streams up to 200%, mute individually, or switch default sinks without extra audio drivers.
+- **Per-stream output routing.** Route Spotify through studio speakers while Discord stays on your headphones.
+- **Inline media player &amp; lyrics.** Control Spotify, Firefox/Zen, or any MPRIS player with album artwork, lyrics, Up Next queues, and optional localhost browser timeline sync (`127.0.0.1:8974`). Non-live streaming VODs (such as Disney+, Netflix, and Prime Video) display clean elapsed time or `—` instead of bogus live badges.
+
+### Know what your Linux PC is doing
+
+- **Proactive System Safelock (`island-resource-guard.service`).** Polls RAM, `amdgpu` VRAM/GTT via DRM sysfs + `/proc/<pid>/fdinfo`, CPU load saturation, and hardware temperatures. Raises non-destructive Stage-1 warnings (`2500 MB` free default) before issuing a recoverable Stage-2 `SIGSTOP` freeze + `os.sync()` on runaway leaks at critical pressure (`1024 MB` free), leaving `kwin_wayland`, `plasmashell`, and audio pipelines untouched.
+- **Quick Recovery &amp; Process Kill.** One-click **Resume (`SIGCONT`)**, **Kill (`SIGKILL`)**, or **Processes** menu grouped by app (`Zen Browser`, `Discord`, `WhatsApp`) sorted by live memory footprint.
+- **System Tools (`dnf5` / `pacman` / `flatpak`).** Check and trigger native package upgrades, inspect cache reclaim sizes, search/uninstall apps, and list listening TCP/UDP ports with owning PIDs.
+
+### Calls, notifications &amp; messaging
+
+- **Unified voice &amp; meeting controls.** Detects Discord, Google Meet, Zoom, Teams, and WhatsApp calls with speaker rosters, mic/cam toggles, floating **Screen Share Preview**, local MP4 window recording, and **Buzz** meeting notes.
+- **Smart alert stacking &amp; quoted replies.** Groups consecutive sender messages (WhatsApp Web &amp; Plasma alerts), displays link previews inside an isolated Chromium viewer, and lets you reply inline without switching windows.
+
+<p align="center">
+  <img src="docs/assets/readme/panel-calls.png" width="385" alt="Control Center during a Discord voice call with window recording and camera toggles">
+  <img src="docs/assets/readme/panel-reply.png" width="385" alt="Quoted WhatsApp notification card with inline reply field">
+</p>
+
+### Everyday tools, weather &amp; Game Mode
+
+- **Location-aware interactive 5-day weather.** Automatically resolves your city via HTTPS GeoIP (`ipwho.is` → `get.geojs.io` → timezone fallback) or custom city override in settings; click any forecast day card to inspect its detailed temperature, feels-like, min/max, humidity, wind, and precipitation chance.
+- **Gaming HUD &amp; stream-safe IP privacy.** Auto-detects Steam, Proton, Wine, LUTRIS, and GameMode sessions with split FPS, frame times, CPU/GPU thermals, VRAM bars, quick power profile switches, and **masked server IPs by default** (`showGameServerIp = false`).
+- **Instant XDG launcher &amp; clipboard history.** Search apps with keyboard navigation and filter clipboard text/images locally.
+
+<p align="center">
+  <img src="docs/assets/readme/panel-media.png" width="268" alt="Expanded Media card with artwork, timeline scrubbing, lyrics and Up Next queue">
+  <img src="docs/assets/readme/panel-weather.png" width="268" alt="Location-aware Open-Meteo Weather card with 5 interactive daily forecast tiles">
+  <img src="docs/assets/readme/panel-apps.png" width="268" alt="Instant XDG application launcher grid with live search filter">
+</p>
+
+### Local AI assistant
+
+- **Runs against your local LLM servers.** Connects to Ollama (`11434`), `llama.cpp` (`8080`), LM Studio (`1234`), or Jan (`1337`) on `localhost` with screen capture attachments and chat history.
+- **Sandboxed local file &amp; tool guardrails.** File reads/diffs work only inside explicitly approved folders with `O_NOFOLLOW` traversal checks, secret pattern exclusions (`*.env`, `*key*`, `*token*`), visual diff approval cards, and cloud-model tool blocks (`verify_assistant_security.py`).
+
+<p align="center">
+  <img src="docs/assets/readme/panel-safelock.png" width="385" alt="Proactive System Safelock alert pausing a memory-heavy task with Resume and Kill controls">
+  <img src="docs/assets/readme/panel-ai.png" width="385" alt="Local AI Assistant running Qwen locally via Ollama with autonomous guardrail toggle">
+</p>
+
+## Install
 
 > **Supported Platforms:** KDE Plasma `6.0+` on **Wayland** for **Fedora (41+)** and **Arch Linux** (vanilla Arch, CachyOS, EndeavourOS).
 
@@ -84,114 +110,76 @@ systemctl --user restart plasma-plasmashell.service
 ```
 
 <details>
-<summary><b>Installer Options & Distro-Specific Commands</b></summary>
+<summary><b>Installer options &amp; manual distro dependencies</b></summary>
 
-### Installer Flags
 ```bash
 ./install.sh -y                      # Non-interactive dependency install + native build + plasmoid setup
 ./install.sh --no-deps               # Skip dnf/pacman package installation
 ./install.sh --no-service            # Skip installing systemd user Safelock daemon
-./install.sh --with-control-center   # Also install standalone Control & Media Center desktop entries
+./install.sh --with-control-center   # Also register standalone Control & Media Center desktop entries
 ```
 
-### Fedora (41+ KDE Plasma)
+**Fedora (41+ KDE Plasma):**
 ```bash
 sudo dnf install -y \
   gcc-c++ python3 python3-psutil python3-pyside6 \
   qt6-qtbase-devel qt6-qtdeclarative-devel \
   kf6-kwindowsystem-devel libkscreen-devel \
   kf6-kcmutils qt6-qtmultimedia pipewire-utils
-
-python3 build_native.py && python3 install.py
 ```
 
-### Arch Linux / CachyOS / EndeavourOS
+**Arch Linux / CachyOS / EndeavourOS:**
 ```bash
 sudo pacman -S --needed --noconfirm \
   base-devel python python-psutil pyside6 \
   qt6-base qt6-declarative qt6-multimedia \
   kwindowsystem libkscreen pacman-contrib pipewire
-
-python3 build_native.py && python3 install.py
 ```
 
 </details>
 
----
-
-## Feature Highlights
-
-### Proactive System Safelock
-[`resource_guard.py`](com.arvin.dynamicisland/contents/code/resource_guard.py) runs as a lightweight `systemd --user` daemon (`island-resource-guard.service`) so rendering, compiling, or memory leaks never freeze your laptop hard:
-- **No False Positives on App Launch**: Opening heavy IDEs/apps with large initial allocations never triggers a freeze while free RAM headroom exists.
-- **Stage 1 — Early Warning** *(default `<= 2500 MB` free & climbing)*: Raises a non-destructive island warning showing top RAM consumers.
-- **Stage 2 — Critical Auto-Freeze** *(default `<= 1024 MB` free)*: Cleanly pauses (`SIGSTOP`) the single heaviest non-protected user process while leaving `kwin_wayland`, `plasmashell`, `pipewire`, and audio services untouched.
-- **VRAM / GTT / GPU & CPU Load Protection**: Scans `amdgpu` DRM sysfs + `/proc/<pid>/fdinfo` client allocations and sustained CPU load saturation (`load1 >= cpuCores * 1.4`).
-- **Pre-Freeze Flush (`os.sync()`)**: Flushes dirty page-cache buffers on critical pressure so atomic live meeting transcripts and app states survive emergencies.
-- **One-Tap Recovery Popup**: **Unfreeze** (`SIGCONT` + snooze), **Kill** (`SIGKILL`), or **Menu** (jumps directly to the RAM-sorted **Processes** list with unified app names like `WhatsApp`, `Discord`, `Zen Browser`).
-
-### Full Customization & Toggles
-Open **Configure Dynamic Island** to customize everything without editing files:
-
-| Settings Tab | Controls & Toggles |
-| :--- | :--- |
-| **General** | Language selector (`Auto (System)` + `English`, `Türkçe`, `Español`, `Français`, `Deutsch`, `Português`, `Русский`, `中文`, `日本語`, `한국어`). |
-| **Layout** | Expanded/compact widths & heights, scale (`80–120%`), corner radius, blur opacity & coverage, horizontal offset, idle auto-shrink delay, shortcut order, custom background image. |
-| **Content** | **Weather** (Auto IP Location or Custom City), clock, date, unread notification counter, CPU/RAM badge, camera/mic privacy dots, volume & screen/keyboard brightness sliders, media thumbnails & marquee speed. |
-| **Activity** | Replace Plasma OSDs cleanly or show compact glass OSDs, per-indicator toggles (volume, brightness, keyboard, fan, Aura, Caps Lock, mic), app/sender notification stacking, WhatsApp hover preview & custom chime. |
-| **Behavior** | **Safelock** master toggle, Auto-Freeze toggle, RAM Warn/Crit MB & Max Temp °C sliders · **Contexts** (Media, Game, Meeting, Study), **Game Server IP Privacy** (masks server IPs for streamers), Auto Buzz Notes, Auto Window Recording, **Game HUD**, **Screen Share Preview**, **Calendar Hover Card**, **Inline Web Preview** · Per-App Brightness, Low Power Mode, Touchpad Gestures. |
-| **Assistant** | Localhost LLM endpoint (`Ollama :11434`, `llama.cpp :8080`, `LM Studio :1234`, `Jan :1337`), model switcher, opt-in autonomous tool mode, XDG folder access controls (`Desktop`, `Documents`, `Downloads`). |
-
----
-
-## Security Architecture
-
-Security design and threat mitigations are documented in **[SECURITY.md](SECURITY.md)**. Core guarantees:
-- **Zero `shell=True`** in Python process wrappers; package updates/removals use strict regex allowlists, protected package guards, and `pkexec`.
-- **CSWSH & DoS-hardened Localhost WebSocket (`127.0.0.1:8974`)**: Rejects browser web-page `Origin` headers with `403 Forbidden`, caps frame/header/client limits, and handles malformed frames safely.
-- **Markup & URL Safety**: Notification, calendar, clipboard, and call UIs use `Text.PlainText` or HTML-escaped `LinkText.toStyledHtml()`; all external opens enforce strict `http://` / `https://` scheme validation.
-- **Local AI File Isolation**: Directory traversal (`O_NOFOLLOW`), secret filename blocks (`*key*`, `*token*`, `*.env`, `id_rsa*`), diff approval cards, and dangerous bash command guardrails.
-
----
-
-## Verification & Maintenance
-
-Run the test suite locally inside the repository:
+## Uninstall
 
 ```bash
-python3 tests/verify_security_hardening.py   # Privacy leak scan, CSWSH/DoS, exec guardrails, dynamic Safelock config
-python3 tests/verify_settings.py             # Schema defaults & 400+ settings bindings
-python3 tests/verify_config_props.py         # Plasma KCM property parity across all 6 tabs
-python3 tests/verify_resource_guard.py       # RAM/VRAM/CPU/Thermal Safelock + Island alert popup
-python3 tests/verify_i18n_and_privacy.py     # 10+1 I18n languages, English default & Game IP masking
-python3 tests/verify_weather_and_media.py    # Location-aware 5-day interactive weather & VOD handling
-python3 tests/verify_assistant_security.py   # Local AI model/tool sandboxing
-python3 tests/verify_file_tools.py           # Traversal, symlink, and diff verification (36 tests)
-```
-
-Live service check & clean uninstall:
-
-```bash
-systemctl --user status island-resource-guard.service plasma-plasmashell.service
+cd the-island-of-linux
 ./uninstall.sh
+systemctl --user restart plasma-plasmashell.service
 ```
 
----
+## Private by default
 
-## Roadmap
+**The Island of Linux** is local-first: zero accounts, zero analytics, and zero background telemetry. Every external call uses `https://` solely for visible features you enable (Open-Meteo weather forecasts, GeoIP auto-location when turned on, optional online artwork/metadata, or user-configured Calendar sync). Game server IPs remain hidden by default (`showGameServerIp = false`). Read the full breakdown in [`docs/PRIVACY.md`](docs/PRIVACY.md).
 
-Upcoming features and improvements planned next:
-- [ ] Optional standalone **Dynamic Dock** companion integration (`com.arvin.dynamicdock`)
-- [x] Multi-language UI switcher (`Auto` + 10 languages: `EN`, `TR`, `ES`, `FR`, `DE`, `PT`, `RU`, `ZH`, `JA`, `KO`)
-- [x] Location-aware & interactive 5-day Open-Meteo Weather Card + Game Server IP stream-privacy masking
-- [ ] NVIDIA & Intel `fdinfo` VRAM attribution parity alongside `amdgpu`
-- [ ] One-click Wayland compositor & KWin effect diagnostics inside Quick Tools
-- [ ] Dedicated Settings UI for custom theme accents & animation presets
+Desktop integrations (PipeWire audio, D-Bus notifications, MPRIS timelines, Wayland blur compositing, optional Safelock `SIGSTOP`, and localhost AI folders) are optional and toggleable. See [`docs/PERMISSIONS.md`](docs/PERMISSIONS.md) for what each subsystem accesses and what continues working without it.
 
-Contributions, bug reports, and feature ideas are welcome!
+## What you need
 
----
+- KDE Plasma `6.0+` running on **Wayland**
+- **Fedora 41+** or **Arch Linux** (CachyOS / EndeavourOS)
+- Qt 6, KDE Frameworks 6 headers (for building `libislandglass.so`), Python 3, `PySide6`, `psutil`
+
+### Build and verify locally
+
+```bash
+python3 build_native.py && python3 install.py
+for t in tests/verify_*.py; do python3 "$t" || exit 1; done
+```
+
+The [contributing guide](CONTRIBUTING.md) explains the QML/Python layout, localization (`I18n.js`), and verification suites (`verify_security_hardening.py`, `verify_settings.py`, `verify_config_props.py`, `verify_resource_guard.py`, `verify_i18n_and_privacy.py`, `verify_weather_and_media.py`, `verify_assistant_security.py`, `verify_file_tools.py`, `verify_alert_updates.py`).
+
+## When something misbehaves
+
+See [Troubleshooting](docs/TROUBLESHOOTING.md) for dotfiles backup hints, `libislandglass.so` rebuild steps after Qt6 upgrades, Safelock threshold tuning, and weather/browser timeline tips, or check [Support](SUPPORT.md).
+
+## Documentation
+
+- [Privacy](docs/PRIVACY.md) — what stays local vs what leaves your machine
+- [Permissions](docs/PERMISSIONS.md) — Linux subsystems and optional permissions explained
+- [Troubleshooting](docs/TROUBLESHOOTING.md) — common Plasma Wayland fixes & dotfiles guide
+- [Contributing](CONTRIBUTING.md) — local build, testing, and layout conventions
+- [Support](SUPPORT.md) — gathering diagnostic logs and filing issues
+- [Security](SECURITY.md) — defense-in-depth protections and vulnerability reporting
 
 ## License
 
-Licensed under the **GNU General Public License v3.0 or later (`GPL-3.0-or-later`)** — see [LICENSE](LICENSE) and [THIRD_PARTY.md](com.arvin.dynamicisland/THIRD_PARTY.md).
+Licensed under the [GNU General Public License v3.0 or later](LICENSE). The source code is covered by GPL-3.0-or-later; the project name, logo assets, and upstream branding are covered by [TRADEMARKS.md](TRADEMARKS.md).

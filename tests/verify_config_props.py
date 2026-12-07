@@ -2,8 +2,11 @@
 """Open each settings page the way Plasma's AppletConfiguration.open() does: initial properties "title" plus
 cfg_<key> and cfg_<key>Default for every key of main.xml. No page may warn about a missing or overriding property."""
 import os
+import shutil
+import tempfile
 os.environ.setdefault('QT_QPA_PLATFORM', 'offscreen')
 os.environ.setdefault('QT_QUICK_BACKEND', 'software')
+os.environ.setdefault('QT_QUICK_CONTROLS_STYLE', 'Basic')
 from pathlib import Path
 import xml.etree.ElementTree as ET
 from PySide6.QtCore import QUrl, qInstallMessageHandler
@@ -12,7 +15,16 @@ from PySide6.QtQml import QQmlEngine, QQmlComponent
 app = QGuiApplication([])
 messages: list[str] = []
 qInstallMessageHandler(lambda _kind, _context, message: messages.append(message))
-base = Path(__file__).resolve().parents[1] / 'com.arvin.dynamicisland/contents'
+repo = Path(__file__).resolve().parents[1]
+base = repo / 'com.arvin.dynamicisland/contents'
+ui_dir = base / 'ui'
+_tmp_ui_ctx = None
+if not (ui_dir / 'native/libislandglass.so').exists():
+    _tmp_ui_ctx = tempfile.TemporaryDirectory()
+    _sb = Path(_tmp_ui_ctx.name) / 'ui'
+    shutil.copytree(ui_dir, _sb, ignore=shutil.ignore_patterns('native'))
+    shutil.copytree(repo / 'tests/offscreen/native_stub', _sb / 'native')
+    ui_dir = _sb
 ns = {'k': 'http://www.kde.org/standards/kcfg/1.0'}
 props: dict = {}
 for entry in ET.parse(base / 'config/main.xml').findall('.//k:entry', ns):
@@ -21,10 +33,11 @@ for entry in ET.parse(base / 'config/main.xml').findall('.//k:entry', ns):
     props['cfg_' + entry.attrib['name']] = value
     props['cfg_' + entry.attrib['name'] + 'Default'] = value
 engine = QQmlEngine()
+engine.addImportPath(str(Path(__file__).resolve().parents[1] / 'tests/offscreen/stubs'))
 bad = ['does not have a property', 'overrides a member', 'Cannot assign', 'Could not set initial property']
 for page in ['Layout', 'Content', 'Activity', 'Assistant', 'Behavior']:
     messages.clear()
-    component = QQmlComponent(engine, QUrl.fromLocalFile(str(base / f'ui/config{page}.qml')))
+    component = QQmlComponent(engine, QUrl.fromLocalFile(str(ui_dir / f'config{page}.qml')))
     item = component.createWithInitialProperties({'title': page, **props})
     assert item is not None, '\n'.join(error.toString() for error in component.errors())
     found = [message for message in messages if any(term in message for term in bad)]
@@ -46,7 +59,7 @@ Loader {
         const changed = page.hasOwnProperty("cfg_sizeMode") && before != page.cfg_sizeMode && before.toString() != page.cfg_sizeMode.toString();
         return seen.concat([changed]).join(",");
     }
-}''' % str(base / 'ui/configLayout.qml').encode(), QUrl.fromLocalFile(str(base / 'ui/ApplyProbe.qml')))
+}''' % str(ui_dir / 'configLayout.qml').encode(), QUrl.fromLocalFile(str(ui_dir / 'ApplyProbe.qml')))
 loader = probe.create()
 assert loader is not None, '\n'.join(error.toString() for error in probe.errors())
 from PySide6.QtCore import QMetaObject, Q_RETURN_ARG, Q_ARG

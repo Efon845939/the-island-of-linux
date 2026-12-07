@@ -2,6 +2,7 @@
 """Verify ResourceGuardian prediction/SIGSTOP/thermal/actions + IslandScene resource alert UI."""
 import json
 import os
+import shutil
 import signal
 import subprocess
 import sys
@@ -195,10 +196,20 @@ from PySide6.QtQml import QQmlComponent, QQmlEngine  # noqa: E402
 from PySide6.QtQuick import QQuickItem, QQuickWindow  # noqa: E402
 from shiboken6 import delete  # noqa: E402
 
+os.environ.setdefault('QT_QUICK_CONTROLS_STYLE', 'Basic')
 app = QGuiApplication([])
 messages = []
 qInstallMessageHandler(lambda k, c, m: messages.append(m))
 engine = QQmlEngine()
+engine.addImportPath(str(BASE.parent / 'tests/offscreen/stubs'))
+_ui_dir = UI
+_tmp_ui_ctx = None
+if not (UI / 'native/libislandglass.so').exists():
+    _tmp_ui_ctx = tempfile.TemporaryDirectory()
+    _sb = Path(_tmp_ui_ctx.name) / 'ui'
+    shutil.copytree(UI, _sb, ignore=shutil.ignore_patterns('native'))
+    shutil.copytree(BASE.parent / 'tests/offscreen/native_stub', _sb / 'native')
+    _ui_dir = _sb
 comp = QQmlComponent(engine)
 qml = '''import QtQuick
 import "file://UI"
@@ -293,9 +304,9 @@ Window {
         alertExpanded: true
     }
 }
-'''.replace('file://UI', UI.as_uri())
+'''.replace('file://UI', _ui_dir.as_uri())
 
-comp.setData(qml.encode(), QUrl.fromLocalFile(str(UI / 'VerifyRgHarness.qml')))
+comp.setData(qml.encode(), QUrl.fromLocalFile(str(_ui_dir / 'VerifyRgHarness.qml')))
 win = comp.create()
 assert win, [e.toString() for e in comp.errors()]
 loop = QEventLoop(); QTimer.singleShot(60, loop.quit); loop.exec()
@@ -310,4 +321,6 @@ bad = [m for m in messages if any(s in m for s in ('ReferenceError', 'TypeError'
 assert not bad, bad
 win.close()
 delete(comp); delete(win); engine.collectGarbage(); app.processEvents(); delete(engine); app.processEvents()
+if _tmp_ui_ctx is not None:
+    _tmp_ui_ctx.cleanup()
 print('PASS: ResourceGuardian prediction/SIGSTOP/resume/thermal/kill + IslandScene Quick-Kill popup (0 errors)')

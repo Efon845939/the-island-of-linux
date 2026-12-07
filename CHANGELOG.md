@@ -1,0 +1,27 @@
+# Changelog
+
+All notable changes to **The Island of Linux** are documented in this file.
+
+The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and releases adhere to semantic versioning where practical alongside upstream KDE Plasma 6 releases.
+
+## [Unreleased]
+
+### Added
+- **Multi-language UI catalog (`I18n.js`):** English default (`uiLanguage = 1`) plus `Auto (System)` and 10 languages (`en`, `tr`, `es`, `fr`, `de`, `pt`, `ru`, `zh`, `ja`, `ko`) switchable live in **General** settings.
+- **Stream-safe Game Server IP privacy:** `showGameServerIp` defaults to `false`, masking raw IP addresses across Game Mode cards while retaining datacenter / session labels.
+- **Location-aware interactive 5-day Weather:** Auto IP location lookup (`ipwho.is` → `get.geojs.io` → timezone geocoding) or custom city override in **Content** settings, plus clickable forecast cards to inspect daily temperature, feels-like, min/max, humidity, wind, and precipitation probability in the hero view.
+- **CI & transparent documentation:** GitHub Actions test workflow (`ci.yml`), issue/PR templates, privacy breakdown ([`docs/PRIVACY.md`](docs/PRIVACY.md)), subsystem permissions guide ([`docs/PERMISSIONS.md`](docs/PERMISSIONS.md)), and troubleshooting notes ([`docs/TROUBLESHOOTING.md`](docs/TROUBLESHOOTING.md)).
+
+### Fixed
+- **Non-live VOD timeline handling:** Browser streaming players omitting `mpris:length` (such as Disney+, Netflix, and Prime Video) no longer falsely show a `● LIVE` badge or query unrelated YouTube trailer durations.
+- **Settings test hygiene:** `verify_settings.py` writes window grab previews to the system temp directory instead of the repository root and supports offscreen stubs in CI.
+
+## [1.0.0] — 2026-12-07
+
+### Highlights
+- **Native KDE Plasma 6 Wayland Dynamic Island:** Custom Qt6/KF6 blur and pointer input mask compositing (`libislandglass.so`).
+- **Two first-class distro installers (`install.sh`):** Automatic dependency resolution and build steps for Fedora 41+ (`dnf5`) and Arch Linux / CachyOS / EndeavourOS (`pacman`).
+- **Proactive System Safelock (`island-resource-guard.service`):** Background RAM/VRAM (`amdgpu`)/CPU/thermal watcher with early warnings, critical `SIGSTOP` auto-freeze, `os.sync()` buffer flush, and one-tap **Resume / Kill / Processes** alerts.
+- **Calls, Messaging & Live Previews:** Discord/Meet/Zoom/Teams call integration, WhatsApp Web inline quoted replies, floating screen-share preview, window MP4 recording, and local **Buzz** meeting notes.
+- **Media, Mixer, Launcher & Gaming HUD:** MPRIS controls with localhost WebNowPlaying browser timeline sync (`127.0.0.1:8974`), PipeWire per-app volume/output routing, XDG app launcher, clipboard manager, quick tools (`dnf5` / `pacman` / `flatpak`, port inspector, cache cleaner), local AI chat, and split top-edge Gaming HUD satellites.
+- **Security Hardening:** `shell=False` command execution, CSWSH `Origin` validation on localhost WebSockets, strict `http://`/`https://` URL checks, and `O_NOFOLLOW` AI file tool containment (`SECURITY.md`).

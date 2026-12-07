@@ -1,10 +1,13 @@
 #!/usr/bin/env python3
 """Load each settings page; check schema, ranges and configuration bindings."""
 import os
+import shutil
 os.environ.setdefault('QT_QPA_PLATFORM', 'offscreen')
 os.environ.setdefault('QT_QUICK_BACKEND', 'software')
+os.environ.setdefault('QT_QUICK_CONTROLS_STYLE', 'Basic')
 from pathlib import Path
 import re
+import tempfile
 import xml.etree.ElementTree as ET
 from PySide6.QtCore import QUrl, QTimer, QEventLoop, QMetaObject, Q_ARG, qInstallMessageHandler
 from PySide6.QtGui import QGuiApplication
@@ -15,10 +18,18 @@ messages: list[str] = []
 qInstallMessageHandler(lambda _kind, _context, message: messages.append(message))
 base = Path(__file__).resolve().parents[1]
 ui = base / 'com.arvin.dynamicisland/contents/ui'
+_tmp_ui_ctx = None
+if not (ui / 'native/libislandglass.so').exists():
+    _tmp_ui_ctx = tempfile.TemporaryDirectory()
+    _sb = Path(_tmp_ui_ctx.name) / 'ui'
+    shutil.copytree(ui, _sb, ignore=shutil.ignore_patterns('native'))
+    shutil.copytree(base / 'tests/offscreen/native_stub', _sb / 'native')
+    ui = _sb
 ns = {'k': 'http://www.kde.org/standards/kcfg/1.0'}
 schema = ET.parse(base / 'com.arvin.dynamicisland/contents/config/main.xml')
 entries = {entry.attrib['name']: entry for entry in schema.findall('.//k:entry', ns)}
 engine = QQmlEngine()
+engine.addImportPath(str(base / 'tests/offscreen/stubs'))
 count = 0
 for page in ['Layout', 'Content', 'Activity', 'Behavior']:
     path = ui / f'config{page}.qml'
@@ -49,7 +60,7 @@ for page in ['Layout', 'Content', 'Activity', 'Behavior']:
         assert item.property('cfg_' + key) == changed, key
         item.setProperty('cfg_' + key, expected)
         count += 1
-    window.grabWindow().save(str(base / f'preview-settings-{page.lower()}.png'))
+    window.grabWindow().save(str(Path(tempfile.gettempdir()) / f'preview-settings-{page.lower()}.png'))
     window.hide()
     item.setParentItem(None)
     item.deleteLater()

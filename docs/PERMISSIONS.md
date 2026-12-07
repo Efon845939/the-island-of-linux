@@ -1,0 +1,14 @@
+# Permissions & Desktop Subsystems
+
+Because **The Island of Linux** runs natively on KDE Plasma 6 Wayland, every capability relies on transparent Linux desktop APIs rather than proprietary kernel extensions. Every integration is optional or toggleable in **Configure Dynamic Island**.
+
+| Subsystem | Used By | What It Accesses | What Still Works Without It |
+| :--- | :--- | :--- | :--- |
+| **PipeWire / PulseAudio (`org.kde.plasma.private.volume`)** | **Sound Mixer & Pill Audio** | Master volume, microphone mute, per-app volume sliders (`0–200%`), and stream sink routing. | All other island modules (Clock, Weather, Calendar, Apps, Game HUD, Notifications) work normally. |
+| **D-Bus MPRIS2 + Optional Localhost WS (`127.0.0.1:8974`)** | **Media Card & Music Pill** | Track title, artist, album art, playback state, play/pause/next/previous, and scrubbed timeline sync for browsers. | Standard MPRIS desktop players (Spotify, VLC, MPV) work without the browser WebSocket bridge. |
+| **D-Bus Notifications (`org.kde.notificationmanager`)** | **Alert Popups, Stack & WhatsApp Replies** | Displays glass notification banners, groups chats by sender, and invokes D-Bus inline reply actions. | Turning off Plasma OSD replacement leaves stock KDE notifications intact. |
+| **KWin Wayland Blur & Window Compositing (`libislandglass.so`)** | **Island Glass & Pointer Masks** | Sets KDE blur regions and non-blocking Wayland input regions so clicks pass cleanly outside the pill/panel. | Without native blur headers compiled, fallback solid obsidian rendering remains functional. |
+| **Systemd User Service (`island-resource-guard.service`)** | **Proactive System Safelock** | Reads user-space RAM/VRAM (`amdgpu` DRM sysfs + `fdinfo`), CPU load, and `/sys/class/hwmon` temps; issues user-owned `SIGSTOP` / `SIGCONT` / `SIGKILL` to prevent hard OOM freezes. | Install with `./install.sh --no-service` or disable **Safelock** under **Behavior** settings. |
+| **PolicyKit (`pkexec`)** | **System Tools → Updates / Uninstaller** | Elevates only validated allowlisted package operations (`dnf5`, `pacman`, `flatpak`) when you explicitly click install/upgrade/remove. | Read-only package/port/process inspection works without root elevation. |
+| **Local AI Folder Allowlist (`O_NOFOLLOW`)** | **Local AI Assistant** | Read/write file tools only operate inside user-approved directories with hidden-dotfile & secret filename blocks and visual diff approval. Autonomous shell commands are disabled by default. | Pure Q&A chat works with zero folder permissions enabled. |
+| **Optional Browser Bridge & Screen Preview** | **WhatsApp Bridge / Calls / Recording** | Captures live Wayland PipeWire screen/window streams or reads chat previews when explicitly enabled. | Disable **WhatsApp Hover Preview** or **Screen Share Preview** under **Activity / Behavior**. |
