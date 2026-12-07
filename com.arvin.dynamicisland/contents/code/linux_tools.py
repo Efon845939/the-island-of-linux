@@ -1368,7 +1368,10 @@ def file_path(raw: Any, roots: list[str]) -> tuple[str, str]:
     # A relative path may belong to any folder: prefer the one where it exists.
     candidates.sort(key=lambda path: not os.path.lexists(path))
     for candidate in candidates:
-        real = os.path.realpath(candidate)
+        try:
+            real = os.path.realpath(candidate)
+        except OSError:
+            raise ValueError('Yol çözümlenemedi; bu arada değişmiş olabilir.') from None
         for root in roots:
             if real == root or real.startswith(root + os.sep):
                 relative = os.path.relpath(real, root)
