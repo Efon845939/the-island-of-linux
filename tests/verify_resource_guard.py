@@ -128,7 +128,8 @@ with tempfile.TemporaryDirectory(prefix='rg-test-') as tmp:
                      'cmd': 'ffmpeg -i frames/%04d.png out.mp4', 'rssMb': 1200.0, 'cpuTicks': 100 + tick * 1200,
                      'stopped': False, 'protected': False},
                 ]
-                with py_mock.patch.object(rg, 'read_meminfo', return_value=mem_57), \
+                with py_mock.patch.object(rg, 'CPU_CORES', 16), \
+                     py_mock.patch.object(rg, 'read_meminfo', return_value=mem_57), \
                      py_mock.patch.object(rg, 'read_temps', return_value=(80.2, 63.0)), \
                      py_mock.patch.object(rg, 'read_vram_and_gpu', return_value=gpu_render), \
                      py_mock.patch.object(rg, 'read_loadavg', return_value=25.4), \
