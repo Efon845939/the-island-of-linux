@@ -3,7 +3,14 @@
 # Supported distros: Fedora (41+) and Arch Linux (including CachyOS / EndeavourOS)
 set -euo pipefail
 
-REPO_DIR="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
+REPO_DIR="$(cd -- "$(dirname -- "${BASH_SOURCE[0]:-$0}")" 2>/dev/null && pwd || pwd)"
+if [[ ! -f "${REPO_DIR}/build_native.py" || ! -f "${REPO_DIR}/install.py" ]]; then
+    TMP_CLONE="$(mktemp -d)"
+    trap 'rm -rf "$TMP_CLONE"' EXIT
+    echo "==> Downloading The Island of Linux..."
+    git clone --depth 1 https://github.com/Efon845939/the-island-of-linux.git "$TMP_CLONE/repo"
+    exec bash "$TMP_CLONE/repo/install.sh" "$@"
+fi
 PLASMOID_ID="com.arvin.dynamicisland"
 TARGET_DIR="${HOME}/.local/share/plasma/plasmoids/${PLASMOID_ID}"
 SERVICE_NAME="island-resource-guard.service"

@@ -97,6 +97,14 @@ Start with the full toolkit or turn individual modules on and off without touchi
 
 > **Supported Platforms:** KDE Plasma `6.0+` on **Wayland** for **Fedora (41+)** and **Arch Linux** (vanilla Arch, CachyOS, EndeavourOS).
 
+One-line install (clones, builds `libislandglass.so`, installs the plasmoid and Safelock service):
+
+```bash
+curl -fsSL https://raw.githubusercontent.com/Efon845939/the-island-of-linux/main/install.sh | bash
+```
+
+Or clone and run manually:
+
 ```bash
 git clone https://github.com/Efon845939/the-island-of-linux.git
 cd the-island-of-linux
