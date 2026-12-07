@@ -1,0 +1,504 @@
+import QtQuick
+import QtQuick.Layouts
+import QtQuick.Controls as C
+import "IslandStyle.js" as Style
+import "I18n.js" as I18n
+import "native" as Native
+ColumnLayout {
+    id:chat
+    required property var rootItem
+    readonly property var assistant:rootItem.assistant
+    readonly property var conversation:assistant.messages.filter(m=>(m.role==="user" || m.role==="assistant") && !m.tool_calls && m.content)
+    // Saved chats list instead of the thread (same space, so the tab keeps its height).
+    property bool historyOpen:false
+    // Chat whose delete button was pressed once; a second press within 3 s deletes it.
+    property string armedChat:""
+    Timer {interval:3000;running:chat.armedChat!=="";onTriggered:chat.armedChat=""}
+    readonly property var trMonths:["Oca","Şub","Mar","Nis","May","Haz","Tem","Ağu","Eyl","Eki","Kas","Ara"]
+    function when(ms){
+        if(!ms)return "";
+        const d=new Date(ms);const now=new Date();
+        const day=new Date(now.getFullYear(),now.getMonth(),now.getDate()).getTime();
+        const clock=Qt.formatTime(d,"HH:mm");
+        if(ms>=day)return "Bugün "+clock;
+        if(ms>=day-86400000)return "Dün "+clock;
+        return d.getDate()+" "+trMonths[d.getMonth()]+(d.getFullYear()!==now.getFullYear()?" "+d.getFullYear():"")+" "+clock;
+    }
+    function serverLabel(id){const s=(assistant.servers||[]).find(x=>x.id===id);return s?s.name:id}
+    readonly property real fontScale:rootItem.setting("fontScale",115)/100
+    function fs(px){return Math.round(px*fontScale)}
+    // Black and white palette (Beşiktaş theme): near-black ground, grey panels, white accent.
+    readonly property color panel:Style.solidLow
+    readonly property color smoke:Style.solidHigh
+    readonly property color edge:Style.track
+    readonly property color gold:Style.gold
+    readonly property color steel:Style.textSecondary
+    readonly property color ink:Style.ink
+    readonly property color muted:Style.textTertiary
+    // Red only for real errors (Style.danger); everything else stays black and white.
+    readonly property color alert:Style.danger
+    spacing:10
+
+    // Icon-only control. Inline components cannot see this file's ids, so colours come from Style here.
+    component IconTap: C.AbstractButton {
+        id:tap
+        property string iconName:""
+        // Set instead of iconName for the chat glyphs (history, compose) IslandIcon lacks.
+        property string glyphName:""
+        property real iconRotation:0
+        property bool active:false
+        property bool reducedMotion:false
+        implicitWidth:30;implicitHeight:30
+        hoverEnabled:true
+        Accessible.name:text
+        scale:down?0.965:hovered?1.022:1
+        Behavior on scale {enabled:!tap.reducedMotion;SpringAnimation {spring:5;damping:0.8;mass:1}}
+        background:Rectangle {
+            radius:height/2
+            color:tap.down?Style.fillPress:tap.hovered || tap.visualFocus?Style.fillHover:Style.fill
+            border.width:tap.visualFocus?1.5:0
+            border.color:Style.gold
+            opacity:tap.enabled?1:0.4
+        }
+        contentItem:Item {
+            IslandIcon {visible:!tap.glyphName;anchors.centerIn:parent;width:16;height:16;rotation:tap.iconRotation;iconName:tap.iconName || "sparkles";tint:tap.active?Style.gold:Style.textSecondary;opacity:tap.enabled?1:0.4}
+            ChatGlyph {visible:!!tap.glyphName;anchors.centerIn:parent;width:16;height:16;iconName:tap.glyphName || "history";tint:tap.active?Style.gold:Style.textSecondary;opacity:tap.enabled?1:0.4}
+        }
+    }
+
+    // Runs the user's "AI Arka Planı Kapat" script. It force-closes running AI apps, so it takes two clicks.
+    Native.LinuxTools {id:aiCleaner;helper:Qt.resolvedUrl("../code/linux_tools.py");Component.onCompleted:refresh("aiclean")}
+    property bool cleanArmed:false
+    Timer {interval:3000;running:chat.cleanArmed;onTriggered:chat.cleanArmed=false}
+
+    Binding {target:chat.assistant;property:"composing";value:entry.activeFocus || entry.text.length>0}
+
+    RowLayout {
+        Layout.fillWidth:true;spacing:10
+        AiLogoMark {
+            objectName:"assistantHeaderLogo"
+            Layout.preferredWidth:22;Layout.preferredHeight:22
+            markSize:22
+            agent:"Ollama"
+            stateName:assistant.repairing?"command":"thinking"
+            animated:(assistant.busy || assistant.repairing) && !rootItem.reduceMotion
+            accentColor:assistant.busy || assistant.repairing?chat.gold:chat.steel
+        }
+        ColumnLayout {
+            Layout.fillWidth:true;spacing:2
+            Text {text:assistant.repairing?"Applying network repair…":assistant.busy && assistant.loadingModel?"Loading model…":assistant.busy?"Responding…":chat.historyOpen?I18n.t(rootItem,"ai.history"):I18n.t(rootItem,"ai.title");color:chat.ink;font.pixelSize:chat.fs(15);font.weight:Font.Medium}
+            Text {
+                Layout.fillWidth:true;color:chat.muted;font.pixelSize:chat.fs(10);elide:Text.ElideRight
+                // While the first reply byte is awaited the thread shows the wait; the header names the model.
+                text:assistant.busy && assistant.waitingFirst?assistant.model+" · local":assistant.status || (chat.historyOpen?(assistant.chats.length?assistant.chats.length+" local chats":I18n.t(rootItem,"ai.no_history"))
+                    :assistant.warming?"Loading model into memory…"
+                    :((assistant.serverName && assistant.serverName!=="Ollama"?assistant.serverName+" · ":"")+"Runs locally · Offline"+(assistant.autonomousMode?" · "+I18n.t(rootItem,"ai.auto_mode"):assistant.filesOpen?" · "+I18n.t(rootItem,"ai.folders_open",assistant.fileRoots.length):"")))
+            }
+        }
+        IconTap {
+            objectName:"assistantTerminalBtn"
+            text:I18n.t(rootItem,"ai.open_terminal");iconName:"terminal";reducedMotion:rootItem.reduceMotion
+            onClicked:assistant.openTerminal()
+        }
+        IconTap {
+            visible:!chat.cleanArmed && aiCleaner.data.available===true
+            text:"Stop local AI daemon";iconName:"power";reducedMotion:rootItem.reduceMotion
+            onClicked:chat.cleanArmed=true
+        }
+        NotchPillButton {
+            visible:chat.cleanArmed
+            text:"Stop AI background service?";textScale:rootItem.setting("fontScale",115);reducedMotion:rootItem.reduceMotion
+            onClicked:{chat.cleanArmed=false;aiCleaner.act("aiclean","run","")}
+        }
+        IconTap {
+            text:chat.historyOpen?I18n.t(rootItem,"ai.back_chat"):I18n.t(rootItem,"ai.history");glyphName:"history";active:chat.historyOpen;reducedMotion:rootItem.reduceMotion
+            onClicked:{chat.armedChat="";chat.historyOpen=!chat.historyOpen}
+        }
+        IconTap {
+            text:I18n.t(rootItem,"ai.new_chat");glyphName:"compose";reducedMotion:rootItem.reduceMotion
+            enabled:!assistant.repairing && (assistant.messages.length>0 || assistant.busy || !!assistant.error || chat.historyOpen)
+            onClicked:{chat.historyOpen=false;chat.armedChat="";assistant.newChat();entry.forceActiveFocus()}
+        }
+    }
+
+    RowLayout {
+        Layout.fillWidth:true;spacing:8
+        // Local AI server. Only servers that answered on 127.0.0.1 are selectable; the rest are greyed.
+        C.ComboBox {
+            id:serverBox
+            objectName:"serverBox"
+            Layout.preferredWidth:Math.round(132*chat.fontScale/1.15);implicitHeight:32
+            readonly property var entries:assistant.servers || []
+            model:entries
+            currentIndex:entries.findIndex(s=>s.id===assistant.serverId)
+            enabled:!assistant.busy && !assistant.repairing && !assistant.capturing
+            Accessible.name:"Yerel yapay zekâ sunucusu"
+            hoverEnabled:true
+            opacity:enabled?1:0.5
+            function usable(entry){return !!entry && entry.up===true}
+            onActivated:function(index){
+                const entry=entries[index];
+                if(!usable(entry)){currentIndex=Qt.binding(()=>entries.findIndex(s=>s.id===assistant.serverId));return;}
+                assistant.selectServer(entry.id,"",true);
+            }
+            onPressedChanged:if(pressed && !assistant.detecting)assistant.detectServers()
+            background:Rectangle {
+                radius:Style.radiusField;color:serverBox.hovered || serverBox.popup.visible?chat.smoke:chat.panel
+                border.width:1;border.color:serverBox.visualFocus || serverBox.popup.visible?chat.gold:chat.edge
+            }
+            contentItem:Text {
+                leftPadding:11;rightPadding:24
+                text:assistant.serverName || "Ollama";color:chat.ink;font.pixelSize:chat.fs(12)
+                verticalAlignment:Text.AlignVCenter;elide:Text.ElideRight
+            }
+            indicator:IslandIcon {
+                x:serverBox.width-width-9;y:(serverBox.height-height)/2;width:13;height:13
+                iconName:"chevron";tint:chat.steel;rotation:serverBox.popup.visible?180:0
+            }
+            delegate:C.ItemDelegate {
+                id:serverOption
+                required property var modelData
+                required property int index
+                readonly property bool usable:serverBox.usable(modelData)
+                width:ListView.view?ListView.view.width:serverBox.width
+                implicitHeight:40
+                enabled:usable
+                highlighted:serverBox.highlightedIndex===index && usable
+                hoverEnabled:true
+                Accessible.name:modelData.name+(usable?"":" çalışmıyor")
+                contentItem:Column {
+                    leftPadding:8;spacing:1
+                    Text {
+                        text:serverOption.modelData.name;font.pixelSize:chat.fs(12)
+                        color:!serverOption.usable?chat.muted:serverOption.modelData.id===assistant.serverId?chat.gold:chat.ink
+                    }
+                    Text {
+                        font.pixelSize:chat.fs(9);color:chat.muted
+                        text:serverOption.modelData.needsKey?"anahtar gerekli"
+                            :serverOption.usable?(serverOption.modelData.models && serverOption.modelData.models.length?serverOption.modelData.models.length+" model":"model yok")
+                            :!serverOption.modelData.checked && assistant.detecting?"aranıyor…":"çalışmıyor"
+                    }
+                }
+                background:Rectangle {radius:8;color:serverOption.usable && (serverOption.highlighted || serverOption.hovered)?Style.solidHover:"transparent"}
+            }
+            popup:C.Popup {
+                y:serverBox.height+4;width:Math.max(serverBox.width,150);padding:4
+                implicitHeight:Math.min(contentItem.implicitHeight+8,220)
+                contentItem:ListView {
+                    clip:true;implicitHeight:contentHeight;boundsBehavior:Flickable.StopAtBounds
+                    model:serverBox.popup.visible?serverBox.delegateModel:null
+                    currentIndex:serverBox.highlightedIndex
+                }
+                background:Rectangle {radius:Style.radiusField;color:chat.panel;border.width:1;border.color:chat.edge}
+            }
+        }
+        C.ComboBox {
+            id:modelBox
+            Layout.fillWidth:true;implicitHeight:32
+            model:assistant.models
+            currentIndex:assistant.models.indexOf(assistant.model)
+            enabled:!assistant.busy && !assistant.repairing
+            onActivated:function(index){assistant.pickModelByUser(assistant.models[index])}
+            Accessible.name:"Yerel yapay zekâ modeli"
+            hoverEnabled:true
+            opacity:enabled?1:0.5
+            background:Rectangle {
+                radius:Style.radiusField;color:modelBox.hovered || modelBox.popup.visible?chat.smoke:chat.panel
+                border.width:1;border.color:modelBox.visualFocus || modelBox.popup.visible?chat.gold:chat.edge
+            }
+            contentItem:Text {
+                leftPadding:12;rightPadding:30
+                text:modelBox.displayText || assistant.model || "Model yok";color:chat.ink;font.pixelSize:chat.fs(12)
+                verticalAlignment:Text.AlignVCenter;elide:Text.ElideRight
+            }
+            indicator:IslandIcon {
+                x:modelBox.width-width-10;y:(modelBox.height-height)/2;width:14;height:14
+                iconName:"chevron";tint:chat.steel;rotation:modelBox.popup.visible?180:0
+            }
+            delegate:C.ItemDelegate {
+                id:option
+                required property var modelData
+                required property int index
+                width:ListView.view?ListView.view.width:modelBox.width
+                implicitHeight:30
+                highlighted:modelBox.highlightedIndex===index
+                hoverEnabled:true
+                contentItem:Text {
+                    leftPadding:8;text:option.modelData;elide:Text.ElideRight;verticalAlignment:Text.AlignVCenter
+                    color:option.index===modelBox.currentIndex?chat.gold:chat.ink;font.pixelSize:chat.fs(12)
+                }
+                background:Rectangle {radius:8;color:option.highlighted || option.hovered?Style.solidHover:"transparent"}
+            }
+            popup:C.Popup {
+                y:modelBox.height+4;width:modelBox.width;padding:4
+                implicitHeight:Math.min(contentItem.implicitHeight+8,220)
+                contentItem:ListView {
+                    clip:true;implicitHeight:contentHeight;boundsBehavior:Flickable.StopAtBounds
+                    model:modelBox.popup.visible?modelBox.delegateModel:null
+                    currentIndex:modelBox.highlightedIndex
+                }
+                background:Rectangle {radius:Style.radiusField;color:chat.panel;border.width:1;border.color:chat.edge}
+            }
+        }
+        C.AbstractButton {
+            id:autoBtn
+            objectName:"assistantAutonomousToggle"
+            readonly property bool on:assistant.autonomousMode===true
+            implicitWidth:autoLbl.implicitWidth+18;implicitHeight:32
+            hoverEnabled:true;enabled:!assistant.busy && !assistant.repairing
+            Accessible.name: I18n.t(rootItem, "ai.auto_mode")
+            onClicked:assistant.toggleAutonomous()
+            background:Rectangle {
+                radius:Style.radiusField
+                color:autoBtn.on?Style.goldFill:autoBtn.down?Style.fillPress:autoBtn.hovered?Style.fillHover:chat.panel
+                border.width:1;border.color:autoBtn.on?Style.gold:autoBtn.visualFocus?chat.gold:chat.edge
+            }
+            contentItem:Text {
+                id:autoLbl
+                horizontalAlignment:Text.AlignHCenter;verticalAlignment:Text.AlignVCenter
+                text:autoBtn.on?I18n.t(rootItem, "ai.auto_mode_on"):I18n.t(rootItem, "ai.auto_mode")
+                textFormat:Text.PlainText
+                color:autoBtn.on?chat.gold:chat.steel
+                font.pixelSize:chat.fs(11);font.weight:autoBtn.on?Font.DemiBold:Font.Medium
+            }
+        }
+        IconTap {text:I18n.t(rootItem, "ai.refresh");iconName:"reset";active:!!assistant.detecting;reducedMotion:rootItem.reduceMotion;enabled:!assistant.busy;onClicked:assistant.refresh()}
+    }
+
+    // Plain Flickable: no scrollbar and no style frame line. Wheel and touchpad still scroll.
+    Flickable {
+        id:history
+        visible:!chat.historyOpen
+        Layout.fillWidth:true;Layout.fillHeight:true
+        clip:true;contentWidth:width;contentHeight:thread.height
+        boundsBehavior:Flickable.StopAtBounds;flickableDirection:Flickable.VerticalFlick
+        property bool stick:true
+        function toEnd(){contentY=Math.max(0,contentHeight-height)}
+        onContentHeightChanged:if(stick)toEnd()
+        onHeightChanged:if(stick)toEnd()
+        onContentYChanged:stick=contentY>=contentHeight-height-24
+        Connections {
+            target:chat.assistant
+            function onMessagesChanged(){history.stick=true;Qt.callLater(history.toEnd)}
+            function onBusyChanged(){history.stick=true;Qt.callLater(history.toEnd)}
+        }
+        Column {
+            id:thread
+            width:history.width;spacing:12
+            Repeater {
+                model:chat.conversation
+                delegate:Item {
+                    id:turn
+                    required property var modelData
+                    readonly property bool mine:modelData.role==="user"
+                    width:thread.width
+                    height:mine?bubble.height:reply.implicitHeight
+                    Rectangle {
+                        id:bubble
+                        visible:turn.mine
+                        anchors.right:parent.right;anchors.rightMargin:1
+                        width:Math.min(turn.width*0.86,Math.max(bubbleText.implicitWidth,shotLabel.visible?shotLabel.implicitWidth:0)+24)
+                        height:bubbleColumn.implicitHeight+16
+                        radius:Style.radiusField;color:chat.panel;border.width:1;border.color:chat.edge
+                        Column {
+                            id:bubbleColumn
+                            x:12;y:8;width:parent.width-24;spacing:3
+                            Text {id:shotLabel;visible:!!turn.modelData.hadImage;text:"Ekran görüntüsüyle";color:chat.gold;font.pixelSize:chat.fs(10)}
+                            Text {id:bubbleText;width:parent.width;text:turn.modelData.content;textFormat:Text.PlainText;wrapMode:Text.Wrap;color:chat.ink;font.pixelSize:chat.fs(13)}
+                        }
+                    }
+                    Text {
+                        id:reply
+                        visible:!turn.mine;width:turn.width
+                        text:turn.mine?"":turn.modelData.content;textFormat:Text.PlainText;wrapMode:Text.Wrap
+                        color:chat.ink;font.pixelSize:chat.fs(13);lineHeight:1.2
+                    }
+                }
+            }
+            Text {
+                visible:assistant.busy || !chat.conversation.length;width:parent.width
+                text:assistant.response||(assistant.busy?assistant.status:"Bir şey sor. Yanıtlar bu bilgisayarda üretilir; ekranını göstermek için ekran düğmesini kullan.")
+                textFormat:Text.PlainText;wrapMode:Text.Wrap
+                color:assistant.response?chat.ink:chat.muted;font.pixelSize:chat.fs(13);lineHeight:1.2
+            }
+            Text {visible:!!assistant.note;width:parent.width;text:assistant.note;textFormat:Text.PlainText;wrapMode:Text.Wrap;color:chat.steel;font.pixelSize:chat.fs(11)}
+            Text {visible:!!assistant.error;width:parent.width;text:assistant.error;textFormat:Text.PlainText;wrapMode:Text.Wrap;color:chat.alert;font.pixelSize:chat.fs(11)}
+        }
+    }
+
+    // Saved chats: tap a row to reopen it, the bin twice to delete it. No scrollbar; wheel and touchpad scroll.
+    Flickable {
+        id:chatList
+        visible:chat.historyOpen
+        Layout.fillWidth:true;Layout.fillHeight:true
+        clip:true;contentWidth:width;contentHeight:chatRows.height
+        boundsBehavior:Flickable.StopAtBounds;flickableDirection:Flickable.VerticalFlick
+        Column {
+            id:chatRows
+            width:chatList.width;spacing:6
+            Text {
+                visible:!assistant.chats.length;width:parent.width;topPadding:6
+                text:"Henüz kayıtlı sohbet yok. Her sohbet burada saklanır (en çok 50, yalnızca metin; ekran görüntüleri saklanmaz).";wrapMode:Text.Wrap
+                color:chat.muted;font.pixelSize:chat.fs(12);lineHeight:1.15
+            }
+            Repeater {
+                model:assistant.chats
+                delegate:C.AbstractButton {
+                    id:row
+                    required property var modelData
+                    readonly property bool current:modelData.id===assistant.chatId
+                    readonly property bool armed:chat.armedChat===modelData.id
+                    width:chatRows.width;implicitHeight:46
+                    hoverEnabled:true
+                    Accessible.name:modelData.title || "Adsız sohbet"
+                    onClicked:{chat.armedChat="";assistant.openChat(modelData.id);chat.historyOpen=false}
+                    // The open chat: a white bar at the left edge (the "on" mark) instead of a bright fill,
+                    // so its date line stays readable over a light wallpaper.
+                    background:Rectangle {
+                        radius:Style.radiusField
+                        color:row.down?Style.fillPress:row.hovered || row.visualFocus || row.current?Style.fillHover:Style.fill
+                        border.width:row.visualFocus?Style.focusWidth:0;border.color:Style.gold
+                        Rectangle {visible:row.current;x:5;y:10;width:3;height:parent.height-20;radius:1.5;color:Style.gold}
+                    }
+                    contentItem:RowLayout {
+                        spacing:6
+                        ColumnLayout {
+                            Layout.fillWidth:true;Layout.leftMargin:15;spacing:1
+                            Text {Layout.fillWidth:true;text:row.modelData.title || "Adsız sohbet";textFormat:Text.PlainText;elide:Text.ElideRight;maximumLineCount:1;color:Style.textPrimary;font.pixelSize:chat.fs(12);font.weight:row.current?Font.DemiBold:Font.Medium}
+                            Text {Layout.fillWidth:true;text:chat.when(row.modelData.updated)+" · "+row.modelData.count+" mesaj"+(row.modelData.server && row.modelData.server!=="ollama"?" · "+chat.serverLabel(row.modelData.server):"")+(row.modelData.model?" · "+row.modelData.model:"");textFormat:Text.PlainText;elide:Text.ElideRight;color:chat.steel;font.pixelSize:chat.fs(10)}
+                        }
+                        Text {visible:row.armed;text:"Silinsin mi?";color:Style.textPrimary;font.pixelSize:chat.fs(10);font.weight:Font.Medium}
+                        IconTap {
+                            Layout.rightMargin:6;implicitWidth:28;implicitHeight:28
+                            text:row.armed?"Sohbeti sil":"Sohbeti silmek için iki kez bas";iconName:"trash";active:row.armed;reducedMotion:rootItem.reduceMotion
+                            onClicked:{if(row.armed){chat.armedChat="";assistant.deleteChat(row.modelData.id)}else chat.armedChat=row.modelData.id}
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    Rectangle {
+        visible:!!assistant.pendingRepair
+        Layout.fillWidth:true;Layout.preferredHeight:repairCard.implicitHeight+20
+        radius:Style.radiusField;color:chat.panel;border.width:1;border.color:Style.solidEdge
+        ColumnLayout {
+            id:repairCard;anchors.fill:parent;anchors.margins:10;spacing:7
+            Text {Layout.fillWidth:true;text:assistant.pendingRepair?assistant.pendingRepair.title:"";color:chat.gold;font.pixelSize:chat.fs(13);font.weight:Font.DemiBold;wrapMode:Text.Wrap}
+            Text {Layout.fillWidth:true;text:assistant.pendingRepair?assistant.pendingRepair.reason+"\n"+assistant.pendingRepair.detail:"";color:chat.steel;font.pixelSize:chat.fs(10);maximumLineCount:3;elide:Text.ElideRight;wrapMode:Text.Wrap}
+            RowLayout {
+                Layout.alignment:Qt.AlignRight
+                NotchPillButton {textScale:rootItem.setting("fontScale",115);reducedMotion:rootItem.reduceMotion;text:"Vazgeç";onClicked:assistant.pendingRepair=null}
+                NotchPillButton {textScale:rootItem.setting("fontScale",115);reducedMotion:rootItem.reduceMotion;text:"Onayla ve uygula";enabled:!assistant.busy && !assistant.repairing;onClicked:assistant.approveRepair()}
+            }
+        }
+    }
+
+    // A file change the model proposed. The diff comes from the helper, not from the model's own words.
+    Rectangle {
+        visible:!!assistant.pendingEdit
+        Layout.fillWidth:true;Layout.preferredHeight:editCard.implicitHeight+20
+        radius:Style.radiusField;color:chat.panel;border.width:1;border.color:Style.solidEdge
+        ColumnLayout {
+            id:editCard;anchors.fill:parent;anchors.margins:10;spacing:6
+            Text {Layout.fillWidth:true;text:assistant.pendingEdit?(assistant.pendingEdit.mode==="append"?(assistant.pendingEdit.exists?"Dosyaya ekleme":"Yeni dosya"):(assistant.pendingEdit.exists?"Dosya değişikliği":"Yeni dosya")):"";color:chat.gold;font.pixelSize:chat.fs(13);font.weight:Font.DemiBold}
+            Text {Layout.fillWidth:true;text:assistant.pendingEdit?chat.shown(assistant.pendingEdit.path):"";textFormat:Text.PlainText;color:chat.ink;font.pixelSize:chat.fs(10);wrapMode:Text.WrapAnywhere}
+            Text {visible:!!assistant.pendingEdit && !!assistant.pendingEdit.reason;Layout.fillWidth:true;text:assistant.pendingEdit?"Modelin gerekçesi (model yazdı, doğrulanmadı): "+chat.shown(assistant.pendingEdit.reason):"";textFormat:Text.PlainText;color:chat.steel;font.pixelSize:chat.fs(10);maximumLineCount:2;elide:Text.ElideRight;wrapMode:Text.Wrap}
+            // Scrolls: the whole change can be read before approving.
+            Flickable {
+                id:diffView
+                Layout.fillWidth:true;Layout.preferredHeight:Math.min(diffLines.implicitHeight,150)
+                clip:true;contentWidth:width;contentHeight:diffLines.implicitHeight
+                boundsBehavior:Flickable.StopAtBounds;flickableDirection:Flickable.VerticalFlick
+                Column {
+                    id:diffLines;width:diffView.width
+                    Repeater {
+                        model:assistant.pendingEdit?assistant.pendingEdit.diff:[]
+                        delegate:Text {
+                            required property string modelData
+                            width:diffLines.width;text:chat.shown(modelData);textFormat:Text.PlainText;wrapMode:Text.WrapAnywhere
+                            font.family:Style.fontMono;font.pixelSize:chat.fs(10);font.strikeout:modelData.charAt(0)==="-"
+                            color:modelData.charAt(0)==="+"?Style.textPrimary:modelData.charAt(0)==="-"?chat.muted:modelData.indexOf("@@")===0?chat.muted:chat.steel
+                        }
+                    }
+                }
+            }
+            RowLayout {
+                Layout.alignment:Qt.AlignRight
+                NotchPillButton {textScale:rootItem.setting("fontScale",115);reducedMotion:rootItem.reduceMotion;text:"Vazgeç";onClicked:assistant.pendingEdit=null}
+                NotchPillButton {textScale:rootItem.setting("fontScale",115);reducedMotion:rootItem.reduceMotion;text:"Onayla ve yaz";enabled:!assistant.busy;onClicked:assistant.approveEdit()}
+            }
+        }
+    }
+
+    // Quick helper banner when no folder access is configured yet so local AI can immediately edit/create files.
+    Rectangle {
+        visible:!assistant.filesOpen && !assistant.autonomousMode && !chat.historyOpen && assistant.serverId==="ollama"
+        Layout.fillWidth:true;Layout.preferredHeight:34
+        radius:Style.radiusField;color:chat.panel;border.width:1;border.color:chat.edge
+        RowLayout {
+            anchors.fill:parent;anchors.leftMargin:10;anchors.rightMargin:6;spacing:8
+            Text {
+                Layout.fillWidth:true;elide:Text.ElideRight;color:chat.steel;font.pixelSize:chat.fs(10)
+                text:I18n.t(rootItem, "ai.folders_closed")
+            }
+            NotchPillButton {
+                textScale:rootItem.setting("fontScale",115);reducedMotion:rootItem.reduceMotion
+                text:I18n.t(rootItem, "ai.open_folders")
+                onClicked:assistant.quickEnableFoldersRequested()
+            }
+        }
+    }
+
+    // Screenshot waiting to be sent with the next message.
+    Rectangle {
+        visible:!!assistant.attachment
+        Layout.fillWidth:true;Layout.preferredHeight:34
+        radius:Style.radiusField;color:chat.panel;border.width:1;border.color:Style.solidEdge
+        RowLayout {
+            anchors.fill:parent;anchors.leftMargin:10;anchors.rightMargin:2;spacing:8
+            IslandIcon {iconName:"device";Layout.preferredWidth:15;Layout.preferredHeight:15;tint:chat.gold}
+            Text {
+                Layout.fillWidth:true;elide:Text.ElideRight;color:chat.ink;font.pixelSize:chat.fs(10)
+                text:assistant.attachment?"Ekran görüntüsü · "+assistant.attachment.width+" × "+assistant.attachment.height+" · sonraki mesajla gider":""
+            }
+            IconTap {text:"Ekran görüntüsünü kaldır";iconName:"close";implicitWidth:28;implicitHeight:28;reducedMotion:rootItem.reduceMotion;onClicked:assistant.dropShot()}
+        }
+    }
+
+    Rectangle {
+        Layout.fillWidth:true;Layout.preferredHeight:46;radius:Style.radiusCard;color:chat.panel;border.width:1;border.color:entry.activeFocus?chat.gold:chat.edge
+        RowLayout {
+            anchors.fill:parent;anchors.leftMargin:12;anchors.rightMargin:8;spacing:6
+            C.TextField {
+                id:entry;Layout.fillWidth:true
+                placeholderText:assistant.attachment?I18n.t(rootItem,"ai.placeholder_shot"):I18n.t(rootItem,"ai.placeholder");placeholderTextColor:chat.muted
+                color:chat.ink;selectionColor:Style.fillPress;selectedTextColor:chat.ink;font.pixelSize:chat.fs(13);background:Item{}
+                enabled:!assistant.busy && !assistant.repairing;selectByMouse:true;onAccepted:chat.submit()
+            }
+            IconTap {
+                text:assistant.modelSeesImages?I18n.t(rootItem,"ai.share_screen"):I18n.t(rootItem,"ai.no_vision")
+                iconName:"device";active:!!assistant.attachment || assistant.capturing;reducedMotion:rootItem.reduceMotion
+                enabled:!assistant.busy && !assistant.repairing && !assistant.capturing
+                onClicked:assistant.captureScreen()
+            }
+            IconTap {
+                text:assistant.busy?I18n.t(rootItem,"common.stop"):I18n.t(rootItem,"ai.send")
+                iconName:assistant.busy?"close":"back";iconRotation:assistant.busy?0:180;active:!assistant.busy && !!entry.text.trim()
+                reducedMotion:rootItem.reduceMotion
+                enabled:!assistant.repairing && !assistant.capturing && (assistant.busy || (!!assistant.model && !!entry.text.trim()))
+                onClicked:{if(assistant.busy)assistant.cancel();else chat.submit();}
+            }
+        }
+    }
+    // Card text: invisible, direction and line-separator characters written out as \uXXXX (the helper already
+    // refuses most of them; this is the second line of defence for the path, the reason and the diff).
+    function shown(text){
+        return String(text===undefined||text===null?"":text).replace(/[\u0000-\u0008\u000b-\u001f\u007f-\u009f\u00a0\u00ad\u034f\u061c\u115f\u1160\u17b4\u17b5\u180b-\u180f\u2000-\u200f\u2028-\u202f\u205f-\u206f\u2800\u3000\u3164\ufe00-\ufe0d\ufeff\uffa0\ufff9-\ufffb]|[\ud800-\udbff][\udc00-\udfff]|[\ud800-\udfff]/g,function(c){
+            if(c.length===2){const code=(c.charCodeAt(0)-0xd800)*0x400+(c.charCodeAt(1)-0xdc00)+0x10000;return (code>=0xe0000 && code<0xe1000) || code>=0xf0000?"\\u{"+code.toString(16)+"}":c;}
+            return "\\u"+("000"+c.charCodeAt(0).toString(16)).slice(-4);
+        });
+    }
+    function submit(){if(!entry.text.trim() || assistant.busy)return;chat.historyOpen=false;chat.armedChat="";assistant.send(entry.text);entry.clear();}
+}

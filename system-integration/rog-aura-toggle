@@ -1,0 +1,38 @@
+#!/usr/bin/env bash
+STATE_FILE="/tmp/.aura_mode_state"
+[ -f "$STATE_FILE" ] || echo "0" > "$STATE_FILE"
+MODE=$(cat "$STATE_FILE")
+
+case $MODE in
+    0)
+        asusctl aura effect static --colour ffffff
+        MOD_NAME="Statik Beyaz"
+        ICON="preferences-desktop-keyboard"
+        echo "1" > "$STATE_FILE"
+        ;;
+    1)
+        asusctl aura effect rainbow-cycle --speed med
+        MOD_NAME="Gökkuşağı"
+        ICON="preferences-desktop-keyboard"
+        echo "2" > "$STATE_FILE"
+        ;;
+    2)
+        asusctl aura effect static --colour ff0000
+        MOD_NAME="Kırmızı"
+        ICON="preferences-desktop-keyboard"
+        echo "3" > "$STATE_FILE"
+        ;;
+    *)
+        asusctl leds set off
+        MOD_NAME="Kapalı"
+        ICON="preferences-desktop-keyboard"
+        echo "0" > "$STATE_FILE"
+        ;;
+esac
+
+if [ "$MODE" != "3" ]; then
+    asusctl leds set high
+fi
+
+# 1. KDE Merkez Ekran OSD Göstergesi
+qdbus-qt6 org.kde.plasmashell /org/kde/osdService org.kde.osdService.showText "$ICON" "Aura: $MOD_NAME" 2>/dev/null || true

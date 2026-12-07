@@ -1,0 +1,11 @@
+[Desktop Entry]
+Type=Application
+Name=Island Media Center
+Name[tr]=Island Medya Merkezi
+Comment=Your films, music and streaming services in one desktop app
+Comment[tr]=Filmlerin, müziğin ve yayın servislerin tek masaüstü uygulamasında
+Exec=/usr/bin/python3 "@APP@" --media
+Icon=applications-multimedia
+Terminal=false
+StartupNotify=true
+Categories=AudioVideo;Player;

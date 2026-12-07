@@ -1,0 +1,40 @@
+# Compiled / generated native plugin artifacts (built per host Qt/KF6 ABI)
+*.so
+*.moc
+*.o
+*.a
+
+# Python bytecode & caches
+__pycache__/
+*.py[cod]
+*$py.class
+.pytest_cache/
+
+# Local test artifacts & screenshots
+preview-settings-*.png
+tests/__pycache__/
+
+# Install backups
+backup-*/
+backups/
+launcher-backup-*
+
+# Secrets, tokens, credentials & user runtime state
+*.env
+*.env.*
+*.pem
+*.key
+token.json
+*token*.json
+*secret*.json
+*credentials*.json
+.gemini/
+whatsapp-chrome/
+efon-island/
+local-state/
+*.sqlite*
+*.db
+*.log
+*.tmp
+.cache/
+.DS_Store

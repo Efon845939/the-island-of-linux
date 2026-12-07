@@ -1,0 +1,3 @@
+module Efon.IslandGlass
+plugin islandglass
+classname IslandGlassPlugin

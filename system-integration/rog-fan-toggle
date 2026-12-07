@@ -1,0 +1,122 @@
+#!/usr/bin/python3
+"""Cycle the shared KDE/firmware profile; announce only confirmed state."""
+from __future__ import annotations
+import fcntl
+import os
+from pathlib import Path
+import subprocess
+import time
+from collections.abc import Callable
+
+GDBUS = '/usr/bin/gdbus'
+POWERPROFILES = '/usr/bin/powerprofilesctl'
+PP_DEST = 'org.freedesktop.UPower.PowerProfiles'
+PP_PATH = '/org/freedesktop/UPower/PowerProfiles'
+ORDER = ('power-saver', 'balanced', 'performance')
+NAMES = {'power-saver':'Sessiz', 'balanced':'Dengeli', 'performance':'Performans'}
+FIRMWARE = {'power-saver':('quiet','low-power','cool'), 'balanced':('balanced',), 'performance':('performance','balanced-performance')}
+
+class ProfileError(RuntimeError):
+    pass
+
+def _gdbus_profile(args: list[str]) -> str | None:
+    if args == [POWERPROFILES, 'get']:
+        res = subprocess.run(
+            [GDBUS, 'call', '--system', '--dest', PP_DEST, '--object-path', PP_PATH,
+             '--method', 'org.freedesktop.DBus.Properties.Get', PP_DEST, 'ActiveProfile'],
+            capture_output=True, text=True, timeout=5, check=False,
+        )
+        if res.returncode != 0:
+            raise ProfileError('Güç servisi profil bilgisini vermedi.')
+        out = res.stdout.strip()
+        if "'" in out:
+            return out.split("'", 2)[1]
+        return out
+    if len(args) == 3 and args[0] == POWERPROFILES and args[1] == 'set':
+        res = subprocess.run(
+            [GDBUS, 'call', '--system', '--dest', PP_DEST, '--object-path', PP_PATH,
+             '--method', 'org.freedesktop.DBus.Properties.Set', PP_DEST, 'ActiveProfile', f"<'{args[2]}'>"],
+            capture_output=True, text=True, timeout=5, check=False,
+        )
+        if res.returncode != 0:
+            raise ProfileError('Güç servisi profil değişimini kabul etmedi.')
+        return ''
+    return None
+
+def command(args: list[str]) -> str:
+    if os.access(GDBUS, os.X_OK):
+        try:
+            direct = _gdbus_profile(args)
+            if direct is not None:
+                return direct
+        except (OSError, subprocess.TimeoutExpired) as error:
+            raise ProfileError('Güç servisine erişilemiyor.') from error
+    try:
+        result=subprocess.run(args,capture_output=True,text=True,timeout=5,check=False)
+    except (OSError,subprocess.TimeoutExpired) as error:
+        raise ProfileError('Güç servisine erişilemiyor.') from error
+    if result.returncode:
+        raise ProfileError('Güç servisi profil değişimini kabul etmedi.')
+    return result.stdout.strip()
+
+def firmware_profile() -> str | None:
+    try:return Path('/sys/firmware/acpi/platform_profile').read_text().strip()
+    except OSError:return None
+
+def cycle_profile(run:Callable[[list[str]],str]=command,
+                  firmware:Callable[[],str | None]=firmware_profile,
+                  clock:Callable[[],float]=time.monotonic,
+                  sleep:Callable[[float],None]=time.sleep) -> str:
+    before=run([POWERPROFILES,'get'])
+    if before not in ORDER:
+        raise ProfileError('Etkin güç profili okunamadı.')
+    target=ORDER[(ORDER.index(before)+1)%len(ORDER)]
+    run([POWERPROFILES,'set',target])
+    deadline=clock()+3
+    while True:
+        actual=run([POWERPROFILES,'get'])
+        platform=firmware()
+        if actual==target and (platform is None or platform in FIRMWARE[target]):
+            return target
+        if clock()>=deadline:
+            raise ProfileError('Profil değişimi doğrulanamadı.')
+        sleep(.025)
+
+def show(message:str,success:bool) -> None:
+    icon = 'preferences-system-power' if success else 'dialog-warning'
+    if os.access(GDBUS, os.X_OK):
+        try:
+            subprocess.run([GDBUS,'call','--session','--dest','org.kde.plasmashell',
+                            '--object-path','/org/kde/osdService','--method','org.kde.osdService.showText',
+                            icon,message],
+                           capture_output=True,timeout=2,check=False)
+            return
+        except (OSError,subprocess.TimeoutExpired):pass
+    candidates=('/usr/lib64/qt6/bin/qdbus','/usr/bin/qdbus6','/usr/bin/qdbus-qt6')
+    binary=next((path for path in candidates if os.access(path,os.X_OK)),None)
+    if not binary:return
+    try:
+        subprocess.run([binary,'org.kde.plasmashell','/org/kde/osdService','org.kde.osdService.showText',
+                        icon,message],
+                       capture_output=True,timeout=3,check=False)
+    except (OSError,subprocess.TimeoutExpired):pass
+
+def main() -> int:
+    runtime=Path(os.environ.get('XDG_RUNTIME_DIR') or f'/run/user/{os.getuid()}')
+    try:
+        with (runtime/'efon-fan-profile.lock').open('a') as lock:
+            os.chmod(lock.name,0o600)
+            try:fcntl.flock(lock,fcntl.LOCK_EX|fcntl.LOCK_NB)
+            except BlockingIOError:return 0
+            try:
+                target=cycle_profile()
+            except ProfileError as error:
+                show('Fan: '+str(error),False)
+                return 1
+            show('Fan: '+NAMES[target]+' profili',True)
+            return 0
+    except OSError:
+        show('Fan: Kısayol başlatılamadı.',False)
+        return 1
+
+if __name__=='__main__':raise SystemExit(main())

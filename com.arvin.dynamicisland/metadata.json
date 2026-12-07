@@ -1,0 +1,23 @@
+{
+  "KPlugin": {
+    "Id": "com.arvin.dynamicisland",
+    "Name": "Dynamic Island",
+    "Description": "Linux island with media, system monitoring, package tools and notifications",
+    "Version": "4.0",
+    "License": "GPL-3.0-or-later",
+    "Authors": [
+      {
+        "Name": "Efon & Antigravity"
+      }
+    ],
+    "Category": "Windows and Tasks",
+    "Icon": "preferences-system-windows",
+    "EnabledByDefault": true
+  },
+  "KPackageStructure": "Plasma/Applet",
+  "X-Plasma-API-Minimum-Version": "6.0",
+  "X-Plasma-FormFactors": [
+    "panel",
+    "desktop"
+  ]
+}

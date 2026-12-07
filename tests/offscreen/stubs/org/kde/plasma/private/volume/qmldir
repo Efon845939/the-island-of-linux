@@ -1,0 +1,2 @@
+module org.kde.plasma.private.volume
+singleton PulseAudio 1.0 PulseAudio.qml
