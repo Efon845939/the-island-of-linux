@@ -2,7 +2,9 @@
 """Build the local Qt/KWindowEffects plugin without changing installed system packages."""
 from __future__ import annotations
 import argparse
+import os
 from pathlib import Path
+import shlex
 import shutil
 import subprocess
 
@@ -20,7 +22,18 @@ if args.sdk:
     include.extend([cpp, cpp / 'x86_64-redhat-linux'])
     frontend = next((root / 'usr/libexec/gcc').glob('*/16/cc1plus'))
     compiler_args.extend(['-B', str(frontend.parent) + '/'])
-flags = [f'-I{path}' for path in include]
+flags = [f'-I{path}' for path in include if path.is_dir()]
+if not args.sdk and not qt.is_dir():
+    pkg_cfg = shutil.which('pkg-config')
+    if pkg_cfg:
+        for mod in ['Qt6Core', 'Qt6Gui', 'Qt6Qml', 'Qt6Network', 'Qt6Widgets', 'Qt6DBus', 'KF6WindowSystem', 'KF6Screen']:
+            res = subprocess.run([pkg_cfg, '--cflags', mod], capture_output=True, text=True, check=False)
+            if res.returncode == 0 and res.stdout.strip():
+                flags.extend(shlex.split(res.stdout))
+    for var in ('NIX_CFLAGS_COMPILE', 'CXXFLAGS'):
+        extra = os.environ.get(var, '').strip()
+        if extra:
+            flags.extend(shlex.split(extra))
 moc_candidates = [
     root / 'usr/lib64/qt6/libexec/moc',
     root / 'usr/lib/qt6/moc',

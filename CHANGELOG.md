@@ -7,12 +7,16 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 ## [Unreleased]
 
 ### Added
+- **NixOS Flake & Modules (`flake.nix`):** Native Nix derivation building `libislandglass.so` + plasmoid + `island-resource-guard`, plus `nixosModules.default`, `homeManagerModules.default`, `devShells.default`, and `install.sh` NixOS detection.
+- **Pull-Down Control Center & Inline Customizer (`HomeView.qml`):** 3-finger swipe down opens clean Home first without detaching external windows (`pairControlCenterWithIsland = false`); a second swipe down expands inline Control Groups (`Controls`, `Media`, `Network & Power`, `Display & Audio`, `Weather & Schedule`) paired with a right **Side Rail** holding Customize toggles, group switchers, and module shortcuts (`ccGroupOrder`, `ccHiddenGroups`, `ccHiddenTiles`).
+- **Expanded Two-Pane Calendar Island (`CalendarHoverCard.qml`):** Larger borderless obsidian satellite popup pairing an interactive Monthly Grid & day selector with live status/countdown cards and direct full Calendar navigation.
 - **Multi-language UI catalog (`I18n.js`):** English default (`uiLanguage = 1`) plus `Auto (System)` and 10 languages (`en`, `tr`, `es`, `fr`, `de`, `pt`, `ru`, `zh`, `ja`, `ko`) switchable live in **General** settings.
 - **Stream-safe Game Server IP privacy:** `showGameServerIp` defaults to `false`, masking raw IP addresses across Game Mode cards while retaining datacenter / session labels.
 - **Location-aware interactive 5-day Weather:** Auto IP location lookup (`ipwho.is` → `get.geojs.io` → timezone geocoding) or custom city override in **Content** settings, plus clickable forecast cards to inspect daily temperature, feels-like, min/max, humidity, wind, and precipitation probability in the hero view.
 - **CI & transparent documentation:** GitHub Actions test workflow (`ci.yml`), issue/PR templates, privacy breakdown ([`docs/PRIVACY.md`](docs/PRIVACY.md)), subsystem permissions guide ([`docs/PERMISSIONS.md`](docs/PERMISSIONS.md)), and troubleshooting notes ([`docs/TROUBLESHOOTING.md`](docs/TROUBLESHOOTING.md)).
 
 ### Fixed
+- **Borderless Home cards & stationary filled Sun icon:** Removed harsh box borders from screen-recording/meeting cards (`HomeView.qml`), fixed leftover hardcoded labels, and replaced the hollow rotating sun icon with a stationary warm golden filled solar core (`WeatherGlyph.qml`).
 - **Non-live VOD timeline handling:** Browser streaming players omitting `mpris:length` (such as Disney+, Netflix, and Prime Video) no longer falsely show a `● LIVE` badge or query unrelated YouTube trailer durations.
 - **Settings test hygiene:** `verify_settings.py` writes window grab previews to the system temp directory instead of the repository root and supports offscreen stubs in CI.
 

@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Installer for The Island of Linux (KDE Plasma 6)
-# Supported distros: Fedora (41+) and Arch Linux (including CachyOS / EndeavourOS)
+# Supported distros: Fedora (41+), Arch Linux (CachyOS / EndeavourOS), and NixOS (flake)
 set -euo pipefail
 
 REPO_DIR="$(cd -- "$(dirname -- "${BASH_SOURCE[0]:-$0}")" 2>/dev/null && pwd || pwd)"
@@ -28,6 +28,7 @@ Usage: ./install.sh [OPTIONS]
 Supported Linux distributions:
   - Fedora KDE Plasma 6 (dnf / dnf5)
   - Arch Linux KDE Plasma 6 (pacman)
+  - NixOS KDE Plasma 6 (flake.nix / nix develop + --no-deps)
 
 Options:
   --no-deps               Skip installing system packages
@@ -57,6 +58,7 @@ detect_distro() {
         case "${ID:-}" in
             fedora) echo "fedora"; return ;;
             arch|cachyos|endeavouros|manjaro) echo "arch"; return ;;
+            nixos) echo "nixos"; return ;;
         esac
         case " ${ID_LIKE:-} " in
             *" fedora "*) echo "fedora"; return ;;
@@ -73,8 +75,27 @@ detect_distro() {
 }
 
 DISTRO="$(detect_distro)"
+if [[ "$DISTRO" == "nixos" && "$INSTALL_DEPS" -eq 1 ]]; then
+    cat <<'EOF'
+==> NixOS detected!
+NixOS uses immutable /nix/store packages and cannot install dependencies imperatively.
+Install declaratively with the included flake.nix, or build inside `nix develop`:
+
+  # Option A: Install directly to your profile / run flake
+  nix build github:Efon845939/the-island-of-linux
+
+  # Option B: Add to NixOS or Home Manager flake.nix:
+  inputs.the-island-of-linux.url = "github:Efon845939/the-island-of-linux";
+  # Then enable services.the-island-of-linux.enable = true;
+  # or programs.the-island-of-linux.enable = true;
+
+  # Option C: Build into ~/.local/share/plasma/plasmoids inside devShell:
+  nix develop github:Efon845939/the-island-of-linux -c ./install.sh --no-deps
+EOF
+    exit 0
+fi
 if [[ "$DISTRO" == "unsupported" ]]; then
-    echo "Error: Only Fedora (dnf) and Arch Linux (pacman) with KDE Plasma 6 are currently supported." >&2
+    echo "Error: Only Fedora (dnf), Arch Linux (pacman), and NixOS (flake) with KDE Plasma 6 are supported." >&2
     exit 1
 fi
 echo "==> Detected distribution: ${DISTRO}"

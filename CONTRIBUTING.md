@@ -25,6 +25,8 @@ To install without modifying systemd services or skipping distro package install
 ./install.sh --no-deps --no-service
 ```
 
+On NixOS, enter the reproducible dev shell with `nix develop` (or validate the package via `nix build`).
+
 ## Running Tests
 
 Every pull request must pass the full verification suite cleanly with zero QML warnings or errors:
@@ -46,6 +48,7 @@ What each check covers:
 - `tests/verify_assistant_security.py` — Local AI model detection and file tool sandboxing
 - `tests/verify_file_tools.py` — Path traversal, symlink `O_NOFOLLOW`, and diff safeguards (`unittest`)
 - `tests/verify_alert_updates.py` — Alert stacking, inline reply identity, and avatar updates
+- `tests/verify_control_center_and_ui.py` — Control Center swipe-down state machine, side rail customization, borderless cards, Calendar Island, and stationary filled sun icon
 
 ## Repository Layout
 

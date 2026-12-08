@@ -26,7 +26,7 @@
   <a href="https://github.com/Efon845939/the-island-of-linux/releases"><img src="https://img.shields.io/github/v/release/Efon845939/the-island-of-linux?label=release&color=4c8dff" alt="Latest release"></a>
   <a href="https://github.com/Efon845939/the-island-of-linux/actions/workflows/ci.yml"><img src="https://img.shields.io/github/actions/workflow/status/Efon845939/the-island-of-linux/ci.yml?branch=main&label=ci" alt="CI status"></a>
   <a href="#what-you-need"><img src="https://img.shields.io/badge/KDE_Plasma-6.0%2B_Wayland-black" alt="KDE Plasma 6.0+ on Wayland"></a>
-  <a href="#install"><img src="https://img.shields.io/badge/Distros-Fedora_%7C_Arch-51a2da" alt="Fedora and Arch Linux"></a>
+  <a href="#install"><img src="https://img.shields.io/badge/Distros-Fedora_%7C_Arch_%7C_NixOS-51a2da" alt="Fedora, Arch Linux, and NixOS"></a>
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-GPL--3.0--or--later-blue" alt="License GPL 3.0 or later"></a>
 </p>
 
@@ -41,7 +41,7 @@ Per-app PipeWire volume mixing, a hardware-level system Safelock, Gaming HUD tel
 
 ## Customize and toggle everything
 
-Start with the full toolkit or turn individual modules on and off without touching config files. Reorder shortcut icons, adjust compact/expanded widths, tune liquid glass blur coverage, set custom Safelock RAM/thermal thresholds, or switch live between **English** (default), **Auto (System)**, and **10 languages** (`EN`, `TR`, `ES`, `FR`, `DE`, `PT`, `RU`, `ZH`, `JA`, `KO`).
+Start with the full toolkit or turn individual modules on and off without touching config files. Pull down with a **3-finger touchpad swipe** (once for clean Home controls, a second swipe down for expandable **Apple-style Control Center groups** with customizable side-rail tabs and module shortcuts), hover over the Island for an expanded two-pane **Calendar Island** with a monthly grid, tune liquid glass blur coverage, set custom Safelock RAM/thermal thresholds, or switch live between **English** (default), **Auto (System)**, and **10 languages** (`EN`, `TR`, `ES`, `FR`, `DE`, `PT`, `RU`, `ZH`, `JA`, `KO`).
 
 <p align="center">
   <img src="docs/assets/readme/pills-strip.png" width="760" alt="Compact dynamic pills for idle clock, active media, Discord call controls, and live game telemetry">
@@ -95,12 +95,25 @@ Start with the full toolkit or turn individual modules on and off without touchi
 
 ## Install
 
-> **Supported Platforms:** KDE Plasma `6.0+` on **Wayland** for **Fedora (41+)** and **Arch Linux** (vanilla Arch, CachyOS, EndeavourOS).
+> **Supported Platforms:** KDE Plasma `6.0+` on **Wayland** for **Fedora (41+)**, **Arch Linux** (vanilla Arch, CachyOS, EndeavourOS), and **NixOS** (`flake.nix`).
 
-One-line install (clones, builds `libislandglass.so`, installs the plasmoid and Safelock service):
+One-line install (Fedora &amp; Arch — clones, builds `libislandglass.so`, installs the plasmoid and Safelock service):
 
 ```bash
 curl -fsSL https://raw.githubusercontent.com/Efon845939/the-island-of-linux/main/install.sh | bash
+```
+
+**NixOS / Home Manager (`flake.nix`):**
+
+```nix
+# flake.nix inputs
+inputs.the-island-of-linux.url = "github:Efon845939/the-island-of-linux";
+
+# NixOS configuration.nix:
+services.the-island-of-linux.enable = true;
+
+# Or Home Manager:
+programs.the-island-of-linux.enable = true;
 ```
 
 Or clone and run manually:
@@ -163,7 +176,7 @@ Desktop integrations (PipeWire audio, D-Bus notifications, MPRIS timelines, Wayl
 ## What you need
 
 - KDE Plasma `6.0+` running on **Wayland**
-- **Fedora 41+** or **Arch Linux** (CachyOS / EndeavourOS)
+- **Fedora 41+**, **Arch Linux** (CachyOS / EndeavourOS), or **NixOS** (`flake.nix`)
 - Qt 6, KDE Frameworks 6 headers (for building `libislandglass.so`), Python 3, `PySide6`, `psutil`
 
 ### Build and verify locally

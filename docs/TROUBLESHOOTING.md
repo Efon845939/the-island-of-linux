@@ -44,6 +44,8 @@ python3 build_native.py && python3 install.py
 systemctl --user restart plasma-plasmashell.service
 ```
 
+On **NixOS**, rebuild your flake (`sudo nixos-rebuild switch` or `home-manager switch`) so `libislandglass.so` is compiled against the active nixpkgs Qt6/KF6 revision.
+
 ---
 
 ## Weather Shows Wrong City or Doesn't Update
