@@ -55,7 +55,7 @@ Item {
         anchors.leftMargin: clockLbl.visible ? group.spacing : 0
         anchors.baseline: clockLbl.baseline
         textFormat: Text.PlainText
-        text: group.rootItem ? group.rootItem.shortDateString : ""
+        text: group.rootItem && group.rootItem.shortDateString ? String(group.rootItem.shortDateString) : ""
         color: group.dateColor
         font.family: Style.fontText
         font.pixelSize: Style.px(10, group.textScale)

@@ -14,7 +14,10 @@ Item {
     implicitHeight: naturalHeight
     readonly property bool ccExpanded: !!(rootItem && rootItem.controlCenterExpanded === true)
     property bool customizeMode: false
-    property string activeGroup: "home"
+    property string activeGroup: (rootItem && rootItem.controlCenterGroup) ? String(rootItem.controlCenterGroup) : "home"
+    property string displayedGroup: activeGroup
+    property bool displayedCustomize: customizeMode
+    property int slideDir: 1
     property int _ccRev: 0
     property string _localGroupOrder: CCCatalog.defaultGroupOrderString
     property string _localHiddenGroups: ""
@@ -42,23 +45,86 @@ Item {
     function tileVisible(id) {
         return CCCatalog.isTileVisible(home.ccHiddenTiles, id);
     }
+    function _triggerPaneTransition() {
+        if (home.displayedGroup === home.activeGroup && home.displayedCustomize === home.customizeMode) return;
+        paneIn.stop();
+        if (!home.visible || !home.ccExpanded || (rootItem && rootItem.reduceMotion === true)) {
+            paneOut.stop();
+            home.displayedGroup = home.activeGroup;
+            home.displayedCustomize = home.customizeMode;
+            paneStage.opacity = 1;
+            paneSlide.x = 0;
+            return;
+        }
+        paneOut.restart();
+    }
     function selectControlGroup(id) {
         const next = String(id || "home");
+        if (next === home.activeGroup && !home.customizeMode) return;
+        let oldIdx = 0;
+        let newIdx = 0;
+        for (let i = 0; i < ccVisibleGroups.length; i++) {
+            if (ccVisibleGroups[i].id === home.activeGroup) oldIdx = i;
+            if (ccVisibleGroups[i].id === next) newIdx = i;
+        }
+        home.slideDir = newIdx >= oldIdx ? 1 : -1;
         home.customizeMode = false;
         home.activeGroup = next;
         if (home.rootItem && home.rootItem.controlCenterGroup !== undefined) home.rootItem.controlCenterGroup = next;
+        home._triggerPaneTransition();
+    }
+    function toggleCustomizeMode() {
+        home.slideDir = home.customizeMode ? -1 : 1;
+        home.customizeMode = !home.customizeMode;
+        home._triggerPaneTransition();
+    }
+    Connections {
+        target: home.rootItem
+        ignoreUnknownSignals: true
+        function onControlCenterGroupChanged() {
+            const ext = String((home.rootItem && home.rootItem.controlCenterGroup) || "home");
+            if (ext === home.activeGroup && !home.customizeMode) return;
+            if (home.rootItem && home.rootItem.controlCenterStepDir !== undefined) {
+                home.slideDir = Number(home.rootItem.controlCenterStepDir) || 1;
+            }
+            home.customizeMode = false;
+            home.activeGroup = ext;
+            home._triggerPaneTransition();
+        }
     }
     onCcExpandedChanged: {
         home.openMenu = "";
         if (!ccExpanded) {
+            paneOut.stop();
+            paneIn.stop();
             home.customizeMode = false;
             home.activeGroup = "home";
+            home.displayedGroup = "home";
+            home.displayedCustomize = false;
+            paneStage.opacity = 1;
+            paneSlide.x = 0;
         }
     }
     onCcVisibleGroupsChanged: {
         if (!ccVisibleGroups || !ccVisibleGroups.length) return;
         const found = ccVisibleGroups.some(g => g.id === home.activeGroup);
-        if (!found) home.activeGroup = ccVisibleGroups[0].id;
+        if (!found) selectControlGroup(ccVisibleGroups[0].id);
+    }
+    ParallelAnimation {
+        id: paneOut
+        NumberAnimation { target: paneStage; property: "opacity"; to: 0; duration: 70; easing.type: Easing.OutQuad }
+        NumberAnimation { target: paneSlide; property: "x"; to: -10 * home.slideDir; duration: 70; easing.type: Easing.OutQuad }
+        onFinished: {
+            home.displayedGroup = home.activeGroup;
+            home.displayedCustomize = home.customizeMode;
+            if (home.visible && home.ccExpanded) paneIn.restart();
+            else { paneStage.opacity = 1; paneSlide.x = 0; }
+        }
+    }
+    ParallelAnimation {
+        id: paneIn
+        NumberAnimation { target: paneStage; property: "opacity"; from: 0; to: 1; duration: 185; easing.type: Easing.OutCubic }
+        NumberAnimation { target: paneSlide; property: "x"; from: 14 * home.slideDir; to: 0; duration: 210; easing.type: Easing.OutCubic }
     }
     Timer {
         interval: 1000; repeat: true; running: rootItem.isPlaying && rootItem.islandVisible
@@ -982,9 +1048,9 @@ Item {
     }
     readonly property real naturalHeight: {
         let baseH = 0;
-        if (home.ccExpanded && home.customizeMode && ccCustomizerLoader.item) {
+        if (home.ccExpanded && home.displayedCustomize && ccCustomizerLoader.item) {
             baseH = ccCustomizerLoader.item.naturalHeight;
-        } else if (home.ccExpanded && home.activeGroup !== "home" && ccGroupPaneLoader.item) {
+        } else if (home.ccExpanded && home.displayedGroup !== "home" && ccGroupPaneLoader.item) {
             baseH = ccGroupPaneLoader.item.implicitHeight;
         } else {
             const rows = [header, volumeRow, brightnessRow, ccQuickPillsRow, homeMeetingLoader, homeScreenRecordLoader, homeMediaLoader];
@@ -1005,21 +1071,25 @@ Item {
         }
         return baseH;
     }
-    RowLayout {
+    Item {
         id: homeSplitRow
         anchors.fill: parent
-        spacing: home.ccExpanded ? 12 : 0
         Item {
             id: mainArea
-            Layout.fillWidth: true
-            Layout.fillHeight: true
-            implicitHeight: home.openMenu ? home.pageHeight : home.height
-            ColumnLayout {
-                id: page
-                visible: !home.ccExpanded || (!home.customizeMode && home.activeGroup === "home")
-                anchors.left: parent.left; anchors.right: parent.right; anchors.top: parent.top
-                height: home.openMenu ? home.pageHeight : parent.height
-                spacing: 14
+            anchors.left: parent.left
+            anchors.right: sideRailHost.left
+            anchors.top: parent.top
+            anchors.bottom: parent.bottom
+            Item {
+                id: paneStage
+                anchors.fill: parent
+                transform: Translate { id: paneSlide }
+                ColumnLayout {
+                    id: page
+                    visible: !home.ccExpanded || (!home.displayedCustomize && home.displayedGroup === "home")
+                    anchors.left: parent.left; anchors.right: parent.right; anchors.top: parent.top
+                    height: home.openMenu ? home.pageHeight : parent.height
+                    spacing: 14
         RowLayout {
             id: header
             objectName: "homeHeader"
@@ -1290,7 +1360,7 @@ Item {
             readonly property bool showDnd: home.tileVisible("dnd")
             readonly property bool showGame: home.tileVisible("gamemode")
             readonly property bool showRec: home.tileVisible("recording")
-            visible: home.ccExpanded && !home.customizeMode && home.activeGroup === "home" && (showDnd || showGame || showRec)
+            visible: home.ccExpanded && !home.displayedCustomize && home.displayedGroup === "home" && (showDnd || showGame || showRec)
             Layout.fillWidth: true
             Layout.preferredHeight: visible ? 36 : 0
             spacing: 8
@@ -1726,65 +1796,68 @@ Item {
         }
         // Spare height stays under the content instead of stretching it.
         Item { Layout.fillHeight: true }
-            }
-            Loader {
-                id: ccCustomizerLoader
-                active: home.ccExpanded && home.customizeMode
-                visible: active
-                anchors.fill: parent
-                sourceComponent: Component {
-                    ControlCenterCustomizer {
-                        rootItem: home.rootItem
-                        groupOrderSetting: home.ccGroupOrder
-                        hiddenGroupsSetting: home.ccHiddenGroups
-                        hiddenTilesSetting: home.ccHiddenTiles
-                        onWriteSetting: (key, val) => home._writeCcSetting(key, val)
-                        onResetAll: {
-                            home._writeCcSetting("ccGroupOrder", CCCatalog.defaultGroupOrderString);
-                            home._writeCcSetting("ccHiddenGroups", "");
-                            home._writeCcSetting("ccHiddenTiles", "");
+                }
+                Loader {
+                    id: ccCustomizerLoader
+                    active: home.ccExpanded && home.displayedCustomize
+                    visible: active
+                    anchors.fill: parent
+                    sourceComponent: Component {
+                        ControlCenterCustomizer {
+                            rootItem: home.rootItem
+                            groupOrderSetting: home.ccGroupOrder
+                            hiddenGroupsSetting: home.ccHiddenGroups
+                            hiddenTilesSetting: home.ccHiddenTiles
+                            onWriteSetting: (key, val) => home._writeCcSetting(key, val)
+                            onResetAll: {
+                                home._writeCcSetting("ccGroupOrder", CCCatalog.defaultGroupOrderString);
+                                home._writeCcSetting("ccHiddenGroups", "");
+                                home._writeCcSetting("ccHiddenTiles", "");
+                            }
+                            onDoneRequested: home.toggleCustomizeMode()
                         }
-                        onDoneRequested: home.customizeMode = false
                     }
                 }
-            }
-            Loader {
-                id: ccGroupPaneLoader
-                active: home.ccExpanded && !home.customizeMode && home.activeGroup !== "home"
-                visible: active
-                anchors.fill: parent
-                sourceComponent: Component {
-                    ControlCenterGroups {
-                        rootItem: home.rootItem
-                        homeView: home
-                        activeGroup: home.activeGroup
+                Loader {
+                    id: ccGroupPaneLoader
+                    active: home.ccExpanded && !home.displayedCustomize && home.displayedGroup !== "home"
+                    visible: active
+                    anchors.fill: parent
+                    sourceComponent: Component {
+                        ControlCenterGroups {
+                            rootItem: home.rootItem
+                            homeView: home
+                            activeGroup: home.displayedGroup
+                            groupOrderSetting: home.ccGroupOrder
+                            hiddenGroupsSetting: home.ccHiddenGroups
+                        }
                     }
                 }
-            }
-            // Compact single-row CPU / RAM / GPU / VRAM usage overlay anchored cleanly above the circular header tiles
-            // without colliding with headerLeft (clock/date) across 480px..720px widths and 100%..135% font scales.
-            Row {
-                id: homeCpuRamOverlay
-                objectName: "homeCpuRamOverlay"
-                visible: (!home.ccExpanded || (!home.customizeMode && home.activeGroup === "home")) && !rootItem.indicatorActive && rootItem.setting("showSystemMeter", true)
-                anchors.right: parent.right
-                anchors.rightMargin: 2
-                y: header.y + Math.max(0, headerRight.y + tileRow.y - height - 5)
-                readonly property real availW: Math.max(120, mainArea.width - headerLeft.implicitWidth - 10)
-                readonly property int spacingPx: availW < 240 ? 6 : 9
-                spacing: spacingPx
-                readonly property int rawPx: Math.max(8, Style.px(9.5, rootItem.setting("fontScale", 115)))
-                // Fit all 4 side-by-side percentage labels into availW with zero binding dependency on own implicitWidth.
-                readonly property int meterPx: Math.max(8, Math.min(rawPx, Math.floor((availW - 3 * spacingPx) / 17.5)))
-                opacity: meterHover.hovered ? 1.0 : 0.88
-                scale: meterTap.pressed ? 0.96 : 1.0
-                Behavior on scale { enabled: !rootItem.reduceMotion; SpringAnimation { spring: 5; damping: 0.85 } }
-                HoverHandler { id: meterHover; cursorShape: Qt.PointingHandCursor }
-                TapHandler { id: meterTap; onTapped: if (rootItem && typeof rootItem.openControlCenter === "function") rootItem.openControlCenter() }
-                HeaderMeterLabel { objectName: "homeHeaderCpuText"; px: homeCpuRamOverlay.meterPx; metric: "CPU"; pct: home.cpuUsage }
-                HeaderMeterLabel { objectName: "homeHeaderRamText"; px: homeCpuRamOverlay.meterPx; metric: "RAM"; pct: home.ramUsage }
-                HeaderMeterLabel { objectName: "homeHeaderGpuText"; px: homeCpuRamOverlay.meterPx; metric: "GPU"; pct: home.gpuUsage }
-                HeaderMeterLabel { objectName: "homeHeaderVramText"; px: homeCpuRamOverlay.meterPx; metric: "VRAM"; pct: home.vramUsage }
+                // Compact single-row CPU / RAM / GPU / VRAM usage overlay anchored cleanly above the circular header tiles
+                // without colliding with headerLeft (clock/date) across 480px..720px widths and 100%..135% font scales.
+                Row {
+                    id: homeCpuRamOverlay
+                    objectName: "homeCpuRamOverlay"
+                    visible: (!home.ccExpanded || (!home.displayedCustomize && home.displayedGroup === "home")) && !rootItem.indicatorActive && rootItem.setting("showSystemMeter", true)
+                    anchors.right: parent.right
+                    anchors.rightMargin: 2
+                    y: header.y + Math.max(0, headerRight.y + tileRow.y - height - 5)
+                    readonly property real availW: Math.max(120, mainArea.width - headerLeft.implicitWidth - 10)
+                    readonly property int spacingPx: availW < 240 ? 6 : 9
+                    spacing: spacingPx
+                    readonly property int rawPx: Math.max(8, Style.px(9.5, rootItem.setting("fontScale", 115)))
+                    // Fit all 4 side-by-side percentage labels into availW with zero binding dependency on own implicitWidth.
+                    readonly property int meterPx: Math.max(8, Math.min(rawPx, Math.floor((availW - 3 * spacingPx) / 17.5)))
+                    opacity: meterHover.hovered ? 1.0 : 0.88
+                    scale: meterTap.pressed ? 0.96 : 1.0
+                    Behavior on scale { enabled: !rootItem.reduceMotion; SpringAnimation { spring: 5; damping: 0.85 } }
+                    HoverHandler { id: meterHover; cursorShape: Qt.PointingHandCursor }
+                    TapHandler { id: meterTap; onTapped: if (rootItem && typeof rootItem.openControlCenter === "function") rootItem.openControlCenter() }
+                    HeaderMeterLabel { objectName: "homeHeaderCpuText"; px: homeCpuRamOverlay.meterPx; metric: "CPU"; pct: home.cpuUsage }
+                    HeaderMeterLabel { objectName: "homeHeaderRamText"; px: homeCpuRamOverlay.meterPx; metric: "RAM"; pct: home.ramUsage }
+                    HeaderMeterLabel { objectName: "homeHeaderGpuText"; px: homeCpuRamOverlay.meterPx; metric: "GPU"; pct: home.gpuUsage }
+                    HeaderMeterLabel { objectName: "homeHeaderVramText"; px: homeCpuRamOverlay.meterPx; metric: "VRAM"; pct: home.vramUsage }
+                }
             }
             // Over the page, right-aligned under the header tiles. It may run into the panel's bottom margin.
             QuickMenu {
@@ -1820,18 +1893,43 @@ Item {
                 onCloseRequested: home.openMenu = ""
             }
         }
-        ControlCenterSideRail {
-            id: sideRail
-            visible: home.ccExpanded
-            rootItem: home.rootItem
-            activeGroup: home.activeGroup
-            customizeMode: home.customizeMode
-            groupOrderSetting: home.ccGroupOrder
-            hiddenGroupsSetting: home.ccHiddenGroups
-            Layout.preferredWidth: visible ? implicitWidth : 0
-            Layout.alignment: Qt.AlignTop | Qt.AlignRight
-            onGroupSelected: groupId => home.selectControlGroup(groupId)
-            onCustomizeToggled: home.customizeMode = !home.customizeMode
+        Item {
+            id: sideRailHost
+            anchors.top: parent.top
+            anchors.bottom: parent.bottom
+            anchors.right: parent.right
+            width: home.ccExpanded ? 70 : 0
+            visible: width > 0
+            clip: true
+            opacity: home.ccExpanded ? 1 : 0
+            Behavior on opacity { enabled: !(rootItem && rootItem.reduceMotion); NumberAnimation { duration: 190; easing.type: Easing.OutCubic } }
+
+            Rectangle {
+                id: sideRailDivider
+                objectName: "ccSideRailDivider"
+                x: 13
+                anchors.top: parent.top
+                anchors.bottom: parent.bottom
+                anchors.topMargin: 4
+                anchors.bottomMargin: 4
+                width: 1
+                color: "#22ffffff"
+            }
+
+            ControlCenterSideRail {
+                id: sideRail
+                visible: home.ccExpanded
+                x: 24
+                width: 46
+                anchors.top: parent.top
+                rootItem: home.rootItem
+                activeGroup: home.activeGroup
+                customizeMode: home.customizeMode
+                groupOrderSetting: home.ccGroupOrder
+                hiddenGroupsSetting: home.ccHiddenGroups
+                onGroupSelected: groupId => home.selectControlGroup(groupId)
+                onCustomizeToggled: home.toggleCustomizeMode()
+            }
         }
     }
 }

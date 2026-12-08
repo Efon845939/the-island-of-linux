@@ -70,6 +70,7 @@ assert gesture_fn, "gestureStep function missing"
 assert "triggerControlCenterDetach" not in gesture_fn.group(1)
 assert "root.controlCenterExpanded = true;" in gesture_fn.group(1)
 assert "root.controlCenterExpanded = false;" in gesture_fn.group(1)
+assert "root.stepControlCenterGroup(" in gesture_fn.group(1)
 
 # 3. Verify HomeView source hygiene (zero leftover 'Bitir' literal, no border on recording card bg)
 hv_txt = (PKG / "ui/HomeView.qml").read_text()
@@ -104,6 +105,7 @@ Window {{
         property int activeTab: -1
         property bool controlCenterExpanded: false
         property string controlCenterGroup: "home"
+        property int controlCenterStepDir: 1
         property bool hasMedia: false
         property bool isPlaying: false
         property var currentPlayer: null
@@ -270,47 +272,52 @@ for _ in range(8):
     app.processEvents()
 
 assert side_rail.property("visible") is True, "SideRail must appear in Control Center mode"
+divider = find_child(hv, "ccSideRailDivider")
+assert divider is not None and float(divider.property("width")) == 1.0, "Clean 1px vertical hairline divider missing"
 for g_id in ("home", "media", "connectivity", "display", "schedule"):
     tab_btn = find_child(side_rail, f"ccGroupTab_{g_id}")
     assert tab_btn is not None and tab_btn.property("visible"), f"Missing side group tab {g_id}"
-
-# Verify bottom shortcut buttons moved inside SideRail
 assert find_child(side_rail, "ccSideShortcut_3") is not None, "Weather shortcut missing inside SideRail"
 assert find_child(side_rail, "ccSideShortcut_4") is not None, "Calendar shortcut missing inside SideRail"
 
-# Verify group switching
-hv.selectControlGroup("media")
-for _ in range(6):
+# Verify bidirectional 3-finger horizontal group switch via controlCenterGroup
+mock_root.setProperty("controlCenterStepDir", 1)
+mock_root.setProperty("controlCenterGroup", "media")
+for _ in range(10):
     app.processEvents()
+assert str(hv.property("displayedGroup")) == "media", "3-finger group switch did not update displayedGroup"
 media_pane = find_child(hv, "ccGroupMediaPane")
 assert media_pane is not None and media_pane.property("visible") is True
 
+# Verify side rail click switching
 hv.selectControlGroup("connectivity")
-for _ in range(6):
+for _ in range(8):
     app.processEvents()
 conn_pane = find_child(hv, "ccGroupConnectivityPane")
 assert conn_pane is not None and conn_pane.property("visible") is True
 
 hv.selectControlGroup("display")
-for _ in range(6):
+for _ in range(8):
     app.processEvents()
 disp_pane = find_child(hv, "ccGroupDisplayPane")
 assert disp_pane is not None and disp_pane.property("visible") is True
 
 hv.selectControlGroup("schedule")
-for _ in range(6):
+for _ in range(8):
     app.processEvents()
 sched_pane = find_child(hv, "ccGroupSchedulePane")
 assert sched_pane is not None and sched_pane.property("visible") is True
 
-# Verify Customizer toggle and tile hiding
-hv.setProperty("customizeMode", True)
-for _ in range(6):
+# Verify Customize toggle and tile hiding
+hv.toggleCustomizeMode()
+for _ in range(8):
     app.processEvents()
 cust_pane = find_child(hv, "ccCustomizerPane")
 assert cust_pane is not None and cust_pane.property("visible") is True
 
 hv.selectControlGroup("home")
+for _ in range(8):
+    app.processEvents()
 mock_root.setSetting("ccHiddenTiles", "wifi")
 hv.setProperty("_ccRev", int(hv.property("_ccRev")) + 1)
 for _ in range(6):
@@ -341,7 +348,7 @@ glyph_txt = (PKG / "ui/WeatherGlyph.qml").read_text()
 assert "drawSun(12, 12, 4.9, 10.1, 0, 8)" in glyph_txt
 assert "createRadialGradient" in glyph_txt
 
-fatal = [m for m in msgs if any(k in m for k in ("ReferenceError", "TypeError", "SyntaxError", "Unable to assign", "Cannot assign", "polish()", "Cannot anchor"))]
+fatal = [m for m in msgs if any(k in m for k in ("ReferenceError", "TypeError", "SyntaxError", "Unable to assign", "Cannot assign", "polish()", "Cannot anchor", "Binding loop"))]
 assert not fatal, "QML runtime errors:\n" + "\n".join(fatal)
 
 print("Control Center, Side Rail Customization, Borderless Cards, Calendar Island, Sun Glyph, and NixOS checks PASSED.")

@@ -32,7 +32,7 @@ Item {
         }
         return _cw * islandScale;
     }
-    readonly property real ccSideExtra: (!indicatorOnly && !alertOnly && rootItem.controlCenterExpanded === true && scene.shownTab === -1) ? 56 : 0
+    readonly property real ccSideExtra: (!indicatorOnly && !alertOnly && rootItem.controlCenterExpanded === true && scene.shownTab === -1) ? 70 : 0
     readonly property real expandedWidth: indicatorOnly ? 320 : alertOnly ? (alertWebPreview ? (gameAlertMode ? 404 : 480) : compactGameAlert ? 208 : (gameAlertMode ? 320 : (alertExpanded ? 460 : 370))) : (rootItem.expandedWidth + ccSideExtra)
     readonly property real reveal: phase
     signal collapsed()
@@ -117,7 +117,7 @@ Item {
     // content opacity 0, glass lip closed) and then come back: the tab-switch flicker. Hold the reveal at 1
     // until the island closes or changes mode (alert/indicator -> full island).
     property bool fullyOpen: false
-    onOpenPhaseChanged: if (opened && openPhase >= 0.999) fullyOpen = true
+    onOpenPhaseChanged: if (opened && openPhase >= 0.999 && !fullyOpen) Qt.callLater(function() { if (scene.opened && scene.openPhase >= 0.999) scene.fullyOpen = true; })
     onOpenedChanged: if (!opened) { fullyOpen = false; pageOut.stop(); pageIn.stop(); page.opacity = 1; pageShift.y = 0; shownTab = wantedTab; }
     onAlertOnlyChanged: { fullyOpen = false; if (!alertOnly) { closeAlertWebPreview(); alertMediaLightbox = false; alertReplyRequested = false; alertReplying = false; alertReplyInput.text = ""; alertScroll.contentY = 0; } }
     onIndicatorOnlyChanged: fullyOpen = false
@@ -1035,7 +1035,7 @@ Item {
             opacity: scene.contentFade
             enabled: scene.opened
             ColumnLayout {
-                anchors.fill: parent; anchors.leftMargin: 28; anchors.rightMargin: 28; anchors.topMargin: 16; anchors.bottomMargin: 20; spacing: 12
+                anchors.fill: parent; anchors.leftMargin: 28; anchors.rightMargin: (!scene.indicatorOnly && !scene.alertOnly && rootItem.controlCenterExpanded === true && scene.shownTab === -1) ? 12 : 28; anchors.topMargin: 16; anchors.bottomMargin: 20; spacing: 12
                 RowLayout {
                     visible: scene.shownTab !== -1
                     Layout.fillWidth: true

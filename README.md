@@ -31,10 +31,15 @@
 </p>
 
 <p align="center">
-  <img src="docs/assets/readme/panel-home.png" width="206" alt="Control Center card with sliders, recording indicator, and Spotify media playback">
-  <img src="docs/assets/readme/panel-sound.png" width="206" alt="Per-app PipeWire volume mixer with 200 percent boost and output routing">
+  <img src="docs/assets/readme/panel-home.png" width="214" alt="Unified side-extended Control Center with hairline divider, swipeable tabs, and borderless Recording and Spotify cards">
+  <img src="docs/assets/readme/panel-cc-network.png" width="214" alt="Control Center Network and Power group with Wi-Fi, Bluetooth, segmented Power Profile bar, and hairline side rail">
+  <img src="docs/assets/readme/panel-calendar.png" width="214" alt="Expanded two-pane borderless Calendar Island with interactive monthly grid and upcoming agenda">
   <img src="docs/assets/readme/panel-game.png" width="206" alt="Game Mode panel showing FPS, CPU and GPU thermals, VRAM, and masked server region">
-  <img src="docs/assets/readme/panel-tools.png" width="206" alt="System Tools grid with Updates, Cache Cleaner, Processes, Ports, and System Monitor">
+</p>
+
+<p align="center">
+  <img src="docs/assets/readme/panel-sound.png" width="268" alt="Per-app PipeWire volume mixer with 200 percent boost and output routing">
+  <img src="docs/assets/readme/panel-tools.png" width="268" alt="System Tools grid with Updates, Cache Cleaner, Processes, Ports, and System Monitor">
 </p>
 
 Per-app PipeWire volume mixing, a hardware-level system Safelock, Gaming HUD telemetry, interactive voice &amp; chat controls, clipboard history, an instant XDG launcher, location-aware weather, and a local AI workspace — behind one Wayland glass pill with **zero account, zero analytics, and zero telemetry**.

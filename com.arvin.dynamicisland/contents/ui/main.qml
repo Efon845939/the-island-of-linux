@@ -12,6 +12,7 @@ import "MediaStatus.js" as MediaStatus
 import "AiStatus.js" as AiStatus
 import "LinkText.js" as LinkText
 import "LowPowerSteps.js" as LowPower
+import "ControlCenterCatalog.js" as CCCatalog
 import "I18n.js" as I18n
 
 PlasmoidItem {
@@ -641,6 +642,22 @@ PlasmoidItem {
     readonly property real expandedWidth: setting("sizeMode",1)===0 ? 480 : setting("sizeMode",1)===2 ? Math.max(480,Math.min(720,setting("customExpandedWidth",540))) : 540
     property bool controlCenterExpanded: false
     property string controlCenterGroup: "home"
+    property int controlCenterStepDir: 1
+    function stepControlCenterGroup(delta) {
+        const list = CCCatalog.visibleGroups(
+            root.setting("ccGroupOrder", CCCatalog.defaultGroupOrderString),
+            root.setting("ccHiddenGroups", ""),
+            root
+        );
+        if (!list || !list.length) return;
+        let idx = 0;
+        for (let i = 0; i < list.length; i++) {
+            if (list[i].id === root.controlCenterGroup) { idx = i; break; }
+        }
+        const step = delta >= 0 ? 1 : -1;
+        root.controlCenterStepDir = step;
+        root.controlCenterGroup = list[(idx + step + list.length) % list.length].id;
+    }
     readonly property real compactHeight: root.gestureMinimized === true ? 20 : compactQuiet ? 24 : Math.max(28,Math.min(56,setting("compactHeight",34)))
     // Whole opened island (and passive alerts) drawn at this scale; the panel pill keeps its own size.
     readonly property real islandScale: Math.max(0.8,Math.min(1.2,Number(setting("islandScale",100))/100 || 1))
@@ -1276,6 +1293,7 @@ PlasmoidItem {
         gameHudHidden = false;
         metaOpened = false;
         controlCenterExpanded = false;
+        controlCenterGroup = "home";
         islandWindow.openIsland();
         if (!fromGesture && root.setting("pairControlCenterWithIsland", false) && root.gameContextActive !== true) {
             triggerControlCenterDetach();
@@ -1286,6 +1304,7 @@ PlasmoidItem {
     function closeIsland() {
         if (notifWebPreviewUrl !== "") clearNotifWebPreview();
         controlCenterExpanded = false;
+        controlCenterGroup = "home";
         islandWindow.closeIsland();
     }
     // Super+V opens the island on the Pano tab; pressing it again while Pano is open closes the island.
@@ -1509,6 +1528,10 @@ PlasmoidItem {
                 if (quietContext) { root.contextOverride = !root.contextOverride; return true; }
                 if (prof === "normal" && studyAllowed) { root.manualQuietOverride = !root.manualQuietOverride; return true; }
                 return false;
+            }
+            if (islandWindow.visible && !islandWindow.passive && root.controlCenterExpanded === true && root.activeTab === -1) {
+                root.stepControlCenterGroup(dir === "right" ? 1 : -1);
+                return true;
             }
             const gamePages = (root.hasMedia === true && root.setting("showMedia", true)) ? [-1, 10, 0, 2, 3, 4, 1, 8] : [-1, 10, 2, 3, 4, 1, 8];
             const pages = root.gameContextActive ? gamePages : [-1, 2, 3, 4, 1, 8];

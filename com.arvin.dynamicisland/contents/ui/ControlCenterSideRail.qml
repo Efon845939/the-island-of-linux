@@ -1,17 +1,14 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 import QtQuick
-import QtQuick.Layouts
 import QtQuick.Controls as QQC2
 import "IslandStyle.js" as Style
 import "ShortcutOrder.js" as ShortcutOrder
 import "ControlCenterCatalog.js" as CCCatalog
 import "I18n.js" as I18n
 
-// Sleek Apple-style vertical Control Center side rail:
-//   1) Top Customize button
-//   2) Customizable Control Group tabs
-//   3) Divider + module Shortcut buttons moved from bottom hub when pulled down
-Rectangle {
+// Flush, layerless side rail seated directly on the extended island surface
+// (separated from the main controls only by a vertical hairline divider).
+Item {
     id: rail
     required property var rootItem
     property string activeGroup: "home"
@@ -23,10 +20,8 @@ Rectangle {
     signal customizeToggled()
 
     objectName: "controlCenterSideRail"
-    implicitWidth: 42
-    implicitHeight: Math.max(240, railCol.implicitHeight + 16)
-    radius: Style.radiusCard
-    color: Style.fill
+    implicitWidth: 44
+    implicitHeight: Math.max(220, railCol.implicitHeight + 4)
 
     readonly property var groupsModel: CCCatalog.visibleGroups(rail.groupOrderSetting, rail.hiddenGroupsSetting, rail.rootItem)
     readonly property string shortcutOrderVal: rail.rootItem && typeof rail.rootItem.setting === "function"
@@ -56,29 +51,25 @@ Rectangle {
                 if (list[i].id === rail.activeGroup) { idx = i; break; }
             }
             const step = event.angleDelta.y < 0 ? 1 : -1;
-            const nextIdx = (idx + step + list.length) % list.length;
-            rail.groupSelected(list[nextIdx].id);
+            rail.groupSelected(list[(idx + step + list.length) % list.length].id);
             event.accepted = true;
         }
     }
 
-    ColumnLayout {
+    Column {
         id: railCol
-        anchors.left: parent.left
-        anchors.right: parent.right
+        anchors.horizontalCenter: parent.horizontalCenter
         anchors.top: parent.top
-        anchors.margins: 6
-        anchors.topMargin: 7
+        anchors.topMargin: 2
+        width: 34
         spacing: 3
 
         QQC2.AbstractButton {
             id: customizeBtn
             objectName: "ccCustomizeButton"
-            Layout.alignment: Qt.AlignHCenter
-            implicitWidth: 28
-            implicitHeight: 28
-            padding: 0
-            hoverEnabled: true
+            anchors.horizontalCenter: parent.horizontalCenter
+            width: 28; height: 26
+            padding: 0; hoverEnabled: true
             Accessible.name: rail.customizeMode ? I18n.t(rail.rootItem, "cc.done") : I18n.t(rail.rootItem, "cc.customize")
             QQC2.ToolTip.visible: hovered
             QQC2.ToolTip.delay: 450
@@ -88,24 +79,22 @@ Rectangle {
                 radius: 15
                 color: rail.customizeMode
                     ? (customizeBtn.down || customizeBtn.hovered ? Style.goldFillHover : Style.goldFill)
-                    : (customizeBtn.down ? Style.fillPress : customizeBtn.hovered ? Style.fillHover : "#18ffffff")
+                    : (customizeBtn.down ? Style.fillPress : customizeBtn.hovered ? Style.fillHover : "transparent")
             }
             contentItem: Item {
                 IslandIcon {
                     anchors.centerIn: parent
                     width: 14; height: 14
                     iconName: rail.customizeMode ? "check" : "pencil"
-                    tint: rail.customizeMode ? Style.gold : Style.ink
+                    tint: rail.customizeMode ? Style.gold : Style.textSecondary
                 }
             }
         }
 
         Rectangle {
-            Layout.fillWidth: true
-            Layout.leftMargin: 5
-            Layout.rightMargin: 5
-            implicitHeight: 1
-            color: Style.edge
+            anchors.horizontalCenter: parent.horizontalCenter
+            width: 18; height: 1
+            color: "#1effffff"
         }
 
         Repeater {
@@ -115,11 +104,9 @@ Rectangle {
                 required property var modelData
                 readonly property bool selected: !rail.customizeMode && rail.activeGroup === modelData.id
                 objectName: "ccGroupTab_" + modelData.id
-                Layout.alignment: Qt.AlignHCenter
-                implicitWidth: 28
-                implicitHeight: 28
-                padding: 0
-                hoverEnabled: true
+                anchors.horizontalCenter: parent ? parent.horizontalCenter : undefined
+                width: 30; height: 26
+                padding: 0; hoverEnabled: true
                 Accessible.name: String(modelData.title || modelData.id)
                 QQC2.ToolTip.visible: hovered
                 QQC2.ToolTip.delay: 450
@@ -130,8 +117,17 @@ Rectangle {
                     color: grpBtn.selected
                         ? (grpBtn.down || grpBtn.hovered ? Style.goldFillHover : Style.goldFill)
                         : (grpBtn.down ? Style.fillPress : grpBtn.hovered ? Style.fillHover : "transparent")
+                    Behavior on color { enabled: !(rail.rootItem && rail.rootItem.reduceMotion); ColorAnimation { duration: 130 } }
                 }
                 contentItem: Item {
+                    Rectangle {
+                        visible: grpBtn.selected
+                        anchors.left: parent.left
+                        anchors.leftMargin: -4
+                        anchors.verticalCenter: parent.verticalCenter
+                        width: 2.5; height: 14; radius: 1.25
+                        color: Style.gold
+                    }
                     IslandIcon {
                         anchors.centerIn: parent
                         width: 15; height: 15
@@ -144,11 +140,9 @@ Rectangle {
 
         Rectangle {
             visible: rail.shortcutEntries.length > 0
-            Layout.fillWidth: true
-            Layout.leftMargin: 5
-            Layout.rightMargin: 5
-            implicitHeight: 1
-            color: Style.edge
+            anchors.horizontalCenter: parent.horizontalCenter
+            width: 18; height: 1
+            color: "#1effffff"
         }
 
         Repeater {
@@ -157,18 +151,16 @@ Rectangle {
                 id: shortBtn
                 required property var modelData
                 objectName: "ccSideShortcut_" + modelData.tab
-                Layout.alignment: Qt.AlignHCenter
-                implicitWidth: 28
-                implicitHeight: 25
-                padding: 0
-                hoverEnabled: true
+                anchors.horizontalCenter: parent ? parent.horizontalCenter : undefined
+                width: 28; height: 22
+                padding: 0; hoverEnabled: true
                 Accessible.name: String(modelData.title || "")
                 QQC2.ToolTip.visible: hovered
                 QQC2.ToolTip.delay: 450
                 QQC2.ToolTip.text: Accessible.name
                 onClicked: if (rail.rootItem) rail.rootItem.activeTab = modelData.tab
                 background: Rectangle {
-                    radius: 14
+                    radius: 13
                     color: shortBtn.down ? Style.fillPress : shortBtn.hovered ? Style.fillHover : "transparent"
                 }
                 contentItem: Item {
@@ -176,7 +168,7 @@ Rectangle {
                         anchors.centerIn: parent
                         width: 14; height: 14
                         iconName: String(modelData.icon || "grid")
-                        tint: Style.textSecondary
+                        tint: shortBtn.hovered ? Style.ink : Style.textSecondary
                     }
                     Rectangle {
                         visible: modelData.tab === 4 && rail.eventToday
