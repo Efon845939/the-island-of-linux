@@ -491,7 +491,7 @@
     </entry>
     <entry name="ccGroupOrder" type="String">
       <label>Control Center group tab order</label>
-      <default>home,media,connectivity,display,schedule</default>
+      <default>home,connectivity,display,media,sound,weather,calendar,ai,tools,game</default>
     </entry>
     <entry name="ccHiddenGroups" type="String">
       <label>Hidden Control Center group tabs (comma-separated)</label>

@@ -147,7 +147,7 @@ QQC2.ScrollView {
     property bool cfg_showGameServerIp: false
     property bool cfg_weatherAutoLocation: true
     property string cfg_weatherCustomCity: ""
-    property string cfg_ccGroupOrder: "home,media,connectivity,display,schedule"
+    property string cfg_ccGroupOrder: "home,connectivity,display,media,sound,weather,calendar,ai,tools,game"
     property string cfg_ccHiddenGroups: ""
     property string cfg_ccHiddenTiles: ""
     property var cfg_glassEnabledDefault; property var cfg_animationsEnabledDefault; property var cfg_userNameDefault; property var cfg_sizeModeDefault

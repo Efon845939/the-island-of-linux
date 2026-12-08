@@ -8,6 +8,7 @@ import org.kde.kirigami as Kirigami
 import "VorssaintMotion.js" as Motion
 import "IslandStyle.js" as Style
 import "LinkText.js" as LinkText
+import "ControlCenterCatalog.js" as CCCatalog
 import "I18n.js" as I18n
 
 Item {
@@ -32,7 +33,8 @@ Item {
         }
         return _cw * islandScale;
     }
-    readonly property real ccSideExtra: (!indicatorOnly && !alertOnly && rootItem.controlCenterExpanded === true && scene.shownTab === -1) ? 70 : 0
+    readonly property bool sidebarVisible: !indicatorOnly && !alertOnly && !(scene.shownTab === 9 && rootItem && rootItem.metaOpened === true) && (!rootItem || rootItem.controlCenterExpanded === undefined ? true : rootItem.controlCenterExpanded === true)
+    readonly property real ccSideExtra: sidebarVisible ? 62 : 0
     readonly property real expandedWidth: indicatorOnly ? 320 : alertOnly ? (alertWebPreview ? (gameAlertMode ? 404 : 480) : compactGameAlert ? 208 : (gameAlertMode ? 320 : (alertExpanded ? 460 : 370))) : (rootItem.expandedWidth + ccSideExtra)
     readonly property real reveal: phase
     signal collapsed()
@@ -48,7 +50,7 @@ Item {
     readonly property int tallestPage: 594 + Math.max(0, openHeightExtra)
     // Added to every page's height in the opened island (settings: "Açık ada yüksekliği").
     readonly property int openHeightExtra: Math.max(-30, Math.min(200, Number(rootItem.setting("openHeightExtra",0)) || 0))
-    function reserveForIsland() { reserveWidth = Math.max(760, rootItem.expandedWidth + 84); reserveHeight = Math.max(594, gameHeight, homeHeight, notifHeight, weatherHeight) + 212 + Math.max(pillInset, openInset); }
+    function reserveForIsland() { reserveWidth = Math.max(760, rootItem.expandedWidth + 104); reserveHeight = Math.max(594, gameHeight, homeHeight, notifHeight, weatherHeight, railMinHeight) + 212 + Math.max(pillInset, openInset); }
     function reserveForAlert() {
         const gameSide = !!rootItem && rootItem.gameContextActive === true && Number(rootItem.gestureStage || 0) < 2;
         const outW = (rootItem && rootItem.contextState && rootItem.contextState.outputValid && rootItem.contextState.outputRect.width > 0)
@@ -302,10 +304,12 @@ Item {
         }
         return 336 + Math.max(0, -openHeightExtra);
     }
-    readonly property real contentHeight: indicatorOnly ? rootItem.compactHeight + 10 : alertOnly ? alertHeight : bottomInset + openHeightExtra + (rootItem.activeTab === -1 ? Math.max(110,homeHeight)
+    readonly property real railMinHeight: scene.sidebarVisible ? Math.ceil(sideRail.minRequiredHeight + 44) : 0
+    readonly property real rawTabHeight: rootItem.activeTab === -1 ? Math.max(110,homeHeight)
         : rootItem.activeTab === 0 ? 380 : rootItem.activeTab === 1 ? notifHeight
         : rootItem.activeTab === 10 ? gameHeight
-        : rootItem.activeTab === 9 ? 440 : rootItem.activeTab === 8 ? 420 : rootItem.activeTab === 7 ? 450 : rootItem.activeTab === 6 ? 500 : rootItem.activeTab === 2 ? 370 : rootItem.activeTab === 3 ? weatherHeight : rootItem.activeTab === 4 ? 420 : rootItem.activeTab === 5 ? (rootItem.assistant.pendingRepair || rootItem.assistant.pendingEdit ? 590 : 470) : 300)
+        : rootItem.activeTab === 9 ? 440 : rootItem.activeTab === 8 ? 420 : rootItem.activeTab === 7 ? 450 : rootItem.activeTab === 6 ? 500 : rootItem.activeTab === 2 ? 370 : rootItem.activeTab === 3 ? weatherHeight : rootItem.activeTab === 4 ? 420 : rootItem.activeTab === 5 ? (rootItem.assistant.pendingRepair || rootItem.assistant.pendingEdit ? 590 : 470) : 300
+    readonly property real contentHeight: indicatorOnly ? rootItem.compactHeight + 10 : alertOnly ? alertHeight : bottomInset + openHeightExtra + Math.max(railMinHeight, rawTabHeight)
     implicitWidth: Math.ceil(reserveWidth * islandScale)
     implicitHeight: Math.ceil(reserveHeight * islandScale)
     width: implicitWidth
@@ -1034,36 +1038,132 @@ Item {
             y: (1 - scene.phase) * -12
             opacity: scene.contentFade
             enabled: scene.opened
-            ColumnLayout {
-                anchors.fill: parent; anchors.leftMargin: 28; anchors.rightMargin: (!scene.indicatorOnly && !scene.alertOnly && rootItem.controlCenterExpanded === true && scene.shownTab === -1) ? 12 : 28; anchors.topMargin: 16; anchors.bottomMargin: 20; spacing: 12
-                RowLayout {
-                    visible: scene.shownTab !== -1
-                    Layout.fillWidth: true
-                    z: 5
-                    IslandButton {
-                        objectName: "sceneBackButton"
-                        visible: scene.shownTab !== -1
-                        implicitWidth: 28; implicitHeight: 28
-                        text: I18n.t(rootItem, "nav.back"); iconName: "go-previous"; reducedMotion: rootItem.reduceMotion
-                        onClicked: rootItem.activeTab = -1
-                    }
-                    IndicatorView { visible: rootItem.indicatorActive; rootItem: scene.rootItem; Layout.fillWidth: true; Layout.preferredHeight: 28 }
-                    Text {
-                        visible: !rootItem.indicatorActive
-                        Layout.fillWidth: true
-                        text: rootItem.indicatorActive ? rootItem.indicatorLabel + (rootItem.indicatorValue>=0 ? " · "+rootItem.indicatorValue+"%" : "") : scene.shownTab === -1 ? I18n.t(rootItem, "home.title") : [I18n.t(rootItem,"nav.media"), I18n.t(rootItem,"nav.notifications"), I18n.t(rootItem,"nav.sound"), I18n.t(rootItem,"nav.weather"), I18n.t(rootItem,"nav.calendar"), I18n.t(rootItem,"nav.ai"), I18n.t(rootItem,"tools.title"), rootItem.mediaDetailMode==="lyrics"?"Lyrics":"Up Next", I18n.t(rootItem,"nav.clipboard"), I18n.t(rootItem,"nav.apps"), I18n.t(rootItem,"game.title")][scene.shownTab]
-                        color: Style.textPrimary; font.family: Style.fontText; font.pixelSize: Style.px(Style.sizeTitle, rootItem.setting("fontScale",115)); font.weight: Font.DemiBold
-                    }
-                    Text { visible: scene.shownTab === -1; text: rootItem.shortTimeString; color: Style.textSecondary; font.family: Style.fontNumbers; font.pixelSize: Style.px(Style.sizeLabel, rootItem.setting("fontScale",115)); font.features: ({ "tnum": 1 }) }
+            property string localCcGroup: "home"
+            property bool localCcCustomize: false
+            readonly property int ccRev: (rootItem && rootItem.ccRevision !== undefined) ? Number(rootItem.ccRevision) : 0
+            readonly property string effectiveGroupOrder: {
+                void ccRev;
+                return String((rootItem && typeof rootItem.setting === "function" ? rootItem.setting("ccGroupOrder", CCCatalog.defaultGroupOrderString) : undefined) || CCCatalog.defaultGroupOrderString);
+            }
+            readonly property string effectiveHiddenGroups: {
+                void ccRev;
+                return String((rootItem && typeof rootItem.setting === "function" ? rootItem.setting("ccHiddenGroups", "") : undefined) || "");
+            }
 
+            Item {
+                id: mainContentPane
+                anchors.left: parent.left
+                anchors.leftMargin: 28
+                anchors.right: sideRailHost.visible ? sideRailHost.left : parent.right
+                anchors.rightMargin: sideRailHost.visible ? 0 : 28
+                anchors.top: parent.top
+                anchors.topMargin: 16
+                anchors.bottom: parent.bottom
+                anchors.bottomMargin: 20
+
+                ColumnLayout {
+                    anchors.fill: parent
+                    spacing: 12
+                    RowLayout {
+                        visible: scene.shownTab !== -1
+                        Layout.fillWidth: true
+                        z: 5
+                        IslandButton {
+                            objectName: "sceneBackButton"
+                            visible: scene.shownTab !== -1
+                            implicitWidth: 28; implicitHeight: 28
+                            text: I18n.t(rootItem, "nav.back"); iconName: "go-previous"; reducedMotion: rootItem.reduceMotion
+                            onClicked: {
+                                content.localCcCustomize = false;
+                                content.localCcGroup = "home";
+                                if (rootItem && rootItem.controlCenterCustomize !== undefined) rootItem.controlCenterCustomize = false;
+                                if (rootItem && rootItem.controlCenterGroup !== undefined) rootItem.controlCenterGroup = "home";
+                                rootItem.activeTab = -1;
+                            }
+                        }
+                        IndicatorView { visible: rootItem.indicatorActive; rootItem: scene.rootItem; Layout.fillWidth: true; Layout.preferredHeight: 28 }
+                        Text {
+                            visible: !rootItem.indicatorActive
+                            Layout.fillWidth: true
+                            text: rootItem.indicatorActive ? rootItem.indicatorLabel + (rootItem.indicatorValue>=0 ? " · "+rootItem.indicatorValue+"%" : "") : scene.shownTab === -1 ? I18n.t(rootItem, "home.title") : [I18n.t(rootItem,"nav.media"), I18n.t(rootItem,"nav.notifications"), I18n.t(rootItem,"nav.sound"), I18n.t(rootItem,"nav.weather"), I18n.t(rootItem,"nav.calendar"), I18n.t(rootItem,"nav.ai"), I18n.t(rootItem,"tools.title"), rootItem.mediaDetailMode==="lyrics"?"Lyrics":"Up Next", I18n.t(rootItem,"nav.clipboard"), I18n.t(rootItem,"nav.apps"), I18n.t(rootItem,"game.title")][scene.shownTab]
+                            color: Style.textPrimary; font.family: Style.fontText; font.pixelSize: Style.px(Style.sizeTitle, rootItem.setting("fontScale",115)); font.weight: Font.DemiBold
+                        }
+                        Text { visible: scene.shownTab === -1; text: rootItem.shortTimeString; color: Style.textSecondary; font.family: Style.fontNumbers; font.pixelSize: Style.px(Style.sizeLabel, rootItem.setting("fontScale",115)); font.features: ({ "tnum": 1 }) }
+
+                    }
+                    Loader {
+                        id: page
+                        Layout.fillWidth: true; Layout.fillHeight: true
+                        transform: Translate { id: pageShift }
+                        // A new page only arrives after the old one has faded (see switchPage).
+                        onLoaded: if (scene.opened && !rootItem.reduceMotion) pageIn.restart(); else page.opacity = 1
+                        sourceComponent: scene.shownTab === -1 ? hub : [media, notices, mixer, weather, calendar, ai, tools, mediaDetails, clipboard, launcher, gameView][scene.shownTab]
+                    }
                 }
-                Loader {
-                    id: page
-                    Layout.fillWidth: true; Layout.fillHeight: true
-                    transform: Translate { id: pageShift }
-                    // A new page only arrives after the old one has faded (see switchPage).
-                    onLoaded: if (scene.opened && !rootItem.reduceMotion) pageIn.restart(); else page.opacity = 1
-                    sourceComponent: scene.shownTab === -1 ? hub : [media, notices, mixer, weather, calendar, ai, tools, mediaDetails, clipboard, launcher, gameView][scene.shownTab]
+            }
+
+            Item {
+                id: sideRailHost
+                objectName: "sideRailHost"
+                visible: scene.sidebarVisible
+                anchors.top: parent.top
+                anchors.topMargin: 20
+                anchors.bottom: parent.bottom
+                anchors.bottomMargin: 20
+                anchors.right: parent.right
+                anchors.rightMargin: 12
+                width: visible ? 78 : 0
+
+                Rectangle {
+                    id: sideRailDivider
+                    objectName: "ccSideRailDivider"
+                    x: 16
+                    anchors.top: parent.top
+                    anchors.bottom: parent.bottom
+                    anchors.topMargin: 2
+                    anchors.bottomMargin: 2
+                    width: 1
+                    color: "#20ffffff"
+                }
+
+                ControlCenterSideRail {
+                    id: sideRail
+                    anchors.top: parent.top
+                    anchors.bottom: parent.bottom
+                    x: 27
+                    width: 44
+                    rootItem: scene.rootItem
+                    activeGroup: (rootItem && rootItem.controlCenterGroup !== undefined) ? String(rootItem.controlCenterGroup) : content.localCcGroup
+                    activeTab: scene.wantedTab
+                    customizeMode: (rootItem && rootItem.controlCenterCustomize !== undefined) ? (rootItem.controlCenterCustomize === true) : content.localCcCustomize
+                    groupOrderSetting: content.effectiveGroupOrder
+                    hiddenGroupsSetting: content.effectiveHiddenGroups
+                    onGroupSelected: (groupId, tabId) => {
+                        content.localCcCustomize = false;
+                        if (typeof rootItem.selectSidebarEntry === "function") {
+                            rootItem.selectSidebarEntry(groupId, tabId);
+                            return;
+                        }
+                        if (rootItem && rootItem.controlCenterCustomize !== undefined) rootItem.controlCenterCustomize = false;
+                        if (tabId >= 0) {
+                            content.localCcGroup = groupId;
+                            if (rootItem && rootItem.controlCenterGroup !== undefined) rootItem.controlCenterGroup = groupId;
+                            rootItem.activeTab = tabId;
+                        } else {
+                            content.localCcGroup = String(groupId || "home");
+                            if (rootItem && rootItem.controlCenterGroup !== undefined) rootItem.controlCenterGroup = String(groupId || "home");
+                            rootItem.activeTab = -1;
+                        }
+                    }
+                    onCustomizeToggled: {
+                        if (typeof rootItem.toggleControlCenterCustomize === "function") {
+                            rootItem.toggleControlCenterCustomize();
+                            return;
+                        }
+                        content.localCcCustomize = !content.localCcCustomize;
+                        if (rootItem && rootItem.controlCenterCustomize !== undefined) rootItem.controlCenterCustomize = content.localCcCustomize;
+                        if (rootItem.activeTab !== -1) rootItem.activeTab = -1;
+                    }
                 }
             }
         }

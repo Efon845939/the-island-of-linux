@@ -31,22 +31,23 @@
 </p>
 
 <p align="center">
-  <img src="docs/assets/readme/panel-home.png" width="214" alt="Unified side-extended Control Center with hairline divider, swipeable tabs, and borderless Recording and Spotify cards">
-  <img src="docs/assets/readme/panel-cc-network.png" width="214" alt="Control Center Network and Power group with Wi-Fi, Bluetooth, segmented Power Profile bar, and hairline side rail">
-  <img src="docs/assets/readme/panel-calendar.png" width="214" alt="Expanded two-pane borderless Calendar Island with interactive monthly grid and upcoming agenda">
-  <img src="docs/assets/readme/panel-game.png" width="206" alt="Game Mode panel showing FPS, CPU and GPU thermals, VRAM, and masked server region">
+  <img src="docs/assets/readme/panel-home.png" width="214" alt="Always-present icon-only Control Center sidebar with hairline divider, icon toggles, and borderless Recording and Spotify cards">
+  <img src="docs/assets/readme/panel-cc-network.png" width="214" alt="Control Center Network and Power group with Wi-Fi, Bluetooth, segmented Power Profile, telemetry, and Speedtest">
+  <img src="docs/assets/readme/panel-weather.png" width="214" alt="Direct 5-day Weather view opened inside the unified persistent sidebar frame">
+  <img src="docs/assets/readme/panel-calendar.png" width="206" alt="Expanded two-pane borderless Calendar Island with interactive monthly grid and upcoming agenda">
 </p>
 
 <p align="center">
   <img src="docs/assets/readme/panel-sound.png" width="268" alt="Per-app PipeWire volume mixer with 200 percent boost and output routing">
   <img src="docs/assets/readme/panel-tools.png" width="268" alt="System Tools grid with Updates, Cache Cleaner, Processes, Ports, and System Monitor">
+  <img src="docs/assets/readme/panel-game.png" width="268" alt="Game Mode panel showing FPS, CPU and GPU thermals, VRAM, and masked server region">
 </p>
 
 Per-app PipeWire volume mixing, a hardware-level system Safelock, Gaming HUD telemetry, interactive voice &amp; chat controls, clipboard history, an instant XDG launcher, location-aware weather, and a local AI workspace — behind one Wayland glass pill with **zero account, zero analytics, and zero telemetry**.
 
 ## Customize and toggle everything
 
-Start with the full toolkit or turn individual modules on and off without touching config files. Pull down with a **3-finger touchpad swipe** (once for clean Home controls, a second swipe down for expandable **Apple-style Control Center groups** with customizable side-rail tabs and module shortcuts), hover over the Island for an expanded two-pane **Calendar Island** with a monthly grid, tune liquid glass blur coverage, set custom Safelock RAM/thermal thresholds, or switch live between **English** (default), **Auto (System)**, and **10 languages** (`EN`, `TR`, `ES`, `FR`, `DE`, `PT`, `RU`, `ZH`, `JA`, `KO`).
+Start with the full toolkit or turn individual modules on and off without touching config files. Pull down with a **3-finger touchpad swipe** for the **always-present icon-only Control Center sidebar**, swipe **left or right with 3 fingers** seamlessly between Controls, Network &amp; Power, Display &amp; Lighting, Media, Mixer, Weather, Calendar, AI, and Quick Tools, hover over the Calendar pill for a two-pane **Calendar Island** with a monthly grid, tune liquid glass blur coverage, set custom Safelock RAM/thermal thresholds, or switch live between **English** (default), **Auto (System)**, and **10 languages** (`EN`, `TR`, `ES`, `FR`, `DE`, `PT`, `RU`, `ZH`, `JA`, `KO`).
 
 <p align="center">
   <img src="docs/assets/readme/pills-strip.png" width="760" alt="Compact dynamic pills for idle clock, active media, Discord call controls, and live game telemetry">

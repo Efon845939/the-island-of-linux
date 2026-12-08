@@ -142,7 +142,7 @@ Item {
                         id: moveDnBtn
                         objectName: "ccMoveDown_" + grpRow.modelData.id
                         anchors.right: toggleGrpBtn.left; anchors.rightMargin: 6; anchors.verticalCenter: parent.verticalCenter
-                        enabled: grpRow.index < 4
+                        enabled: grpRow.index < CCCatalog.defaultGroupOrder.length - 1
                         width: 24; height: 24; padding: 0; hoverEnabled: true
                         onClicked: customizer.writeSetting("ccGroupOrder", CCCatalog.moveGroupOrder(customizer.groupOrderSetting, grpRow.modelData.id, 1))
                         background: Rectangle { radius: 8; color: moveDnBtn.enabled && moveDnBtn.hovered ? Style.fillHover : "transparent" }

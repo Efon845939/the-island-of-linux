@@ -640,23 +640,50 @@ PlasmoidItem {
     function setSetting(key, val) { if (typeof Plasmoid !== "undefined" && Plasmoid && Plasmoid.configuration) Plasmoid.configuration[key] = val; }
     function configureIsland() { closeIsland(); const action=Plasmoid.internalAction("configure"); if(action)action.trigger(); }
     readonly property real expandedWidth: setting("sizeMode",1)===0 ? 480 : setting("sizeMode",1)===2 ? Math.max(480,Math.min(720,setting("customExpandedWidth",540))) : 540
-    property bool controlCenterExpanded: false
+    property bool controlCenterExpanded: true
     property string controlCenterGroup: "home"
     property int controlCenterStepDir: 1
+    property bool controlCenterCustomize: false
+    property int ccRevision: 0
+    function selectSidebarEntry(id, tabId) {
+        const entryId = String(id || "home");
+        const targetTab = (typeof tabId === "number") ? tabId : CCCatalog.tabForGroup(entryId);
+        root.controlCenterCustomize = false;
+        root.controlCenterExpanded = true;
+        if (targetTab >= 0) {
+            root.controlCenterGroup = entryId;
+            root.activeTab = targetTab;
+        } else {
+            root.controlCenterGroup = entryId;
+            if (root.activeTab !== -1) root.activeTab = -1;
+        }
+    }
+    function toggleControlCenterCustomize() {
+        root.controlCenterExpanded = true;
+        if (root.activeTab !== -1) {
+            root.controlCenterCustomize = true;
+            root.activeTab = -1;
+        } else {
+            root.controlCenterCustomize = !root.controlCenterCustomize;
+        }
+    }
     function stepControlCenterGroup(delta) {
         const list = CCCatalog.visibleGroups(
             root.setting("ccGroupOrder", CCCatalog.defaultGroupOrderString),
             root.setting("ccHiddenGroups", ""),
             root
         );
-        if (!list || !list.length) return;
+        if (!list || !list.length) return false;
+        const curId = CCCatalog.activeGroupIdFor(root.activeTab, root.controlCenterGroup);
         let idx = 0;
         for (let i = 0; i < list.length; i++) {
-            if (list[i].id === root.controlCenterGroup) { idx = i; break; }
+            if (list[i].id === curId) { idx = i; break; }
         }
         const step = delta >= 0 ? 1 : -1;
+        const next = list[(idx + step + list.length) % list.length];
         root.controlCenterStepDir = step;
-        root.controlCenterGroup = list[(idx + step + list.length) % list.length].id;
+        root.selectSidebarEntry(next.id, next.tab);
+        return true;
     }
     readonly property real compactHeight: root.gestureMinimized === true ? 20 : compactQuiet ? 24 : Math.max(28,Math.min(56,setting("compactHeight",34)))
     // Whole opened island (and passive alerts) drawn at this scale; the panel pill keeps its own size.
@@ -1292,8 +1319,9 @@ PlasmoidItem {
         gestureMinimized = false;
         gameHudHidden = false;
         metaOpened = false;
-        controlCenterExpanded = false;
-        controlCenterGroup = "home";
+        controlCenterExpanded = true;
+        controlCenterCustomize = false;
+        controlCenterGroup = CCCatalog.activeGroupIdFor(root.activeTab, "home");
         islandWindow.openIsland();
         if (!fromGesture && root.setting("pairControlCenterWithIsland", false) && root.gameContextActive !== true) {
             triggerControlCenterDetach();
@@ -1303,7 +1331,8 @@ PlasmoidItem {
     function toggleIsland() { islandWindow.toggle(); }
     function closeIsland() {
         if (notifWebPreviewUrl !== "") clearNotifWebPreview();
-        controlCenterExpanded = false;
+        controlCenterCustomize = false;
+        controlCenterExpanded = true;
         controlCenterGroup = "home";
         islandWindow.closeIsland();
     }
@@ -1529,7 +1558,7 @@ PlasmoidItem {
                 if (prof === "normal" && studyAllowed) { root.manualQuietOverride = !root.manualQuietOverride; return true; }
                 return false;
             }
-            if (islandWindow.visible && !islandWindow.passive && root.controlCenterExpanded === true && root.activeTab === -1) {
+            if (islandWindow.visible && !islandWindow.passive && root.controlCenterExpanded === true) {
                 root.stepControlCenterGroup(dir === "right" ? 1 : -1);
                 return true;
             }
@@ -1546,8 +1575,8 @@ PlasmoidItem {
                 root.dismissAlert();
                 return true;
             }
-            if (islandWindow.visible && !islandWindow.passive && root.controlCenterExpanded === true && root.activeTab === -1) {
-                root.controlCenterExpanded = false;
+            if (islandWindow.visible && !islandWindow.passive && root.controlCenterCustomize === true) {
+                root.controlCenterCustomize = false;
                 return true;
             }
             if (islandWindow.visible && !islandWindow.passive) {
@@ -1571,10 +1600,10 @@ PlasmoidItem {
             }
             return false;
         }
-        // An open menu expands the Apple-style Control Center inline on a 2nd swipe down.
+        // When open, swipe down cycles cleanly to the next Control Center tab/group.
         if (islandWindow.visible && !islandWindow.passive && islandWindow.islandOpen) {
-            if (root.activeTab !== -1) root.activeTab = -1;
             root.controlCenterExpanded = true;
+            root.stepControlCenterGroup(1);
             return true;
         }
         // dir === "down"
@@ -1598,7 +1627,6 @@ PlasmoidItem {
             Qt.callLater(islandWindow.takeKeyboard);
             return true;
         }
-        if (root.activeTab !== -1) root.activeTab = -1;
         root.controlCenterExpanded = true;
         return true;
     }
@@ -2716,8 +2744,10 @@ PlasmoidItem {
             triggerControlCenterDetach();
             return;
         }
-        root.activeTab = -1;
-        root.controlCenterExpanded = !root.controlCenterExpanded;
+        root.controlCenterExpanded = true;
+        root.controlCenterCustomize = false;
+        const nextGrp = (root.activeTab === -1 && root.controlCenterGroup === "connectivity") ? "home" : "connectivity";
+        root.selectSidebarEntry(nextGrp, -1);
     }
     Native.LinuxTools { id: notificationLauncher; helper: Qt.resolvedUrl("../code/linux_tools.py") }
     function activateAlert() {

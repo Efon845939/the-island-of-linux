@@ -2,29 +2,51 @@
 .pragma library
 .import "I18n.js" as I18n
 
-var defaultGroupOrder = ["home", "media", "connectivity", "display", "schedule"];
-var defaultGroupOrderString = "home,media,connectivity,display,schedule";
+// Unified, non-redundant Control Center sidebar architecture:
+// every sidebar icon maps 1:1 to a distinct domain and control group or rich view,
+// keeping display (`sun`) separate from weather (`cloud-sun`) and media (`music`)
+// separate from the per-app sound mixer (`mixer`).
+var defaultGroupOrder = [
+    "home",
+    "connectivity",
+    "display",
+    "media",
+    "sound",
+    "weather",
+    "calendar",
+    "ai",
+    "tools",
+    "game"
+];
+var defaultGroupOrderString = defaultGroupOrder.join(",");
 
 var groupCatalog = {
-    home: { id: "home", titleKey: "cc.group.home", fallback: "Controls", icon: "control-center" },
-    media: { id: "media", titleKey: "cc.group.media", fallback: "Media", icon: "music" },
-    connectivity: { id: "connectivity", titleKey: "cc.group.connectivity", fallback: "Network & Power", icon: "wifi" },
-    display: { id: "display", titleKey: "cc.group.display", fallback: "Display & Audio", icon: "sun" },
-    schedule: { id: "schedule", titleKey: "cc.group.schedule", fallback: "Weather & Schedule", icon: "calendar" }
+    home:         { id: "home",         tab: -1, titleKey: "cc.group.home",         fallback: "Controls",           icon: "control-center", settingKey: "" },
+    connectivity: { id: "connectivity", tab: -1, titleKey: "cc.group.connectivity", fallback: "Network & Power",    icon: "wifi",           settingKey: "" },
+    display:      { id: "display",      tab: -1, titleKey: "cc.group.display",      fallback: "Display & Lighting", icon: "sun",            settingKey: "" },
+    media:        { id: "media",        tab: -1, titleKey: "cc.group.media",        fallback: "Media & Output",     icon: "music",          settingKey: "showMedia" },
+    sound:        { id: "sound",        tab: 2,  titleKey: "nav.sound",             fallback: "Sound Mixer",        icon: "mixer",          settingKey: "moduleMixer" },
+    weather:      { id: "weather",      tab: 3,  titleKey: "nav.weather",           fallback: "Weather",            icon: "cloud-sun",      settingKey: "moduleWeather" },
+    calendar:     { id: "calendar",     tab: 4,  titleKey: "nav.calendar",          fallback: "Calendar",           icon: "calendar",       settingKey: "moduleCalendar" },
+    ai:           { id: "ai",           tab: 5,  titleKey: "nav.ai",                fallback: "Ollama",             icon: "sparkles",       settingKey: "moduleAssistant" },
+    tools:        { id: "tools",        tab: 6,  titleKey: "tools.title",           fallback: "Quick Tools",        icon: "grid",           settingKey: "moduleTools" },
+    game:         { id: "game",         tab: 10, titleKey: "game.title",            fallback: "Game Mode",          icon: "gamepad",        settingKey: "moduleGame" }
 };
 
+var inlineGroupIds = ["home", "connectivity", "display", "media"];
+
 var tileCatalog = [
-    { id: "wifi", titleKey: "cc.tile.wifi", fallback: "Wi-Fi / Ethernet", icon: "wifi" },
-    { id: "bluetooth", titleKey: "cc.tile.bluetooth", fallback: "Bluetooth", icon: "bluetooth" },
-    { id: "battery", titleKey: "cc.tile.battery", fallback: "Battery & Power", icon: "battery" },
-    { id: "notifications", titleKey: "cc.tile.notifications", fallback: "Notifications", icon: "bell" },
-    { id: "dnd", titleKey: "cc.tile.dnd", fallback: "Do Not Disturb", icon: "bell-off" },
-    { id: "gamemode", titleKey: "cc.tile.gamemode", fallback: "Game Mode", icon: "gamepad" },
-    { id: "volume", titleKey: "cc.tile.volume", fallback: "Volume Slider", icon: "volume" },
-    { id: "brightness", titleKey: "cc.tile.brightness", fallback: "Display Brightness", icon: "sun" },
+    { id: "wifi",          titleKey: "cc.tile.wifi",          fallback: "Wi-Fi / Ethernet",   icon: "wifi" },
+    { id: "bluetooth",     titleKey: "cc.tile.bluetooth",     fallback: "Bluetooth",          icon: "bluetooth" },
+    { id: "battery",       titleKey: "cc.tile.battery",       fallback: "Battery & Power",    icon: "battery" },
+    { id: "notifications", titleKey: "cc.tile.notifications", fallback: "Notifications",      icon: "bell" },
+    { id: "dnd",           titleKey: "cc.tile.dnd",           fallback: "Do Not Disturb",     icon: "bell-off" },
+    { id: "gamemode",      titleKey: "cc.tile.gamemode",      fallback: "Game Mode",          icon: "gamepad" },
+    { id: "volume",        titleKey: "cc.tile.volume",        fallback: "Volume Slider",      icon: "volume" },
+    { id: "brightness",    titleKey: "cc.tile.brightness",    fallback: "Display Brightness", icon: "sun" },
     { id: "kb_brightness", titleKey: "cc.tile.kb_brightness", fallback: "Keyboard Backlight", icon: "keyboard-brightness" },
-    { id: "media", titleKey: "cc.tile.media", fallback: "Now Playing Card", icon: "music" },
-    { id: "recording", titleKey: "cc.tile.recording", fallback: "Recorder Card", icon: "record" }
+    { id: "media",         titleKey: "cc.tile.media",         fallback: "Now Playing Card",   icon: "music" },
+    { id: "recording",     titleKey: "cc.tile.recording",     fallback: "Recorder Card",      icon: "record" }
 ];
 
 function parseCsv(value) {
@@ -54,6 +76,12 @@ function normalizeGroupOrder(value) {
     var out = [];
     for (var i = 0; i < parts.length; i++) {
         var id = parts[i];
+        // Migrate legacy "schedule" token smoothly into weather + calendar
+        if (id === "schedule") {
+            if (!seen.weather) { seen.weather = true; out.push("weather"); }
+            if (!seen.calendar) { seen.calendar = true; out.push("calendar"); }
+            continue;
+        }
         if (groupCatalog[id] && !seen[id]) {
             seen[id] = true;
             out.push(id);
@@ -65,6 +93,40 @@ function normalizeGroupOrder(value) {
     return out;
 }
 
+function entryById(id, ctx) {
+    var base = groupCatalog[id] || groupCatalog.home;
+    return {
+        id: base.id,
+        tab: base.tab,
+        title: ctx ? I18n.t(ctx, base.titleKey) : base.fallback,
+        icon: base.icon,
+        settingKey: base.settingKey || "",
+        hidden: false
+    };
+}
+
+function tabForGroup(id) {
+    var base = groupCatalog[String(id || "home")];
+    return base ? base.tab : -1;
+}
+
+function activeGroupIdFor(activeTab, currentGroup) {
+    var t = Number(activeTab);
+    if (!isNaN(t) && t >= 0) {
+        for (var i = 0; i < defaultGroupOrder.length; i++) {
+            var base = groupCatalog[defaultGroupOrder[i]];
+            if (base && base.tab === t) return base.id;
+        }
+    }
+    var g = String(currentGroup || "home");
+    return groupCatalog[g] && groupCatalog[g].tab === -1 ? g : "home";
+}
+
+function isModuleEnabled(base, ctx) {
+    if (!base.settingKey || !ctx || typeof ctx.setting !== "function") return true;
+    return ctx.setting(base.settingKey, true) !== false;
+}
+
 function allGroups(orderValue, hiddenValue, ctx) {
     var order = normalizeGroupOrder(orderValue);
     var hidden = parseSet(hiddenValue);
@@ -74,9 +136,11 @@ function allGroups(orderValue, hiddenValue, ctx) {
         var base = groupCatalog[id];
         out.push({
             id: id,
+            tab: base.tab,
             title: ctx ? I18n.t(ctx, base.titleKey) : base.fallback,
             icon: base.icon,
-            hidden: hidden[id] === true
+            settingKey: base.settingKey || "",
+            hidden: hidden[id] === true || !isModuleEnabled(base, ctx)
         });
     }
     return out;
@@ -85,13 +149,11 @@ function allGroups(orderValue, hiddenValue, ctx) {
 function visibleGroups(orderValue, hiddenValue, ctx) {
     var list = allGroups(orderValue, hiddenValue, ctx).filter(function(item) { return !item.hidden; });
     if (list.length > 0) return list;
-    var base = groupCatalog.home;
-    return [{
-        id: "home",
-        title: ctx ? I18n.t(ctx, base.titleKey) : base.fallback,
-        icon: base.icon,
-        hidden: false
-    }];
+    return [entryById("home", ctx)];
+}
+
+function inlineGroups(orderValue, hiddenValue, ctx) {
+    return visibleGroups(orderValue, hiddenValue, ctx).filter(function(item) { return item.tab === -1; });
 }
 
 function isTileVisible(hiddenTilesValue, id) {

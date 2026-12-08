@@ -12,9 +12,13 @@ Item {
     id: home
     required property var rootItem
     implicitHeight: naturalHeight
-    readonly property bool ccExpanded: !!(rootItem && rootItem.controlCenterExpanded === true)
-    property bool customizeMode: false
-    property string activeGroup: (rootItem && rootItem.controlCenterGroup) ? String(rootItem.controlCenterGroup) : "home"
+    readonly property bool ccExpanded: !rootItem || rootItem.controlCenterExpanded === undefined ? true : (rootItem.controlCenterExpanded === true)
+    property bool customizeMode: (rootItem && rootItem.controlCenterCustomize !== undefined) ? (rootItem.controlCenterCustomize === true) : false
+    function _normalizeInlineGroup(g) {
+        const s = String(g || "home");
+        return CCCatalog.inlineGroupIds.indexOf(s) >= 0 ? s : "home";
+    }
+    property string activeGroup: _normalizeInlineGroup(rootItem && rootItem.controlCenterGroup)
     property string displayedGroup: activeGroup
     property bool displayedCustomize: customizeMode
     property int slideDir: 1
@@ -36,12 +40,13 @@ Item {
         else if (key === "ccHiddenGroups") home._localHiddenGroups = s;
         else if (key === "ccHiddenTiles") home._localHiddenTiles = s;
         if (rootItem && typeof rootItem.setSetting === "function") rootItem.setSetting(key, s);
+        if (rootItem && rootItem.ccRevision !== undefined) rootItem.ccRevision += 1;
         home._ccRev += 1;
     }
     readonly property string ccGroupOrder: _readCcSetting("ccGroupOrder", home._localGroupOrder, CCCatalog.defaultGroupOrderString)
     readonly property string ccHiddenGroups: _readCcSetting("ccHiddenGroups", home._localHiddenGroups, "")
     readonly property string ccHiddenTiles: _readCcSetting("ccHiddenTiles", home._localHiddenTiles, "")
-    readonly property var ccVisibleGroups: CCCatalog.visibleGroups(home.ccGroupOrder, home.ccHiddenGroups, home.rootItem)
+    readonly property var ccVisibleGroups: CCCatalog.inlineGroups(home.ccGroupOrder, home.ccHiddenGroups, home.rootItem)
     function tileVisible(id) {
         return CCCatalog.isTileVisible(home.ccHiddenTiles, id);
     }
@@ -59,7 +64,7 @@ Item {
         paneOut.restart();
     }
     function selectControlGroup(id) {
-        const next = String(id || "home");
+        const next = home._normalizeInlineGroup(id);
         if (next === home.activeGroup && !home.customizeMode) return;
         let oldIdx = 0;
         let newIdx = 0;
@@ -69,6 +74,7 @@ Item {
         }
         home.slideDir = newIdx >= oldIdx ? 1 : -1;
         home.customizeMode = false;
+        if (home.rootItem && home.rootItem.controlCenterCustomize !== undefined) home.rootItem.controlCenterCustomize = false;
         home.activeGroup = next;
         if (home.rootItem && home.rootItem.controlCenterGroup !== undefined) home.rootItem.controlCenterGroup = next;
         home._triggerPaneTransition();
@@ -76,19 +82,29 @@ Item {
     function toggleCustomizeMode() {
         home.slideDir = home.customizeMode ? -1 : 1;
         home.customizeMode = !home.customizeMode;
+        if (home.rootItem && home.rootItem.controlCenterCustomize !== undefined) home.rootItem.controlCenterCustomize = home.customizeMode;
         home._triggerPaneTransition();
     }
     Connections {
         target: home.rootItem
         ignoreUnknownSignals: true
         function onControlCenterGroupChanged() {
-            const ext = String((home.rootItem && home.rootItem.controlCenterGroup) || "home");
-            if (ext === home.activeGroup && !home.customizeMode) return;
+            const rawExt = String((home.rootItem && home.rootItem.controlCenterGroup) || "home");
+            const ext = home._normalizeInlineGroup(rawExt);
+            const extCust = !!(home.rootItem && home.rootItem.controlCenterCustomize === true);
+            if (ext === home.activeGroup && home.customizeMode === extCust) return;
             if (home.rootItem && home.rootItem.controlCenterStepDir !== undefined) {
                 home.slideDir = Number(home.rootItem.controlCenterStepDir) || 1;
             }
-            home.customizeMode = false;
+            home.customizeMode = extCust;
             home.activeGroup = ext;
+            home._triggerPaneTransition();
+        }
+        function onControlCenterCustomizeChanged() {
+            const extCust = !!(home.rootItem && home.rootItem.controlCenterCustomize === true);
+            if (extCust === home.customizeMode) return;
+            home.slideDir = extCust ? 1 : -1;
+            home.customizeMode = extCust;
             home._triggerPaneTransition();
         }
     }
@@ -135,9 +151,9 @@ Item {
     // 36 px tiles with 9 px gaps where the header has room; the width left of the clock column is the limit
     // (narrow island at a large font scale), so the tiles shrink toward the old 32 px before anything overlaps.
     // 9 px between header tiles; tighter (down to 4 px) only when the clock block is wide (480 px at 135 % text).
-    readonly property int tileGap: Math.max(4, Math.min(8, Math.floor((mainArea.width - headerLeft.implicitWidth - 16 - 180) / 5)))
-    readonly property int tileSize: Math.max(28, Math.min(34, Math.floor((mainArea.width - headerLeft.implicitWidth - 16 - 5 * home.tileGap) / 6)))
-    readonly property int tileIcon: Math.round(home.tileSize * 0.66)
+    readonly property int tileGap: Math.max(4, Math.min(8, Math.floor((mainArea.width - headerLeft.implicitWidth - 16 - 140) / 3)))
+    readonly property int tileSize: Math.max(28, Math.min(35, Math.floor((mainArea.width - headerLeft.implicitWidth - 16 - 3 * home.tileGap) / 4)))
+    readonly property int tileIcon: Math.round(home.tileSize * 0.64)
     readonly property var radios: rootItem.radioState || ({})
     readonly property var radioQueue: rootItem.radioQueue || ({})
     readonly property var radioErrors: rootItem.radioErrors || ({})
@@ -1066,9 +1082,6 @@ Item {
             if (visibleCount > 1) total += (visibleCount - 1) * page.spacing;
             baseH = total;
         }
-        if (home.ccExpanded && sideRail.implicitHeight > 0) {
-            return Math.max(baseH, sideRail.implicitHeight);
-        }
         return baseH;
     }
     Item {
@@ -1076,8 +1089,7 @@ Item {
         anchors.fill: parent
         Item {
             id: mainArea
-            anchors.left: parent.left
-            anchors.right: sideRailHost.left
+            anchors.fill: parent
             anchors.top: parent.top
             anchors.bottom: parent.bottom
             Item {
@@ -1176,14 +1188,20 @@ Item {
                 onHoveredChanged: home.tileHover("power", hovered)
                 // Power saver on <-> off.
                 onClicked: home.toggleSaver()
-                // Power profile badge on the tile: prefer activeProfile for instant feedback when switched, fall back to sysfs platformProfile.
-                IslandIcon {
-                    objectName: "powerTileProfileIcon"
+                // Power profile badge on the tile: dark-ringed corner pill so it sits cleanly without overlapping the battery rim.
+                Rectangle {
                     readonly property string mode: home.activeProfile !== "" ? home.activeProfile : home.platformProfile
                     visible: !!quickMenu.profileIcon(mode)
-                    anchors.right: parent.right; anchors.bottom: parent.bottom; anchors.margins: -2
-                    width: 14; height: 14
-                    iconName: quickMenu.profileIcon(mode) || "leaf"; tint: Style.textPrimary
+                    anchors.right: parent.right; anchors.bottom: parent.bottom; anchors.margins: -1
+                    width: 15; height: 15; radius: 7.5
+                    color: "#141418"
+                    border.width: 1.5; border.color: "#09090b"
+                    IslandIcon {
+                        objectName: "powerTileProfileIcon"
+                        anchors.centerIn: parent
+                        width: 9; height: 9
+                        iconName: quickMenu.profileIcon(parent.mode) || "leaf"; tint: Style.gold
+                    }
                 }
             }
             // The only route to notifications from home; showUnread only controls the white unread state.
@@ -1196,14 +1214,6 @@ Item {
                 reducedMotion: rootItem.reduceMotion
                 onClicked: rootItem.activeTab = 1
             }
-            IslandButton {
-                objectName: "homeControlCenterButton"
-                implicitWidth: home.tileSize; implicitHeight: home.tileSize; iconSize: home.tileIcon
-                text: I18n.t(rootItem, "home.title"); iconName: "control-center"
-                reducedMotion: rootItem.reduceMotion
-                onClicked: if (typeof rootItem.openControlCenter === "function") rootItem.openControlCenter()
-            }
-            IslandButton { implicitWidth: home.tileSize; implicitHeight: home.tileSize; iconSize: home.tileIcon; text: I18n.t(rootItem, "nav.settings"); iconName: "settings"; reducedMotion: rootItem.reduceMotion; onClicked: rootItem.configureIsland() }
             }
 
             }
@@ -1362,62 +1372,105 @@ Item {
             readonly property bool showRec: home.tileVisible("recording")
             visible: home.ccExpanded && !home.displayedCustomize && home.displayedGroup === "home" && (showDnd || showGame || showRec)
             Layout.fillWidth: true
-            Layout.preferredHeight: visible ? 36 : 0
+            Layout.preferredHeight: visible ? 38 : 0
             spacing: 8
             QQC2.AbstractButton {
                 id: ccDndBtn
                 objectName: "ccDndButton"
                 visible: ccQuickPillsRow.showDnd
-                Layout.fillWidth: true; Layout.preferredWidth: 0; Layout.preferredHeight: 36
-                padding: 0; leftPadding: 10; rightPadding: 10; hoverEnabled: true
+                Layout.fillWidth: true; Layout.preferredWidth: 0; Layout.preferredHeight: 38
+                padding: 0; hoverEnabled: true
+                Accessible.name: I18n.t(rootItem, "cc.tile.dnd")
+                scale: down ? 0.96 : 1.0
+                Behavior on scale { enabled: !rootItem.reduceMotion; SpringAnimation { spring: 5.5; damping: 0.8 } }
                 onClicked: if (rootItem && typeof rootItem.toggleDnd === "function") rootItem.toggleDnd()
                 background: Rectangle {
-                    radius: Style.radiusTile
+                    radius: 12
                     color: (rootItem && rootItem.dnd === true)
                         ? (ccDndBtn.down || ccDndBtn.hovered ? Style.goldFillHover : Style.goldFill)
                         : (ccDndBtn.down ? Style.fillPress : ccDndBtn.hovered ? Style.fillHover : Style.fill)
+                    Behavior on color { enabled: !rootItem.reduceMotion; ColorAnimation { duration: 130 } }
                 }
                 contentItem: Item {
-                    IslandIcon { id: ccDndIco; anchors.left: parent.left; anchors.leftMargin: 10; anchors.verticalCenter: parent.verticalCenter; width: 14; height: 14; iconName: "bell-off"; tint: (rootItem && rootItem.dnd === true) ? Style.gold : Style.ink }
-                    Text { anchors.left: ccDndIco.right; anchors.leftMargin: 7; anchors.right: parent.right; anchors.rightMargin: 10; anchors.verticalCenter: parent.verticalCenter; elide: Text.ElideRight; text: I18n.t(rootItem, "cc.tile.dnd"); textFormat: Text.PlainText; color: (rootItem && rootItem.dnd === true) ? Style.gold : Style.textPrimary; font.family: Style.fontText; font.pixelSize: Style.px(Style.sizeMicro, rootItem.setting("fontScale", 115)); font.weight: Font.Medium }
+                    IslandIcon {
+                        anchors.centerIn: parent
+                        width: 17; height: 17
+                        iconName: "bell-off"
+                        tint: (rootItem && rootItem.dnd === true) ? Style.gold : (ccDndBtn.hovered ? "#ffffff" : "#d0d0d6")
+                    }
+                    Rectangle {
+                        visible: !!(rootItem && rootItem.dnd === true)
+                        anchors.right: parent.right; anchors.top: parent.top; anchors.margins: 7
+                        width: 5; height: 5; radius: 2.5
+                        color: Style.gold
+                    }
                 }
             }
             QQC2.AbstractButton {
                 id: ccGameBtn
                 objectName: "ccGameModeButton"
                 visible: ccQuickPillsRow.showGame
-                Layout.fillWidth: true; Layout.preferredWidth: 0; Layout.preferredHeight: 36
+                Layout.fillWidth: true; Layout.preferredWidth: 0; Layout.preferredHeight: 38
                 padding: 0; hoverEnabled: true
                 readonly property bool isOn: !!(rootItem && (rootItem.manualGameMode === true || rootItem.gameContextActive === true))
+                Accessible.name: I18n.t(rootItem, "cc.tile.gamemode")
+                scale: down ? 0.96 : 1.0
+                Behavior on scale { enabled: !rootItem.reduceMotion; SpringAnimation { spring: 5.5; damping: 0.8 } }
                 onClicked: if (rootItem && rootItem.manualGameMode !== undefined) rootItem.manualGameMode = !(rootItem.manualGameMode === true)
                 background: Rectangle {
-                    radius: Style.radiusTile
+                    radius: 12
                     color: ccGameBtn.isOn
                         ? (ccGameBtn.down || ccGameBtn.hovered ? Style.goldFillHover : Style.goldFill)
                         : (ccGameBtn.down ? Style.fillPress : ccGameBtn.hovered ? Style.fillHover : Style.fill)
+                    Behavior on color { enabled: !rootItem.reduceMotion; ColorAnimation { duration: 130 } }
                 }
                 contentItem: Item {
-                    IslandIcon { id: ccGameIco; anchors.left: parent.left; anchors.leftMargin: 10; anchors.verticalCenter: parent.verticalCenter; width: 14; height: 14; iconName: "gamepad"; tint: ccGameBtn.isOn ? Style.gold : Style.ink }
-                    Text { anchors.left: ccGameIco.right; anchors.leftMargin: 7; anchors.right: parent.right; anchors.rightMargin: 10; anchors.verticalCenter: parent.verticalCenter; elide: Text.ElideRight; text: I18n.t(rootItem, "cc.tile.gamemode"); textFormat: Text.PlainText; color: ccGameBtn.isOn ? Style.gold : Style.textPrimary; font.family: Style.fontText; font.pixelSize: Style.px(Style.sizeMicro, rootItem.setting("fontScale", 115)); font.weight: Font.Medium }
+                    IslandIcon {
+                        anchors.centerIn: parent
+                        width: 17; height: 17
+                        iconName: "gamepad"
+                        tint: ccGameBtn.isOn ? Style.gold : (ccGameBtn.hovered ? "#ffffff" : "#d0d0d6")
+                    }
+                    Rectangle {
+                        visible: ccGameBtn.isOn
+                        anchors.right: parent.right; anchors.top: parent.top; anchors.margins: 7
+                        width: 5; height: 5; radius: 2.5
+                        color: "#30d158"
+                    }
                 }
             }
             QQC2.AbstractButton {
                 id: ccRecBtn
                 objectName: "ccQuickRecordButton"
                 visible: ccQuickPillsRow.showRec
-                Layout.fillWidth: true; Layout.preferredWidth: 0; Layout.preferredHeight: 36
+                Layout.fillWidth: true; Layout.preferredWidth: 0; Layout.preferredHeight: 38
                 padding: 0; hoverEnabled: true
+                readonly property bool recActive: !!(rootItem && (rootItem.screenRecording === true || rootItem.meetingRecordingActive === true))
+                Accessible.name: I18n.t(rootItem, "home.record")
+                scale: down ? 0.96 : 1.0
+                Behavior on scale { enabled: !rootItem.reduceMotion; SpringAnimation { spring: 5.5; damping: 0.8 } }
                 onClicked: {
                     if (rootItem && typeof rootItem.triggerWindowRecord === "function") rootItem.triggerWindowRecord();
                     else if (rootItem) rootItem.activeTab = 6;
                 }
                 background: Rectangle {
-                    radius: Style.radiusTile
-                    color: ccRecBtn.down ? Style.fillPress : ccRecBtn.hovered ? Style.fillHover : Style.fill
+                    radius: 12
+                    color: ccRecBtn.recActive ? "#30e0524a" : (ccRecBtn.down ? Style.fillPress : ccRecBtn.hovered ? Style.fillHover : Style.fill)
+                    Behavior on color { enabled: !rootItem.reduceMotion; ColorAnimation { duration: 130 } }
                 }
                 contentItem: Item {
-                    IslandIcon { id: ccRecIco; anchors.left: parent.left; anchors.leftMargin: 10; anchors.verticalCenter: parent.verticalCenter; width: 14; height: 14; iconName: "record"; tint: (rootItem && (rootItem.screenRecording === true || rootItem.meetingRecordingActive === true)) ? Style.danger : Style.ink }
-                    Text { anchors.left: ccRecIco.right; anchors.leftMargin: 7; anchors.right: parent.right; anchors.rightMargin: 10; anchors.verticalCenter: parent.verticalCenter; elide: Text.ElideRight; text: I18n.t(rootItem, "home.record"); textFormat: Text.PlainText; color: Style.textPrimary; font.family: Style.fontText; font.pixelSize: Style.px(Style.sizeMicro, rootItem.setting("fontScale", 115)); font.weight: Font.Medium }
+                    IslandIcon {
+                        anchors.centerIn: parent
+                        width: 17; height: 17
+                        iconName: "record"
+                        tint: ccRecBtn.recActive ? Style.danger : (ccRecBtn.hovered ? "#ffffff" : "#d0d0d6")
+                    }
+                    Rectangle {
+                        visible: ccRecBtn.recActive
+                        anchors.right: parent.right; anchors.top: parent.top; anchors.margins: 7
+                        width: 5; height: 5; radius: 2.5
+                        color: Style.danger
+                    }
                 }
             }
         }
@@ -1891,44 +1944,6 @@ Item {
                 y: header.y + header.height + 6
                 onSetRadio: (target, enable) => home.rootItem.setRadio(target, enable)
                 onCloseRequested: home.openMenu = ""
-            }
-        }
-        Item {
-            id: sideRailHost
-            anchors.top: parent.top
-            anchors.bottom: parent.bottom
-            anchors.right: parent.right
-            width: home.ccExpanded ? 70 : 0
-            visible: width > 0
-            clip: true
-            opacity: home.ccExpanded ? 1 : 0
-            Behavior on opacity { enabled: !(rootItem && rootItem.reduceMotion); NumberAnimation { duration: 190; easing.type: Easing.OutCubic } }
-
-            Rectangle {
-                id: sideRailDivider
-                objectName: "ccSideRailDivider"
-                x: 13
-                anchors.top: parent.top
-                anchors.bottom: parent.bottom
-                anchors.topMargin: 4
-                anchors.bottomMargin: 4
-                width: 1
-                color: "#22ffffff"
-            }
-
-            ControlCenterSideRail {
-                id: sideRail
-                visible: home.ccExpanded
-                x: 24
-                width: 46
-                anchors.top: parent.top
-                rootItem: home.rootItem
-                activeGroup: home.activeGroup
-                customizeMode: home.customizeMode
-                groupOrderSetting: home.ccGroupOrder
-                hiddenGroupsSetting: home.ccHiddenGroups
-                onGroupSelected: groupId => home.selectControlGroup(groupId)
-                onCustomizeToggled: home.toggleCustomizeMode()
             }
         }
     }

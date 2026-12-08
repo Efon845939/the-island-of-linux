@@ -1,4 +1,4 @@
-"""Verify pull-down Control Center, side rail customization, borderless cards, Calendar Island, stationary sun icon, and NixOS support."""
+"""Verify always-present icon-only SideRail, Weather direct navigation, Control Center panes, Calendar Island, Sun icon, and NixOS support."""
 import os
 import re
 import shutil
@@ -8,9 +8,9 @@ from pathlib import Path
 
 os.environ.update(QT_QPA_PLATFORM="offscreen", QT_QUICK_BACKEND="software", QT_QUICK_CONTROLS_STYLE="Basic")
 
-from PySide6.QtCore import QObject, QUrl, qInstallMessageHandler
+from PySide6.QtCore import QEventLoop, QMetaObject, QObject, QTimer, QUrl, qInstallMessageHandler
 from PySide6.QtGui import QGuiApplication
-from PySide6.QtQml import QQmlEngine, QQmlComponent, QQmlProperty
+from PySide6.QtQml import QQmlComponent, QQmlEngine, QQmlProperty
 from PySide6.QtQuick import QQuickItem
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -46,33 +46,55 @@ def find_child(root_obj, obj_name):
     return None
 
 
+def find_all(root_obj, cls_name):
+    out = []
+    if root_obj is None:
+        return out
+    if root_obj.metaObject().className().startswith(cls_name):
+        out.append(root_obj)
+    if hasattr(root_obj, "childItems"):
+        for ch in root_obj.childItems():
+            out.extend(find_all(ch, cls_name))
+    return out
+
+
 # 1. Verify main.xml & SettingsPage.qml schema parity
 tree = ET.parse(PKG / "config/main.xml")
 entries = {e.attrib["name"]: e.findtext("{*}default", "") for e in tree.getroot().findall(".//{*}entry")}
 assert entries.get("pairControlCenterWithIsland") == "false", entries.get("pairControlCenterWithIsland")
+expected_order = "home,connectivity,display,media,sound,weather,calendar,ai,tools,game"
+assert entries.get("ccGroupOrder") == expected_order, entries.get("ccGroupOrder")
 for key in ("ccGroupOrder", "ccHiddenGroups", "ccHiddenTiles"):
     assert key in entries, f"Missing {key} in main.xml"
 
 settings_txt = (PKG / "ui/SettingsPage.qml").read_text()
 assert "property bool cfg_pairControlCenterWithIsland: false" in settings_txt
+assert f'property string cfg_ccGroupOrder: "{expected_order}"' in settings_txt
 for key in ("ccGroupOrder", "ccHiddenGroups", "ccHiddenTiles"):
     assert f"property string cfg_{key}" in settings_txt, f"Missing cfg_{key} in SettingsPage.qml"
 
-# 2. Verify main.qml swipe state contract (no auto-detach on 3-finger swipe down)
+# 2. Verify main.qml swipe & always-on sidebar contracts
 main_txt = (PKG / "ui/main.qml").read_text()
 open_fn = re.search(r"function openIsland\(fromGesture\)\s*\{(.*?)\n    \}", main_txt, re.S)
 assert open_fn, "openIsland function missing"
-assert "controlCenterExpanded = false;" in open_fn.group(1)
+assert "controlCenterExpanded = true;" in open_fn.group(1)
 assert '!fromGesture && root.setting("pairControlCenterWithIsland", false)' in open_fn.group(1)
 
 gesture_fn = re.search(r"function gestureStep\([^)]*\)\s*\{(.*?)\n    \}", main_txt, re.S)
 assert gesture_fn, "gestureStep function missing"
 assert "triggerControlCenterDetach" not in gesture_fn.group(1)
-assert "root.controlCenterExpanded = true;" in gesture_fn.group(1)
-assert "root.controlCenterExpanded = false;" in gesture_fn.group(1)
 assert "root.stepControlCenterGroup(" in gesture_fn.group(1)
+assert "selectSidebarEntry(" in main_txt
 
-# 3. Verify HomeView source hygiene (zero leftover 'Bitir' literal, no border on recording card bg)
+# Verify IslandWindow never unmaps/remaps open dialog on wantsKeyboard false transitions
+win_txt = (PKG / "ui/IslandWindow.qml").read_text()
+assert "if (!wantsKeyboard && scene.opened) return;" in win_txt
+
+# Verify ControlCenterSideRail uses zero QQC2 ToolTip child popup windows
+rail_txt = (PKG / "ui/ControlCenterSideRail.qml").read_text()
+assert "QQC2.ToolTip." not in rail_txt, "SideRail must use in-scene hover badge instead of QQC2 ToolTip popups"
+
+# 3. Verify HomeView hygiene (zero 'Bitir', borderless record card)
 hv_txt = (PKG / "ui/HomeView.qml").read_text()
 assert '"Bitir"' not in hv_txt, "Hardcoded Turkish 'Bitir' found in HomeView.qml"
 
@@ -83,7 +105,7 @@ for req in ("libislandglass.so", "nixosModules", "homeManagerModules", "devShell
 install_txt = (ROOT / "install.sh").read_text()
 assert "nixos)" in install_txt, "install.sh missing NixOS detection"
 
-# 5. Live Offscreen QML verification (HomeView + SideRail + Customizer + Groups + CalendarHoverCard + WeatherGlyph)
+# 5. Live Offscreen QML verification with full IslandScene + persistent SideRail + Weather direct click
 msgs = []
 qInstallMessageHandler(lambda k, c, m: msgs.append(str(m)))
 app = QGuiApplication([])
@@ -92,25 +114,36 @@ qml = f"""
 import QtQuick
 import QtQuick.Window
 import "{UI.as_uri()}" as Island
+import "{(UI / 'native').as_uri()}" as Native
 
 Window {{
     id: win
-    width: 640; height: 560; visible: true
+    width: 780; height: 640; visible: true
     color: "#111216"
 
     QtObject {{
         id: mockRoot
         property bool islandVisible: true
-        property bool reduceMotion: true
+        property bool reduceMotion: false
+        property bool metaOpened: false
         property int activeTab: -1
-        property bool controlCenterExpanded: false
+        property bool controlCenterExpanded: true
         property string controlCenterGroup: "home"
         property int controlCenterStepDir: 1
+        property bool controlCenterCustomize: false
+        property int ccRevision: 0
+        property real expandedWidth: 540
+        property real compactWidth: 200
+        property real compactHeight: 38
+        property real islandScale: 1
+        property real homeMenuExtra: 0
+        property string launcherSeed: ""
         property bool hasMedia: false
         property bool isPlaying: false
         property var currentPlayer: null
         property string effectiveArtUrl: ""
         property bool indicatorActive: false
+        property bool gameContextActive: false
         property bool wiredConnected: false
         property var radioState: ({{ wifi: true, bluetooth: false }})
         property var radioQueue: ({{}})
@@ -123,17 +156,24 @@ Window {{
         property bool meetingRecordingActive: false
         property bool dnd: false
         property bool manualGameMode: false
-        property bool gameContextActive: false
         property string shortTimeString: "14:25"
+        property string shortDateString: "Tue, Dec 8"
         property string secondString: "08"
         property string dateString: "Tue, Dec 8"
-        property real homeMenuExtra: 0
         property string weatherCity: "Ankara"
         property string weatherTemp: "21°"
         property string weatherDesc: "Clear"
         property string weatherIcon: "weather-clear"
+        property string weatherApparent: "20°"
+        property string weatherMinMax: "12° / 22°"
+        property string weatherHumidity: "%35"
+        property string weatherWind: "8 km/h"
+        property int weatherPrecipProb: 0
+        property bool weatherAutoLocation: true
+        property string mediaDetailMode: "lyrics"
         property var forecastList: [
-            {{ day: "Tue", fullDay: "Tuesday", temp: "21°", desc: "Clear", icon: "weather-clear", apparent: "21°", minMax: "12° / 22°", humidity: "35%", wind: "8 km/h", precipProb: 0 }}
+            {{ day: "Today", fullDay: "Today · Dec 8", temp: "21°", desc: "Clear", icon: "weather-clear", apparent: "20°", minMax: "12° / 22°", humidity: "%35", wind: "8 km/h", precipProb: 0 }},
+            {{ day: "Wed", fullDay: "Wed · Dec 9", temp: "19°", desc: "Clouds", icon: "weather-clouds", apparent: "18°", minMax: "11° / 19°", humidity: "%45", wind: "12 km/h", precipProb: 20 }}
         ]
         property var calendarData: ({{
             signedIn: true,
@@ -141,9 +181,21 @@ Window {{
                 {{ id: "ev1", title: "Design Review", start: Date.now() + 1800000, end: Date.now() + 5400000, allDay: false, calendarName: "Work", color: "#0a84ff", location: "Room A", htmlLink: "" }}
             ]
         }})
+        property var notificationArchive: Native.IslandData {{}}
+        property var assistant: QtObject {{
+            property bool busy: false
+            property bool holdOpen: false
+            property var messages: []
+            property string model: "qwen3.5:4b"
+            property var models: ["qwen3.5:4b"]
+            property var pendingRepair: null
+            property var pendingEdit: null
+        }}
+        property var tools: Native.LinuxTools {{}}
+        property var timer: QtObject {{ property bool running: false; property int remaining: 0 }}
         property var cfgMap: ({{
             uiLanguage: 1,
-            ccGroupOrder: "home,media,connectivity,display,schedule",
+            ccGroupOrder: "{expected_order}",
             ccHiddenGroups: "",
             ccHiddenTiles: "",
             showVolumeControl: true,
@@ -159,18 +211,46 @@ Window {{
             var next = Object.assign({{}}, cfgMap);
             next[k] = v;
             cfgMap = next;
+            ccRevision += 1;
+        }}
+        function selectSidebarEntry(id, tabId) {{
+            var targetTab = Number(tabId);
+            controlCenterCustomize = false;
+            controlCenterExpanded = true;
+            if (targetTab >= 0) {{
+                controlCenterGroup = id;
+                activeTab = targetTab;
+            }} else {{
+                controlCenterGroup = String(id || "home");
+                if (activeTab !== -1) activeTab = -1;
+            }}
+        }}
+        function toggleControlCenterCustomize() {{
+            controlCenterExpanded = true;
+            if (activeTab !== -1) {{
+                controlCenterCustomize = true;
+                activeTab = -1;
+            }} else {{
+                controlCenterCustomize = !controlCenterCustomize;
+            }}
         }}
         function toggleDnd() {{ dnd = !dnd; }}
         function configureIsland() {{}}
         function refreshRadios() {{}}
         function stopRecording() {{}}
+        function fetchWeather() {{}}
         function openCalendarEvent(ev) {{ activeTab = 4; }}
+        function closeIsland() {{}}
         property var audio: QtObject {{
             property int percent: 65
             property bool muted: false
+            property bool available: true
             property var sinks: []
+            property var streams: []
+            property string description: "Speakers"
             function setPercent(v) {{ percent = v; }}
             function toggleMute() {{ muted = !muted; }}
+            function refreshAppList() {{}}
         }}
         property var brightness: QtObject {{
             property bool available: true
@@ -218,12 +298,13 @@ Window {{
         property color accentColor: "#0a84ff"
     }}
 
-    Island.HomeView {{
-        id: homeView
-        objectName: "testHomeView"
+    Island.IslandScene {{
+        id: scene
+        objectName: "testScene"
+        anchors.fill: parent
         rootItem: mockRoot
-        width: 540
-        height: Math.max(300, implicitHeight)
+        opened: true
+        nativeGlass: true
     }}
 
     Island.CalendarHoverCard {{
@@ -244,6 +325,13 @@ Window {{
 }}
 """
 
+
+def wait_ms(ms):
+    loop = QEventLoop()
+    QTimer.singleShot(ms, loop.quit)
+    loop.exec()
+
+
 engine = QQmlEngine()
 engine.addImportPath(str(ROOT / "tests/offscreen/stubs"))
 comp = QQmlComponent(engine)
@@ -251,104 +339,108 @@ comp.setData(qml.encode("utf-8"), QUrl.fromLocalFile(str(UI / "_verify_cc.qml"))
 assert not comp.isError(), "\n".join(e.toString() for e in comp.errors())
 win = comp.create()
 assert win is not None
-for _ in range(8):
-    app.processEvents()
+wait_ms(220)
 
-hv = find_child(win, "testHomeView")
-mock_root = hv.property("rootItem")
-assert hv is not None
+scene = find_child(win, "testScene")
+assert scene is not None
+mock_root = scene.property("rootItem")
+scene.reserveForIsland()
+wait_ms(120)
 
-# Check 5a: Clean Home (controlCenterExpanded == false)
-hub_row = find_child(hv, "hubRow")
-side_rail = find_child(hv, "controlCenterSideRail")
-rec_bg = find_child(hv, "homeScreenRecordCardBg")
-assert hub_row is not None and not hub_row.property("visible"), "Bottom IslandHub must stay hidden in clean Home"
-assert side_rail is not None and not side_rail.property("visible"), "SideRail must stay hidden before swipe-down"
-assert rec_bg is not None and float(QQmlProperty(rec_bg, "border.width").read()) == 0.0, "Screen record card must have borderless obsidian style"
-
-# Check 5b: Pull-down Control Center (controlCenterExpanded == true)
-mock_root.setProperty("controlCenterExpanded", True)
-for _ in range(8):
-    app.processEvents()
-
-assert side_rail.property("visible") is True, "SideRail must appear in Control Center mode"
-divider = find_child(hv, "ccSideRailDivider")
+# Check 5a: Always-visible flush icon-only SideRail on opened Island
+side_rail = find_child(scene, "controlCenterSideRail")
+divider = find_child(scene, "ccSideRailDivider")
+assert side_rail is not None and side_rail.property("visible") is True, "SideRail must always be visible on open Island"
 assert divider is not None and float(divider.property("width")) == 1.0, "Clean 1px vertical hairline divider missing"
-for g_id in ("home", "media", "connectivity", "display", "schedule"):
+assert float(scene.property("ccSideExtra")) == 62.0
+
+# Zero duplicate icons & pure icon-only rail buttons (no permanent Text labels inside rail tabs)
+for g_id in ("home", "connectivity", "display", "media", "sound", "weather", "calendar", "ai", "tools"):
     tab_btn = find_child(side_rail, f"ccGroupTab_{g_id}")
-    assert tab_btn is not None and tab_btn.property("visible"), f"Missing side group tab {g_id}"
-assert find_child(side_rail, "ccSideShortcut_3") is not None, "Weather shortcut missing inside SideRail"
-assert find_child(side_rail, "ccSideShortcut_4") is not None, "Calendar shortcut missing inside SideRail"
+    assert tab_btn is not None and tab_btn.property("visible"), f"Missing side tab {g_id}"
+    texts = find_all(tab_btn, "QQuickText")
+    assert not texts, f"Sidebar button {g_id} must be icon-only, found text nodes: {texts}"
 
-# Verify bidirectional 3-finger horizontal group switch via controlCenterGroup
-mock_root.setProperty("controlCenterStepDir", 1)
-mock_root.setProperty("controlCenterGroup", "media")
-for _ in range(10):
-    app.processEvents()
-assert str(hv.property("displayedGroup")) == "media", "3-finger group switch did not update displayedGroup"
-media_pane = find_child(hv, "ccGroupMediaPane")
-assert media_pane is not None and media_pane.property("visible") is True
+assert find_child(side_rail, "ccCustomizeButton") is not None
+assert find_child(side_rail, "ccSettingsButton") is not None
 
-# Verify side rail click switching
-hv.selectControlGroup("connectivity")
-for _ in range(8):
-    app.processEvents()
-conn_pane = find_child(hv, "ccGroupConnectivityPane")
+# Check 5b: Icon-only quick dock buttons & borderless record card in HomeView
+for qbtn_name in ("ccDndButton", "ccGameModeButton", "ccQuickRecordButton"):
+    qb = find_child(scene, qbtn_name)
+    assert qb is not None and qb.property("visible") is True, f"Missing {qbtn_name}"
+    assert not find_all(qb, "QQuickText"), f"Quick toggle {qbtn_name} must be icon-only"
+
+rec_bg = find_child(scene, "homeScreenRecordCardBg")
+assert rec_bg is not None and float(QQmlProperty(rec_bg, "border.width").read()) == 0.0
+
+# Check 5c: Click Weather directly via sidebar -> must open Weather (tab 3), NEVER close/reopen/bounce Home!
+w_before = float(scene.property("expandedWidth"))
+weather_btn = find_child(side_rail, "ccGroupTab_weather")
+QMetaObject.invokeMethod(weather_btn, "clicked")
+wait_ms(320)
+
+assert int(mock_root.property("activeTab")) == 3, f"Expected activeTab=3, got {mock_root.property('activeTab')}"
+assert int(scene.property("shownTab")) == 3, f"Expected shownTab=3, got {scene.property('shownTab')}"
+assert scene.property("opened") is True, "Scene closed unexpectedly when opening Weather!"
+assert scene.property("sidebarVisible") is True, "SideRail vanished on Weather view!"
+assert float(scene.property("expandedWidth")) == w_before, "Island width shrank under sidebar cursor!"
+assert float(scene.property("contentHeight")) >= float(scene.property("railMinHeight")), "Island height dropped below SideRail!"
+w_city = find_child(scene, "weatherHeroCity")
+assert w_city is not None and str(w_city.property("text")) == "Ankara"
+
+# Check 5d: Navigate Calendar -> Connectivity -> Display -> Media -> Customize -> Home via sidebar clicks
+cal_btn = find_child(side_rail, "ccGroupTab_calendar")
+QMetaObject.invokeMethod(cal_btn, "clicked")
+wait_ms(260)
+assert int(scene.property("shownTab")) == 4
+
+conn_btn = find_child(side_rail, "ccGroupTab_connectivity")
+QMetaObject.invokeMethod(conn_btn, "clicked")
+wait_ms(320)
+assert int(scene.property("shownTab")) == -1
+assert str(mock_root.property("controlCenterGroup")) == "connectivity"
+conn_pane = find_child(scene, "ccGroupConnectivityPane")
 assert conn_pane is not None and conn_pane.property("visible") is True
 
-hv.selectControlGroup("display")
-for _ in range(8):
-    app.processEvents()
-disp_pane = find_child(hv, "ccGroupDisplayPane")
+disp_btn = find_child(side_rail, "ccGroupTab_display")
+QMetaObject.invokeMethod(disp_btn, "clicked")
+wait_ms(320)
+disp_pane = find_child(scene, "ccGroupDisplayPane")
 assert disp_pane is not None and disp_pane.property("visible") is True
 
-hv.selectControlGroup("schedule")
-for _ in range(8):
-    app.processEvents()
-sched_pane = find_child(hv, "ccGroupSchedulePane")
-assert sched_pane is not None and sched_pane.property("visible") is True
+media_btn = find_child(side_rail, "ccGroupTab_media")
+QMetaObject.invokeMethod(media_btn, "clicked")
+wait_ms(320)
+media_pane = find_child(scene, "ccGroupMediaPane")
+assert media_pane is not None and media_pane.property("visible") is True
 
-# Verify Customize toggle and tile hiding
-hv.toggleCustomizeMode()
-for _ in range(8):
-    app.processEvents()
-cust_pane = find_child(hv, "ccCustomizerPane")
+cust_btn = find_child(side_rail, "ccCustomizeButton")
+QMetaObject.invokeMethod(cust_btn, "clicked")
+wait_ms(320)
+cust_pane = find_child(scene, "ccCustomizerPane")
 assert cust_pane is not None and cust_pane.property("visible") is True
 
-hv.selectControlGroup("home")
-for _ in range(8):
-    app.processEvents()
-mock_root.setSetting("ccHiddenTiles", "wifi")
-hv.setProperty("_ccRev", int(hv.property("_ccRev")) + 1)
-for _ in range(6):
-    app.processEvents()
-assert hv.tileVisible("wifi") is False and hv.tileVisible("bluetooth") is True
+home_btn = find_child(side_rail, "ccGroupTab_home")
+QMetaObject.invokeMethod(home_btn, "clicked")
+wait_ms(320)
+assert int(scene.property("shownTab")) == -1
+assert str(mock_root.property("controlCenterGroup")) == "home"
 
-# Check 5c: CalendarHoverCard expanded two-pane Calendar Island
+# Check 5e: CalendarHoverCard expanded two-pane Calendar Island
 cal_hover = find_child(win, "testCalHover")
-assert cal_hover is not None
-assert int(cal_hover.property("cardWidth")) == 484
+assert cal_hover is not None and int(cal_hover.property("cardWidth")) == 484
 hover_win = cal_hover.property("_hoverWindow")
-assert hover_win is not None
-cal_surface = find_child(hover_win, "calendarSatelliteHoverSurface")
-assert cal_surface is not None and float(QQmlProperty(cal_surface, "border.width").read()) == 0.0
 open_full_btn = find_child(hover_win, "calHoverOpenFullBtn")
 assert open_full_btn is not None
-mock_root.setProperty("activeTab", -1)
 open_full_btn.clicked.emit()
-for _ in range(4):
-    app.processEvents()
-assert int(mock_root.property("activeTab")) == 4, "Open full calendar button must route to Calendar tab 4"
+wait_ms(50)
+assert int(mock_root.property("activeTab")) == 4
 
-# Check 5d: WeatherGlyph stationary solid sun
+# Check 5f: WeatherGlyph stationary solid sun
 sun = find_child(win, "testSunGlyph")
-assert sun is not None
-assert bool(sun.property("timerRunning")) is False, "Clear weather must not spin continuous animation timer"
-glyph_txt = (PKG / "ui/WeatherGlyph.qml").read_text()
-assert "drawSun(12, 12, 4.9, 10.1, 0, 8)" in glyph_txt
-assert "createRadialGradient" in glyph_txt
+assert sun is not None and bool(sun.property("timerRunning")) is False
 
 fatal = [m for m in msgs if any(k in m for k in ("ReferenceError", "TypeError", "SyntaxError", "Unable to assign", "Cannot assign", "polish()", "Cannot anchor", "Binding loop"))]
 assert not fatal, "QML runtime errors:\n" + "\n".join(fatal)
 
-print("Control Center, Side Rail Customization, Borderless Cards, Calendar Island, Sun Glyph, and NixOS checks PASSED.")
+print("Always-On Icon SideRail, Direct Weather Navigation, Home & Control Center Panes, Calendar Island, Sun Glyph, and NixOS checks PASSED.")

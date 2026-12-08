@@ -25,6 +25,9 @@ Image {
         "bell-off": '<path d="M18 8a6 6 0 0 0-12 0c0 7-3 7-3 9h18c0-2-3-2-3-9Zm-8 12a2 2 0 0 0 4 0"/><path d="M3 3l18 18"/>',
         "terminal": '<rect x="2.5" y="4" width="19" height="16" rx="2.5"/><path d="m7 9 3 3-3 3M12.5 15H17"/>',
         "cloud": '<path d="M7 18h10.5a4 4 0 0 0 .6-7.95A6 6 0 0 0 6.6 9.2 4.4 4.4 0 0 0 7 18Z"/>',
+        "cloud-sun": '<circle cx="15.6" cy="7.5" r="2.7"/><path d="M15.6 2.5v1.3M20.6 7.5h-1.3M19.1 4l-.9.9M12.1 4l.9.9M6.2 18.8h9.6a3.4 3.4 0 0 0 .4-6.75A4.9 4.9 0 0 0 6.4 11.3 3.8 3.8 0 0 0 6.2 18.8Z"/>',
+        "home": '<path d="m3 10.5 9-7.5 9 7.5v9.5a2 2 0 0 1-2 2h-4.5v-6h-5v6H5a2 2 0 0 1-2-2v-9.5Z"/>',
+        "sliders": '<path d="M4 7h7M15 7h5M4 17h3M11 17h9"/><circle cx="13" cy="7" r="2"/><circle cx="9" cy="17" r="2"/>',
         "weather-clear": '<circle cx="12" cy="12" r="4"/><path d="M12 2.5v2m0 15v2M2.5 12h2m15 0h2M5.3 5.3l1.4 1.4m10.6 10.6 1.4 1.4M5.3 18.7l1.4-1.4m10.6-10.6 1.4-1.4"/>',
         "weather-clear-night": '<path d="M19.5 14.5A7.5 7.5 0 0 1 9.5 4.5a7.5 7.5 0 1 0 10 10Z"/><path d="M17.5 5.2v2.2M16.4 6.3h2.2"/>',
         "weather-clouds": '<path d="M7 17.5h10.2a3.8 3.8 0 0 0 .5-7.55A5.6 5.6 0 0 0 6.8 9.1 4.1 4.1 0 0 0 7 17.5Z"/>',
@@ -105,20 +108,31 @@ Image {
         "check-circle": '<circle cx="12" cy="12" r="9"/><path d="m8.2 12.4 2.6 2.6 5.2-5.4"/>',
         "control-center": '<rect x="3" y="4" width="18" height="7" rx="3.5"/><circle cx="15.5" cy="7.5" r="1.6" fill="CURRENT" stroke="none"/><rect x="3" y="13" width="18" height="7" rx="3.5"/><circle cx="8.5" cy="16.5" r="1.6" fill="CURRENT" stroke="none"/>'
     })
+    readonly property string svgTint: {
+        const s = String(tint || "#ededed");
+        if (s.length === 9 && s.charAt(0) === "#") {
+            const a = Math.round((parseInt(s.slice(1, 3), 16) / 255) * 1000) / 1000;
+            const r = parseInt(s.slice(3, 5), 16);
+            const g = parseInt(s.slice(5, 7), 16);
+            const b = parseInt(s.slice(7, 9), 16);
+            return "rgba(" + r + "," + g + "," + b + "," + a + ")";
+        }
+        return s;
+    }
     readonly property string svgBody: {
-        let base = String(paths[iconName] || paths.sparkles).split("CURRENT").join(String(tint));
+        let base = String(paths[iconName] || paths.sparkles).split("CURRENT").join(svgTint);
         if (iconName === "battery" && batteryLevel >= 0) {
             const pct = Math.max(0, Math.min(100, batteryLevel));
             if (pct > 0) {
                 const fillW = Math.max(1.8, Math.round(12.8 * pct / 100 * 10) / 10);
-                const fillCol = pct <= 20 ? "#ff453a" : String(tint);
+                const fillCol = pct <= 20 ? "#ff453a" : svgTint;
                 base += '<rect x="4.1" y="9.1" width="' + fillW + '" height="5.8" rx="1" fill="' + fillCol + '" stroke="none"/>';
             }
         }
         return base;
     }
-    // Tints are spliced into the SVG string, so they must be opaque; dim with opacity instead.
-    source: "data:image/svg+xml," + encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="' + tint + '" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">' + svgBody + '</svg>')
+    // Convert any 8-digit #AARRGGBB hex safely to CSS rgba(...) so Qt SVG always parses strokes.
+    source: "data:image/svg+xml," + encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="' + svgTint + '" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">' + svgBody + '</svg>')
     sourceSize.width: Math.max(48, Math.round(width * 3))
     sourceSize.height: Math.max(48, Math.round(height * 3))
     fillMode: Image.PreserveAspectFit

@@ -113,6 +113,9 @@ PlasmaCore.Dialog {
     hideOnWindowDeactivate: false
     onWantsKeyboardChanged: {
         if (!visible || (passive && !alertOnly) || remapping) return;
+        // Never unmap/remap the dialog mid-session when moving from keyboard-enabled tabs/gestures
+        // to browse tabs (e.g. Weather), as unmapping causes close/reopen flicker and hover drops.
+        if (!wantsKeyboard && scene.opened) return;
         Qt.callLater(remapFocusMode);
     }
     function remapFocusMode() {
