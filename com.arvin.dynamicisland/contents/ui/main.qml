@@ -639,6 +639,8 @@ PlasmoidItem {
     function setSetting(key, val) { if (typeof Plasmoid !== "undefined" && Plasmoid && Plasmoid.configuration) Plasmoid.configuration[key] = val; }
     function configureIsland() { closeIsland(); const action=Plasmoid.internalAction("configure"); if(action)action.trigger(); }
     readonly property real expandedWidth: setting("sizeMode",1)===0 ? 480 : setting("sizeMode",1)===2 ? Math.max(480,Math.min(720,setting("customExpandedWidth",540))) : 540
+    property bool controlCenterExpanded: false
+    property string controlCenterGroup: "home"
     readonly property real compactHeight: root.gestureMinimized === true ? 20 : compactQuiet ? 24 : Math.max(28,Math.min(56,setting("compactHeight",34)))
     // Whole opened island (and passive alerts) drawn at this scale; the panel pill keeps its own size.
     readonly property real islandScale: Math.max(0.8,Math.min(1.2,Number(setting("islandScale",100))/100 || 1))
@@ -1273,8 +1275,9 @@ PlasmoidItem {
         gestureMinimized = false;
         gameHudHidden = false;
         metaOpened = false;
+        controlCenterExpanded = false;
         islandWindow.openIsland();
-        if (root.setting("pairControlCenterWithIsland", true) && root.gameContextActive !== true) {
+        if (!fromGesture && root.setting("pairControlCenterWithIsland", false) && root.gameContextActive !== true) {
             triggerControlCenterDetach();
         }
     }
@@ -1282,6 +1285,7 @@ PlasmoidItem {
     function toggleIsland() { islandWindow.toggle(); }
     function closeIsland() {
         if (notifWebPreviewUrl !== "") clearNotifWebPreview();
+        controlCenterExpanded = false;
         islandWindow.closeIsland();
     }
     // Super+V opens the island on the Pano tab; pressing it again while Pano is open closes the island.
@@ -1519,6 +1523,10 @@ PlasmoidItem {
                 root.dismissAlert();
                 return true;
             }
+            if (islandWindow.visible && !islandWindow.passive && root.controlCenterExpanded === true && root.activeTab === -1) {
+                root.controlCenterExpanded = false;
+                return true;
+            }
             if (islandWindow.visible && !islandWindow.passive) {
                 root.closeIsland();
                 return true;
@@ -1540,9 +1548,10 @@ PlasmoidItem {
             }
             return false;
         }
-        // An open menu takes precedence over its remembered compact return stage.
+        // An open menu expands the Apple-style Control Center inline on a 2nd swipe down.
         if (islandWindow.visible && !islandWindow.passive && islandWindow.islandOpen) {
-            root.openControlCenter();
+            if (root.activeTab !== -1) root.activeTab = -1;
+            root.controlCenterExpanded = true;
             return true;
         }
         // dir === "down"
@@ -1566,7 +1575,8 @@ PlasmoidItem {
             Qt.callLater(islandWindow.takeKeyboard);
             return true;
         }
-        root.openControlCenter();
+        if (root.activeTab !== -1) root.activeTab = -1;
+        root.controlCenterExpanded = true;
         return true;
     }
     onGestureRequestChanged: {
@@ -2679,7 +2689,12 @@ PlasmoidItem {
             metaOpened = false;
             islandWindow.openIsland();
         }
-        triggerControlCenterDetach();
+        if (root.setting("pairControlCenterWithIsland", false)) {
+            triggerControlCenterDetach();
+            return;
+        }
+        root.activeTab = -1;
+        root.controlCenterExpanded = !root.controlCenterExpanded;
     }
     Native.LinuxTools { id: notificationLauncher; helper: Qt.resolvedUrl("../code/linux_tools.py") }
     function activateAlert() {

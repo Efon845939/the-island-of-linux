@@ -32,7 +32,8 @@ Item {
         }
         return _cw * islandScale;
     }
-    readonly property real expandedWidth: indicatorOnly ? 320 : alertOnly ? (alertWebPreview ? (gameAlertMode ? 404 : 480) : compactGameAlert ? 208 : (gameAlertMode ? 320 : (alertExpanded ? 460 : 370))) : rootItem.expandedWidth
+    readonly property real ccSideExtra: (!indicatorOnly && !alertOnly && rootItem.controlCenterExpanded === true && scene.shownTab === -1) ? 56 : 0
+    readonly property real expandedWidth: indicatorOnly ? 320 : alertOnly ? (alertWebPreview ? (gameAlertMode ? 404 : 480) : compactGameAlert ? 208 : (gameAlertMode ? 320 : (alertExpanded ? 460 : 370))) : (rootItem.expandedWidth + ccSideExtra)
     readonly property real reveal: phase
     signal collapsed()
     signal closeRequested()
@@ -47,7 +48,7 @@ Item {
     readonly property int tallestPage: 594 + Math.max(0, openHeightExtra)
     // Added to every page's height in the opened island (settings: "Açık ada yüksekliği").
     readonly property int openHeightExtra: Math.max(-30, Math.min(200, Number(rootItem.setting("openHeightExtra",0)) || 0))
-    function reserveForIsland() { reserveWidth = Math.max(760, rootItem.expandedWidth + 24); reserveHeight = Math.max(594, gameHeight, homeHeight, notifHeight, weatherHeight) + 212 + Math.max(pillInset, openInset); }
+    function reserveForIsland() { reserveWidth = Math.max(760, rootItem.expandedWidth + 84); reserveHeight = Math.max(594, gameHeight, homeHeight, notifHeight, weatherHeight) + 212 + Math.max(pillInset, openInset); }
     function reserveForAlert() {
         const gameSide = !!rootItem && rootItem.gameContextActive === true && Number(rootItem.gestureStage || 0) < 2;
         const outW = (rootItem && rootItem.contextState && rootItem.contextState.outputValid && rootItem.contextState.outputRect.width > 0)
@@ -1027,7 +1028,7 @@ Item {
         Item {
             id: content
             visible: !scene.alertOnly && !scene.indicatorOnly
-            width: rootItem.expandedWidth
+            width: scene.expandedWidth
             height: scene.contentHeight
             x: (parent.width - width) / 2
             y: (1 - scene.phase) * -12

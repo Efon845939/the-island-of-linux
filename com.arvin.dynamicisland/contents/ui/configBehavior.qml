@@ -42,7 +42,7 @@ SettingsPage {
     {"type":"bool","key":"lowPowerBundleEnabled","label":"Battery quick tile triggers 9-step Ultra Low Power mode","hint":"Applies selected power-saving steps in one click and restores prior state when clicked again."},
     {"type":"slider","key":"lowPowerScreenPercent","label":"Target screen brightness in Low Power mode","minimum":10,"maximum":80,"step":5,"unit":"%"},
     {"type":"section","label":"Interaction"},
-    {"type":"bool","key":"pairControlCenterWithIsland","label":"Open Control Center alongside the island","hint":"Expands Control Center next to the island when opened from the pill."},
+    {"type":"bool","key":"pairControlCenterWithIsland","label":"Launch standalone Control Center app alongside the island","hint":"Off by default: swipe down twice uses the built-in Control Center with side tabs instead of opening the external app."},
     {"type":"bool","key":"headerGestures","label":"Top-edge drag & swipe gestures"},
     {"type":"bool","key":"touchpadGesturesEnabled","label":"Three-finger touchpad swipe gestures"},
     {

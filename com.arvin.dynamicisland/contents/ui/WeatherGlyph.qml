@@ -11,6 +11,7 @@ Item {
     property bool animated: true
 
     readonly property string normalized: String(iconName || "weather-clouds").replace(/-symbolic$/, "")
+    readonly property bool timerRunning: stepTimer.running
 
     Component.onCompleted: {
         WeatherSim.getAndStep(normalized, false);
@@ -29,7 +30,7 @@ Item {
         id: stepTimer
         interval: /showers|storm|snow/.test(glyph.normalized) ? 34 : 72
         repeat: true
-        running: glyph.visible && glyph.animated
+        running: glyph.visible && glyph.animated && glyph.normalized !== "weather-clear"
         onTriggered: {
             WeatherSim.getAndStep(glyph.normalized, true);
             canvas.requestPaint();
@@ -155,25 +156,29 @@ Item {
 
             function drawSun(cx, cy, rCore, rOuter, rot, rayCount) {
                 ctx.save();
-                const halo = ctx.createRadialGradient(cx, cy, rCore * 0.2, cx, cy, rOuter * 1.18);
-                halo.addColorStop(0, "rgba(255, 212, 59, 0.36)");
+                const halo = ctx.createRadialGradient(cx, cy, rCore * 0.25, cx, cy, rOuter * 1.12);
+                halo.addColorStop(0, "rgba(255, 212, 59, 0.34)");
                 halo.addColorStop(1, "rgba(255, 212, 59, 0)");
                 ctx.fillStyle = halo;
                 ctx.beginPath();
-                ctx.arc(cx, cy, rOuter * 1.18, 0, tau);
+                ctx.arc(cx, cy, rOuter * 1.12, 0, tau);
+                ctx.fill();
+
+                const sunGrad = ctx.createRadialGradient(cx - rCore * 0.28, cy - rCore * 0.28, rCore * 0.1, cx, cy, rCore);
+                sunGrad.addColorStop(0, "#fff1a8");
+                sunGrad.addColorStop(0.58, "#ffd43b");
+                sunGrad.addColorStop(1, "#ff9f1a");
+                ctx.fillStyle = sunGrad;
+                ctx.beginPath();
+                ctx.arc(cx, cy, rCore, 0, tau);
                 ctx.fill();
 
                 ctx.strokeStyle = sunInk;
-                ctx.lineWidth = sw;
-                ctx.beginPath();
-                ctx.arc(cx, cy, rCore, 0, tau);
-                ctx.stroke();
-
+                ctx.lineWidth = Math.max(1.35, sw * 1.05);
                 for (let i = 0; i < rayCount; i++) {
                     const a = rot + (i * tau) / rayCount;
-                    const pulse = glyph.animated ? (0.85 + 0.15 * Math.sin(sec * 2.2 + i * 1.4)) : 1.0;
-                    const r0 = rCore + 1.9;
-                    const r1 = r0 + (rOuter - r0) * pulse;
+                    const r0 = rCore + 2.0;
+                    const r1 = rOuter;
                     ctx.beginPath();
                     ctx.moveTo(cx + Math.cos(a) * r0, cy + Math.sin(a) * r0);
                     ctx.lineTo(cx + Math.cos(a) * r1, cy + Math.sin(a) * r1);
@@ -211,7 +216,7 @@ Item {
             }
 
             if (n === "weather-clear") {
-                drawSun(12, 12, 4.1, 9.8, sec * 0.55, 8);
+                drawSun(12, 12, 4.9, 10.1, 0, 8);
                 ctx.restore();
                 return;
             }
@@ -228,7 +233,7 @@ Item {
             }
 
             if (n === "weather-few-clouds") {
-                drawSun(15.2, 7.6, 2.9, 6.2, sec * 0.5, 8);
+                drawSun(15.2, 7.6, 3.6, 6.9, 0, 8);
                 drawSolidClouds(false, 0, 12);
                 ctx.restore();
                 return;

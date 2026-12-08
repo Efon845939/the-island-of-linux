@@ -430,8 +430,8 @@
       <default>true</default>
     </entry>
     <entry name="pairControlCenterWithIsland" type="Bool">
-      <label>Ada açılırken Kontrol Merkezini birlikte aç</label>
-      <default>true</default>
+      <label>Launch standalone Control Center app alongside the island</label>
+      <default>false</default>
     </entry>
     <entry name="showScreenSharePreview" type="Bool">
       <label>Toplantıda ekran paylaşımı önizleme kartını göster</label>
@@ -487,6 +487,18 @@
     </entry>
     <entry name="weatherCustomCity" type="String">
       <label>Custom weather city name when auto location is disabled</label>
+      <default></default>
+    </entry>
+    <entry name="ccGroupOrder" type="String">
+      <label>Control Center group tab order</label>
+      <default>home,media,connectivity,display,schedule</default>
+    </entry>
+    <entry name="ccHiddenGroups" type="String">
+      <label>Hidden Control Center group tabs (comma-separated)</label>
+      <default></default>
+    </entry>
+    <entry name="ccHiddenTiles" type="String">
+      <label>Hidden Control Center home tiles (comma-separated)</label>
       <default></default>
     </entry>
   </group>

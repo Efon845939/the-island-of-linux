@@ -134,7 +134,7 @@ QQC2.ScrollView {
     property int cfg_prayerStandbyDurationSec: 30
     property bool cfg_prayerStandbyAudio: true
     property bool cfg_prayerPenaltyEnabled: true
-    property bool cfg_pairControlCenterWithIsland: true
+    property bool cfg_pairControlCenterWithIsland: false
     property bool cfg_showScreenSharePreview: true
     property bool cfg_showCalendarHoverCard: true
     property bool cfg_webPreviewEnabled: true
@@ -147,6 +147,9 @@ QQC2.ScrollView {
     property bool cfg_showGameServerIp: false
     property bool cfg_weatherAutoLocation: true
     property string cfg_weatherCustomCity: ""
+    property string cfg_ccGroupOrder: "home,media,connectivity,display,schedule"
+    property string cfg_ccHiddenGroups: ""
+    property string cfg_ccHiddenTiles: ""
     property var cfg_glassEnabledDefault; property var cfg_animationsEnabledDefault; property var cfg_userNameDefault; property var cfg_sizeModeDefault
     property var cfg_customExpandedWidthDefault; property var cfg_islandScaleDefault; property var cfg_compactHeightDefault; property var cfg_idleWidthDefault
     property var cfg_mediaWidthDefault; property var cfg_cornerRadiusDefault; property var cfg_glassStrengthDefault; property var cfg_outlineEnabledDefault
@@ -179,6 +182,7 @@ QQC2.ScrollView {
     property var cfg_resourceGuardWarnAvailMbDefault; property var cfg_resourceGuardCritAvailMbDefault; property var cfg_resourceGuardMaxTempCDefault
     property var cfg_uiLanguageDefault; property var cfg_showGameServerIpDefault
     property var cfg_weatherAutoLocationDefault; property var cfg_weatherCustomCityDefault
+    property var cfg_ccGroupOrderDefault; property var cfg_ccHiddenGroupsDefault; property var cfg_ccHiddenTilesDefault
     implicitWidth: 650; implicitHeight: 610
     contentWidth: availableWidth
     clip: true

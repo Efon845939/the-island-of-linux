@@ -5,12 +5,61 @@ import QtQuick.Effects
 import "IslandStyle.js" as Style
 import "MediaStatus.js" as MediaStatus
 import "LowPowerSteps.js" as LowPower
+import "ControlCenterCatalog.js" as CCCatalog
 import "I18n.js" as I18n
 import "native" as Native
 Item {
     id: home
     required property var rootItem
-    implicitHeight: page.implicitHeight
+    implicitHeight: naturalHeight
+    readonly property bool ccExpanded: !!(rootItem && rootItem.controlCenterExpanded === true)
+    property bool customizeMode: false
+    property string activeGroup: "home"
+    property int _ccRev: 0
+    property string _localGroupOrder: CCCatalog.defaultGroupOrderString
+    property string _localHiddenGroups: ""
+    property string _localHiddenTiles: ""
+    function _readCcSetting(key, localVal, fallback) {
+        const _ = home._ccRev;
+        if (rootItem && typeof rootItem.setting === "function") {
+            const v = rootItem.setting(key, undefined);
+            if (v !== undefined && v !== null) return String(v);
+        }
+        return localVal !== undefined && localVal !== null ? String(localVal) : String(fallback);
+    }
+    function _writeCcSetting(key, val) {
+        const s = String(val);
+        if (key === "ccGroupOrder") home._localGroupOrder = s;
+        else if (key === "ccHiddenGroups") home._localHiddenGroups = s;
+        else if (key === "ccHiddenTiles") home._localHiddenTiles = s;
+        if (rootItem && typeof rootItem.setSetting === "function") rootItem.setSetting(key, s);
+        home._ccRev += 1;
+    }
+    readonly property string ccGroupOrder: _readCcSetting("ccGroupOrder", home._localGroupOrder, CCCatalog.defaultGroupOrderString)
+    readonly property string ccHiddenGroups: _readCcSetting("ccHiddenGroups", home._localHiddenGroups, "")
+    readonly property string ccHiddenTiles: _readCcSetting("ccHiddenTiles", home._localHiddenTiles, "")
+    readonly property var ccVisibleGroups: CCCatalog.visibleGroups(home.ccGroupOrder, home.ccHiddenGroups, home.rootItem)
+    function tileVisible(id) {
+        return CCCatalog.isTileVisible(home.ccHiddenTiles, id);
+    }
+    function selectControlGroup(id) {
+        const next = String(id || "home");
+        home.customizeMode = false;
+        home.activeGroup = next;
+        if (home.rootItem && home.rootItem.controlCenterGroup !== undefined) home.rootItem.controlCenterGroup = next;
+    }
+    onCcExpandedChanged: {
+        home.openMenu = "";
+        if (!ccExpanded) {
+            home.customizeMode = false;
+            home.activeGroup = "home";
+        }
+    }
+    onCcVisibleGroupsChanged: {
+        if (!ccVisibleGroups || !ccVisibleGroups.length) return;
+        const found = ccVisibleGroups.some(g => g.id === home.activeGroup);
+        if (!found) home.activeGroup = ccVisibleGroups[0].id;
+    }
     Timer {
         interval: 1000; repeat: true; running: rootItem.isPlaying && rootItem.islandVisible
         onTriggered: if(rootItem.currentPlayer)rootItem.currentPlayer.updatePosition()
@@ -20,8 +69,8 @@ Item {
     // 36 px tiles with 9 px gaps where the header has room; the width left of the clock column is the limit
     // (narrow island at a large font scale), so the tiles shrink toward the old 32 px before anything overlaps.
     // 9 px between header tiles; tighter (down to 4 px) only when the clock block is wide (480 px at 135 % text).
-    readonly property int tileGap: Math.max(4, Math.min(8, Math.floor((home.width - headerLeft.implicitWidth - 16 - 180) / 5)))
-    readonly property int tileSize: Math.max(28, Math.min(34, Math.floor((home.width - headerLeft.implicitWidth - 16 - 5 * home.tileGap) / 6)))
+    readonly property int tileGap: Math.max(4, Math.min(8, Math.floor((mainArea.width - headerLeft.implicitWidth - 16 - 180) / 5)))
+    readonly property int tileSize: Math.max(28, Math.min(34, Math.floor((mainArea.width - headerLeft.implicitWidth - 16 - 5 * home.tileGap) / 6)))
     readonly property int tileIcon: Math.round(home.tileSize * 0.66)
     readonly property var radios: rootItem.radioState || ({})
     readonly property var radioQueue: rootItem.radioQueue || ({})
@@ -215,9 +264,9 @@ Item {
             Layout.fillWidth: true
             Layout.preferredHeight: visible ? Math.min(96, Math.max(44, liveBodyText.implicitHeight + 16)) : 0
             radius: 10
-            color: Style.solidLow
-            border.width: 1
-            border.color: Style.edge
+            color: Style.fill
+            border.width: 0
+            border.color: "transparent"
             clip: true
             Flickable {
                 id: liveFlick
@@ -529,7 +578,7 @@ Item {
                 enabled: typeof rootItem.stopRecording === "function"
                 iconName: "record"
                 iconColor: Style.danger
-                labelText: "Bitir"
+                labelText: I18n.t(rootItem, "common.stop")
                 labelColor: Style.danger
                 idleBg: "#2ee0524a"
                 hoverBg: "#44e0524a"
@@ -932,24 +981,45 @@ Item {
         return row.Layout.preferredHeight > 0 ? row.Layout.preferredHeight : row.implicitHeight;
     }
     readonly property real naturalHeight: {
-        const rows = [header, volumeRow, brightnessRow, hubRow, homeMeetingLoader, homeScreenRecordLoader, homeMediaLoader];
-        let total = 0;
-        let visibleCount = 0;
-        for (let i = 0; i < rows.length; i++) {
-            const h = rowMetricHeight(rows[i]);
-            if (h > 0) {
-                total += h;
-                visibleCount++;
+        let baseH = 0;
+        if (home.ccExpanded && home.customizeMode && ccCustomizerLoader.item) {
+            baseH = ccCustomizerLoader.item.naturalHeight;
+        } else if (home.ccExpanded && home.activeGroup !== "home" && ccGroupPaneLoader.item) {
+            baseH = ccGroupPaneLoader.item.implicitHeight;
+        } else {
+            const rows = [header, volumeRow, brightnessRow, ccQuickPillsRow, homeMeetingLoader, homeScreenRecordLoader, homeMediaLoader];
+            let total = 0;
+            let visibleCount = 0;
+            for (let i = 0; i < rows.length; i++) {
+                const h = rowMetricHeight(rows[i]);
+                if (h > 0) {
+                    total += h;
+                    visibleCount++;
+                }
             }
+            if (visibleCount > 1) total += (visibleCount - 1) * page.spacing;
+            baseH = total;
         }
-        if (visibleCount > 1) total += (visibleCount - 1) * page.spacing;
-        return total;
+        if (home.ccExpanded && sideRail.implicitHeight > 0) {
+            return Math.max(baseH, sideRail.implicitHeight);
+        }
+        return baseH;
     }
-    ColumnLayout {
-        id: page
-        anchors.left: parent.left; anchors.right: parent.right; anchors.top: parent.top
-        height: home.openMenu ? home.pageHeight : home.height
-        spacing: 14
+    RowLayout {
+        id: homeSplitRow
+        anchors.fill: parent
+        spacing: home.ccExpanded ? 12 : 0
+        Item {
+            id: mainArea
+            Layout.fillWidth: true
+            Layout.fillHeight: true
+            implicitHeight: home.openMenu ? home.pageHeight : home.height
+            ColumnLayout {
+                id: page
+                visible: !home.ccExpanded || (!home.customizeMode && home.activeGroup === "home")
+                anchors.left: parent.left; anchors.right: parent.right; anchors.top: parent.top
+                height: home.openMenu ? home.pageHeight : parent.height
+                spacing: 14
         RowLayout {
             id: header
             objectName: "homeHeader"
@@ -990,8 +1060,8 @@ Item {
             ToggleTile {
                 id: networkTile
                 implicitWidth: home.tileSize; implicitHeight: home.tileSize; iconSize: home.tileIcon
-                visible: !rootItem.indicatorActive
-                rootItem: rootItem
+                visible: !rootItem.indicatorActive && home.tileVisible("wifi")
+                rootItem: home.rootItem
                 label: home.wired ? "Ethernet" : I18n.t(rootItem, "home.wifi")
                 iconOn: home.wired ? "ethernet" : "wifi"; iconOff: "wifi-off"
                 known: home.wired || home.radioKnown("wifi"); isOn: home.wired || home.radios.wifi === true
@@ -1006,8 +1076,8 @@ Item {
             ToggleTile {
                 id: bluetoothTile
                 implicitWidth: home.tileSize; implicitHeight: home.tileSize; iconSize: home.tileIcon
-                visible: !rootItem.indicatorActive
-                rootItem: rootItem
+                visible: !rootItem.indicatorActive && home.tileVisible("bluetooth")
+                rootItem: home.rootItem
                 label: I18n.t(rootItem, "home.bluetooth"); iconOn: "bluetooth"; iconOff: "bluetooth-off"
                 known: home.radioKnown("bluetooth"); isOn: home.radios.bluetooth === true
                 pending: home.radioBusy("bluetooth")
@@ -1021,8 +1091,8 @@ Item {
                 id: powerTile
                 implicitWidth: home.tileSize; implicitHeight: home.tileSize; iconSize: home.tileIcon
                 objectName: "powerTile"
-                visible: !rootItem.indicatorActive && home.batteryLevel >= 0
-                rootItem: rootItem
+                visible: !rootItem.indicatorActive && home.batteryLevel >= 0 && home.tileVisible("battery")
+                rootItem: home.rootItem
                 label: I18n.t(rootItem, "home.battery") + " " + home.batteryLevel + "%" + (home.charge === "charging" ? " · " + I18n.t(rootItem, "home.charging") : home.charge === "plugged" ? " · " + I18n.t(rootItem, "home.ac") : "")
                     + (home.lowPowerActive ? (" · " + I18n.t(rootItem, "home.low_power") + " (" + home.lowPowerEnabledCount + "/9)") : home.saver ? (" · " + I18n.t(rootItem, "home.low_power")) : "")
                     + (home.platformProfile ? " · " + (quickMenu.platformNames[home.platformProfile] || home.platformProfile) : "")
@@ -1049,9 +1119,9 @@ Item {
             // The only route to notifications from home; showUnread only controls the white unread state.
             BellButton {
                 implicitWidth: home.tileSize; implicitHeight: home.tileSize; iconSize: home.tileIcon
-                visible: !rootItem.indicatorActive
+                visible: !rootItem.indicatorActive && home.tileVisible("notifications")
                 unread: rootItem.unreadCount
-                rootItem: rootItem
+                rootItem: home.rootItem
                 showUnread: rootItem.setting("showUnread",true)
                 reducedMotion: rootItem.reduceMotion
                 onClicked: rootItem.activeTab = 1
@@ -1070,7 +1140,7 @@ Item {
         }
         RowLayout {
             id: volumeRow
-            visible: rootItem.setting("showVolumeControl",true)
+            visible: rootItem.setting("showVolumeControl",true) && home.tileVisible("volume")
             Layout.fillWidth: true; spacing: 10
             IslandButton { quiet: true; implicitWidth: 32; implicitHeight: 32; text: I18n.t(rootItem, "sound.muted"); iconName: rootItem.audio.muted ? "audio-volume-muted" : "audio-volume-high"; prominent: rootItem.audio.muted; onClicked: rootItem.audio.toggleMute(); reducedMotion: rootItem.reduceMotion }
             NotchLevelSlider { thickness: 4; Layout.fillWidth: true; from: 0; to: 100; value: rootItem.audio.percent; onMoved: rootItem.audio.setPercent(value); Accessible.name: I18n.t(rootItem, "nav.sound") }
@@ -1081,8 +1151,8 @@ Item {
             objectName: "brightnessRow"
             readonly property var kbd: (rootItem && rootItem.keyboardBrightness) ? rootItem.keyboardBrightness : null
             readonly property bool kbdAvail: !!kbd && kbd.available === true
-            readonly property bool wantScreen: rootItem.setting("showBrightnessControl", true)
-            readonly property bool wantKeyboard: kbdAvail && rootItem.setting("showKeyboardBrightnessControl", true)
+            readonly property bool wantScreen: rootItem.setting("showBrightnessControl", true) && home.tileVisible("brightness")
+            readonly property bool wantKeyboard: kbdAvail && rootItem.setting("showKeyboardBrightnessControl", true) && home.tileVisible("kb_brightness")
             visible: wantScreen || wantKeyboard
             Layout.fillWidth: true; spacing: 8
             RowLayout {
@@ -1154,7 +1224,7 @@ Item {
                     objectName: "homeKeyboardSlider"
                     thickness: 5
                     Layout.fillWidth: true; Layout.minimumWidth: 40; from: 0; to: 100
-                    wheelStep: brightnessRow.kbd ? brightnessRow.kbd.stepPercent : 10
+                    wheelStep: (brightnessRow.kbd && brightnessRow.kbd.stepPercent !== undefined) ? brightnessRow.kbd.stepPercent : 10
                     enabled: brightnessRow.kbdAvail
                     Accessible.name: I18n.t(rootItem, "home.kb_brightness")
                     readonly property int livePct: brightnessRow.kbd ? Number(brightnessRow.kbd.percent || 0) : 0
@@ -1213,7 +1283,74 @@ Item {
                 }
             }
         }
-        IslandHub { id: hubRow; visible: rootItem.setting("showQuickControls",true); Layout.fillWidth: true; Layout.preferredHeight: 36; rootItem: home.rootItem }
+        IslandHub { id: hubRow; objectName: "hubRow"; visible: false; Layout.fillWidth: true; Layout.preferredHeight: 0; rootItem: home.rootItem }
+        RowLayout {
+            id: ccQuickPillsRow
+            objectName: "ccQuickPillsRow"
+            readonly property bool showDnd: home.tileVisible("dnd")
+            readonly property bool showGame: home.tileVisible("gamemode")
+            readonly property bool showRec: home.tileVisible("recording")
+            visible: home.ccExpanded && !home.customizeMode && home.activeGroup === "home" && (showDnd || showGame || showRec)
+            Layout.fillWidth: true
+            Layout.preferredHeight: visible ? 36 : 0
+            spacing: 8
+            QQC2.AbstractButton {
+                id: ccDndBtn
+                objectName: "ccDndButton"
+                visible: ccQuickPillsRow.showDnd
+                Layout.fillWidth: true; Layout.preferredWidth: 0; Layout.preferredHeight: 36
+                padding: 0; leftPadding: 10; rightPadding: 10; hoverEnabled: true
+                onClicked: if (rootItem && typeof rootItem.toggleDnd === "function") rootItem.toggleDnd()
+                background: Rectangle {
+                    radius: Style.radiusTile
+                    color: (rootItem && rootItem.dnd === true)
+                        ? (ccDndBtn.down || ccDndBtn.hovered ? Style.goldFillHover : Style.goldFill)
+                        : (ccDndBtn.down ? Style.fillPress : ccDndBtn.hovered ? Style.fillHover : Style.fill)
+                }
+                contentItem: Item {
+                    IslandIcon { id: ccDndIco; anchors.left: parent.left; anchors.leftMargin: 10; anchors.verticalCenter: parent.verticalCenter; width: 14; height: 14; iconName: "bell-off"; tint: (rootItem && rootItem.dnd === true) ? Style.gold : Style.ink }
+                    Text { anchors.left: ccDndIco.right; anchors.leftMargin: 7; anchors.right: parent.right; anchors.rightMargin: 10; anchors.verticalCenter: parent.verticalCenter; elide: Text.ElideRight; text: I18n.t(rootItem, "cc.tile.dnd"); textFormat: Text.PlainText; color: (rootItem && rootItem.dnd === true) ? Style.gold : Style.textPrimary; font.family: Style.fontText; font.pixelSize: Style.px(Style.sizeMicro, rootItem.setting("fontScale", 115)); font.weight: Font.Medium }
+                }
+            }
+            QQC2.AbstractButton {
+                id: ccGameBtn
+                objectName: "ccGameModeButton"
+                visible: ccQuickPillsRow.showGame
+                Layout.fillWidth: true; Layout.preferredWidth: 0; Layout.preferredHeight: 36
+                padding: 0; hoverEnabled: true
+                readonly property bool isOn: !!(rootItem && (rootItem.manualGameMode === true || rootItem.gameContextActive === true))
+                onClicked: if (rootItem && rootItem.manualGameMode !== undefined) rootItem.manualGameMode = !(rootItem.manualGameMode === true)
+                background: Rectangle {
+                    radius: Style.radiusTile
+                    color: ccGameBtn.isOn
+                        ? (ccGameBtn.down || ccGameBtn.hovered ? Style.goldFillHover : Style.goldFill)
+                        : (ccGameBtn.down ? Style.fillPress : ccGameBtn.hovered ? Style.fillHover : Style.fill)
+                }
+                contentItem: Item {
+                    IslandIcon { id: ccGameIco; anchors.left: parent.left; anchors.leftMargin: 10; anchors.verticalCenter: parent.verticalCenter; width: 14; height: 14; iconName: "gamepad"; tint: ccGameBtn.isOn ? Style.gold : Style.ink }
+                    Text { anchors.left: ccGameIco.right; anchors.leftMargin: 7; anchors.right: parent.right; anchors.rightMargin: 10; anchors.verticalCenter: parent.verticalCenter; elide: Text.ElideRight; text: I18n.t(rootItem, "cc.tile.gamemode"); textFormat: Text.PlainText; color: ccGameBtn.isOn ? Style.gold : Style.textPrimary; font.family: Style.fontText; font.pixelSize: Style.px(Style.sizeMicro, rootItem.setting("fontScale", 115)); font.weight: Font.Medium }
+                }
+            }
+            QQC2.AbstractButton {
+                id: ccRecBtn
+                objectName: "ccQuickRecordButton"
+                visible: ccQuickPillsRow.showRec
+                Layout.fillWidth: true; Layout.preferredWidth: 0; Layout.preferredHeight: 36
+                padding: 0; hoverEnabled: true
+                onClicked: {
+                    if (rootItem && typeof rootItem.triggerWindowRecord === "function") rootItem.triggerWindowRecord();
+                    else if (rootItem) rootItem.activeTab = 6;
+                }
+                background: Rectangle {
+                    radius: Style.radiusTile
+                    color: ccRecBtn.down ? Style.fillPress : ccRecBtn.hovered ? Style.fillHover : Style.fill
+                }
+                contentItem: Item {
+                    IslandIcon { id: ccRecIco; anchors.left: parent.left; anchors.leftMargin: 10; anchors.verticalCenter: parent.verticalCenter; width: 14; height: 14; iconName: "record"; tint: (rootItem && (rootItem.screenRecording === true || rootItem.meetingRecordingActive === true)) ? Style.danger : Style.ink }
+                    Text { anchors.left: ccRecIco.right; anchors.leftMargin: 7; anchors.right: parent.right; anchors.rightMargin: 10; anchors.verticalCenter: parent.verticalCenter; elide: Text.ElideRight; text: I18n.t(rootItem, "home.record"); textFormat: Text.PlainText; color: Style.textPrimary; font.family: Style.fontText; font.pixelSize: Style.px(Style.sizeMicro, rootItem.setting("fontScale", 115)); font.weight: Font.Medium }
+                }
+            }
+        }
         Loader {
             id: homeMeetingLoader
             visible: active
@@ -1241,9 +1378,9 @@ Item {
                     Rectangle {
                         anchors.fill: parent
                         radius: Style.radiusCard
-                        color: "#cc141414"
-                        border.width: 1
-                        border.color: Style.edge
+                        color: Style.fill
+                        border.width: 0
+                        border.color: "transparent"
                     }
                     ColumnLayout {
                         id: meetingCol
@@ -1379,9 +1516,9 @@ Item {
                             Layout.fillWidth: true
                             implicitHeight: meetScreenPanel.implicitHeight + 14
                             radius: 10
-                            color: Style.solidLow
-                            border.width: 1
-                            border.color: meetingCard.winRecActive ? (rootItem.meetingRecordingPaused === true ? "#55ff9f0a" : "#44ff453a") : Style.edge
+                            color: Style.fill
+                            border.width: 0
+                            border.color: "transparent"
                             ScreenRecordPanel {
                                 id: meetScreenPanel
                                 objectName: "homeMeetingScreenRecordPanel"
@@ -1419,11 +1556,12 @@ Item {
                     objectName: "homeScreenRecordCard"
                     implicitHeight: standaloneRecPanel.implicitHeight + 20
                     Rectangle {
+                        objectName: "homeScreenRecordCardBg"
                         anchors.fill: parent
                         radius: Style.radiusCard
-                        color: "#cc141414"
-                        border.width: 1
-                        border.color: (rootItem.meetingRecordingActive === true && rootItem.meetingRecordingPaused !== true) || rootItem.screenRecording === true ? "#44ff453a" : Style.edge
+                        color: Style.fill
+                        border.width: 0
+                        border.color: "transparent"
                     }
                     ScreenRecordPanel {
                         id: standaloneRecPanel
@@ -1440,7 +1578,7 @@ Item {
             visible: active
             Layout.fillWidth: true
             Layout.preferredHeight: item ? item.implicitHeight : 0
-            active: rootItem.hasMedia && rootItem.setting("showMedia",true)
+            active: rootItem.hasMedia && rootItem.setting("showMedia",true) && home.tileVisible("media")
             sourceComponent: Component {
               // Media card: flat solid tile with rounded album art.
               Item {
@@ -1588,63 +1726,112 @@ Item {
         }
         // Spare height stays under the content instead of stretching it.
         Item { Layout.fillHeight: true }
-    }
-    // Compact single-row CPU / RAM / GPU / VRAM usage overlay anchored cleanly above the 5 circular header tiles
-    // without colliding with headerLeft (clock/date) across 480px..720px widths and 100%..135% font scales.
-    Row {
-        id: homeCpuRamOverlay
-        objectName: "homeCpuRamOverlay"
-        visible: !rootItem.indicatorActive && rootItem.setting("showSystemMeter", true)
-        anchors.right: page.right
-        anchors.rightMargin: 2
-        y: header.y + Math.max(0, headerRight.y + tileRow.y - height - 5)
-        readonly property real availW: Math.max(120, page.width - headerLeft.implicitWidth - 10)
-        readonly property int spacingPx: availW < 240 ? 6 : 9
-        spacing: spacingPx
-        readonly property int rawPx: Math.max(8, Style.px(9.5, rootItem.setting("fontScale", 115)))
-        // Fit all 4 side-by-side percentage labels into availW with zero binding dependency on own implicitWidth.
-        readonly property int meterPx: Math.max(8, Math.min(rawPx, Math.floor((availW - 3 * spacingPx) / 17.5)))
-        opacity: meterHover.hovered ? 1.0 : 0.88
-        scale: meterTap.pressed ? 0.96 : 1.0
-        Behavior on scale { enabled: !rootItem.reduceMotion; SpringAnimation { spring: 5; damping: 0.85 } }
-        HoverHandler { id: meterHover; cursorShape: Qt.PointingHandCursor }
-        TapHandler { id: meterTap; onTapped: if (rootItem && typeof rootItem.openControlCenter === "function") rootItem.openControlCenter() }
-        HeaderMeterLabel { objectName: "homeHeaderCpuText"; px: homeCpuRamOverlay.meterPx; metric: "CPU"; pct: home.cpuUsage }
-        HeaderMeterLabel { objectName: "homeHeaderRamText"; px: homeCpuRamOverlay.meterPx; metric: "RAM"; pct: home.ramUsage }
-        HeaderMeterLabel { objectName: "homeHeaderGpuText"; px: homeCpuRamOverlay.meterPx; metric: "GPU"; pct: home.gpuUsage }
-        HeaderMeterLabel { objectName: "homeHeaderVramText"; px: homeCpuRamOverlay.meterPx; metric: "VRAM"; pct: home.vramUsage }
-    }
-    // Over the page, right-aligned under the header tiles. It may run into the panel's bottom margin.
-    QuickMenu {
-        availableHeight: home.pageHeight + home.menuExtra - y + 8
-        id: quickMenu
-        z: 10
-        rootItem: home.rootItem
-        shown: home.openMenu
-        netTools: home.netTools; btTools: home.btTools; powerTools: powerTools; stateTools: stateTools
-        speedMap: home.speedMap; speedTesting: speedTools.busy; speedError: speedTools.error
-        onRunSpeedtest: home.runSpeedtest()
-        power: home.rootItem.powerControls || null
-        profiles: home.profileList
-        activeProfile: home.activeProfile
-        profileTarget: home.profileTarget
-        profileError: home.profileError
-        lowPowerActive: home.lowPowerActive
-        lowPowerBundleEnabled: home.lowPowerBundleEnabled
-        lowPowerStepsJson: home.lowPowerStepsJson
-        lowPowerScreenPercent: home.lowPowerScreenPercent
-        lowPowerBusy: lowPowerTools.busy
-        lowPowerError: lowPowerTools.error || ""
-        onRequestProfile: profile => home.setProfile(profile)
-        onToggleLowPower: enable => home.setLowPowerMode(enable)
-        onStepChanged: (stepId, enable) => home._writeLowPowerSetting("lowPowerSteps", LowPower.setStepJson(home.lowPowerStepsJson, stepId, enable))
-        onResetAllSteps: home._writeLowPowerSetting("lowPowerSteps", LowPower.allEnabledJson())
-        onSetScreenCap: pct => home._writeLowPowerSetting("lowPowerScreenPercent", pct)
-        onSetBundleEnabled: enable => home._writeLowPowerSetting("lowPowerBundleEnabled", enable)
-        radios: home.radios
-        anchors.right: parent.right
-        y: header.y + header.height + 6
-        onSetRadio: (target, enable) => home.rootItem.setRadio(target, enable)
-        onCloseRequested: home.openMenu = ""
+            }
+            Loader {
+                id: ccCustomizerLoader
+                active: home.ccExpanded && home.customizeMode
+                visible: active
+                anchors.fill: parent
+                sourceComponent: Component {
+                    ControlCenterCustomizer {
+                        rootItem: home.rootItem
+                        groupOrderSetting: home.ccGroupOrder
+                        hiddenGroupsSetting: home.ccHiddenGroups
+                        hiddenTilesSetting: home.ccHiddenTiles
+                        onWriteSetting: (key, val) => home._writeCcSetting(key, val)
+                        onResetAll: {
+                            home._writeCcSetting("ccGroupOrder", CCCatalog.defaultGroupOrderString);
+                            home._writeCcSetting("ccHiddenGroups", "");
+                            home._writeCcSetting("ccHiddenTiles", "");
+                        }
+                        onDoneRequested: home.customizeMode = false
+                    }
+                }
+            }
+            Loader {
+                id: ccGroupPaneLoader
+                active: home.ccExpanded && !home.customizeMode && home.activeGroup !== "home"
+                visible: active
+                anchors.fill: parent
+                sourceComponent: Component {
+                    ControlCenterGroups {
+                        rootItem: home.rootItem
+                        homeView: home
+                        activeGroup: home.activeGroup
+                    }
+                }
+            }
+            // Compact single-row CPU / RAM / GPU / VRAM usage overlay anchored cleanly above the circular header tiles
+            // without colliding with headerLeft (clock/date) across 480px..720px widths and 100%..135% font scales.
+            Row {
+                id: homeCpuRamOverlay
+                objectName: "homeCpuRamOverlay"
+                visible: (!home.ccExpanded || (!home.customizeMode && home.activeGroup === "home")) && !rootItem.indicatorActive && rootItem.setting("showSystemMeter", true)
+                anchors.right: parent.right
+                anchors.rightMargin: 2
+                y: header.y + Math.max(0, headerRight.y + tileRow.y - height - 5)
+                readonly property real availW: Math.max(120, mainArea.width - headerLeft.implicitWidth - 10)
+                readonly property int spacingPx: availW < 240 ? 6 : 9
+                spacing: spacingPx
+                readonly property int rawPx: Math.max(8, Style.px(9.5, rootItem.setting("fontScale", 115)))
+                // Fit all 4 side-by-side percentage labels into availW with zero binding dependency on own implicitWidth.
+                readonly property int meterPx: Math.max(8, Math.min(rawPx, Math.floor((availW - 3 * spacingPx) / 17.5)))
+                opacity: meterHover.hovered ? 1.0 : 0.88
+                scale: meterTap.pressed ? 0.96 : 1.0
+                Behavior on scale { enabled: !rootItem.reduceMotion; SpringAnimation { spring: 5; damping: 0.85 } }
+                HoverHandler { id: meterHover; cursorShape: Qt.PointingHandCursor }
+                TapHandler { id: meterTap; onTapped: if (rootItem && typeof rootItem.openControlCenter === "function") rootItem.openControlCenter() }
+                HeaderMeterLabel { objectName: "homeHeaderCpuText"; px: homeCpuRamOverlay.meterPx; metric: "CPU"; pct: home.cpuUsage }
+                HeaderMeterLabel { objectName: "homeHeaderRamText"; px: homeCpuRamOverlay.meterPx; metric: "RAM"; pct: home.ramUsage }
+                HeaderMeterLabel { objectName: "homeHeaderGpuText"; px: homeCpuRamOverlay.meterPx; metric: "GPU"; pct: home.gpuUsage }
+                HeaderMeterLabel { objectName: "homeHeaderVramText"; px: homeCpuRamOverlay.meterPx; metric: "VRAM"; pct: home.vramUsage }
+            }
+            // Over the page, right-aligned under the header tiles. It may run into the panel's bottom margin.
+            QuickMenu {
+                availableHeight: home.pageHeight + home.menuExtra - y + 8
+                id: quickMenu
+                z: 10
+                rootItem: home.rootItem
+                shown: home.openMenu
+                netTools: home.netTools; btTools: home.btTools; powerTools: powerTools; stateTools: stateTools
+                speedMap: home.speedMap; speedTesting: speedTools.busy; speedError: speedTools.error
+                onRunSpeedtest: home.runSpeedtest()
+                power: home.rootItem.powerControls || null
+                profiles: home.profileList
+                activeProfile: home.activeProfile
+                profileTarget: home.profileTarget
+                profileError: home.profileError
+                lowPowerActive: home.lowPowerActive
+                lowPowerBundleEnabled: home.lowPowerBundleEnabled
+                lowPowerStepsJson: home.lowPowerStepsJson
+                lowPowerScreenPercent: home.lowPowerScreenPercent
+                lowPowerBusy: lowPowerTools.busy
+                lowPowerError: lowPowerTools.error || ""
+                onRequestProfile: profile => home.setProfile(profile)
+                onToggleLowPower: enable => home.setLowPowerMode(enable)
+                onStepChanged: (stepId, enable) => home._writeLowPowerSetting("lowPowerSteps", LowPower.setStepJson(home.lowPowerStepsJson, stepId, enable))
+                onResetAllSteps: home._writeLowPowerSetting("lowPowerSteps", LowPower.allEnabledJson())
+                onSetScreenCap: pct => home._writeLowPowerSetting("lowPowerScreenPercent", pct)
+                onSetBundleEnabled: enable => home._writeLowPowerSetting("lowPowerBundleEnabled", enable)
+                radios: home.radios
+                anchors.right: parent.right
+                y: header.y + header.height + 6
+                onSetRadio: (target, enable) => home.rootItem.setRadio(target, enable)
+                onCloseRequested: home.openMenu = ""
+            }
+        }
+        ControlCenterSideRail {
+            id: sideRail
+            visible: home.ccExpanded
+            rootItem: home.rootItem
+            activeGroup: home.activeGroup
+            customizeMode: home.customizeMode
+            groupOrderSetting: home.ccGroupOrder
+            hiddenGroupsSetting: home.ccHiddenGroups
+            Layout.preferredWidth: visible ? implicitWidth : 0
+            Layout.alignment: Qt.AlignTop | Qt.AlignRight
+            onGroupSelected: groupId => home.selectControlGroup(groupId)
+            onCustomizeToggled: home.customizeMode = !home.customizeMode
+        }
     }
 }
