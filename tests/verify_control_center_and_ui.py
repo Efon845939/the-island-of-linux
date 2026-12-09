@@ -483,6 +483,20 @@ wait_ms(120)
 assert int(app_br.property("defaultScreenPercent")) == 100
 assert int(mock_root.property("brightness").property("percent")) == 100
 assert len(js_val(app_br.property("savedAppList"))) == 0
+
+# Switching to Claude + changing global/hardware brightness must NEVER silently trap Claude at a dimmed per-app rule
+app_br.setProperty("rawState", {"desktopEntry": "com.anthropic.claude", "resourceClass": "Claude"})
+wait_ms(140)
+app_br.userSetScreen(35)
+assert len(js_val(app_br.property("savedAppList"))) == 0, "Global slider must not create hidden per-app rule!"
+assert int(app_br.property("defaultScreenPercent")) == 35
+app_br.userSetScreen(100)
+app_br.setProperty("rawState", {"desktopEntry": "app.zen_browser.zen", "resourceClass": "zen"})
+wait_ms(140)
+app_br.setProperty("rawState", {"desktopEntry": "com.anthropic.claude", "resourceClass": "Claude"})
+wait_ms(140)
+assert int(mock_root.property("brightness").property("percent")) == 100, "Returning to Claude must stay at 100%!"
+
 home_root.setProperty("openMenu", "")
 wait_ms(120)
 

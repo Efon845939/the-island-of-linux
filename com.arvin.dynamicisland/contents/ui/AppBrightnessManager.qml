@@ -423,6 +423,26 @@ QtObject {
         if (affectsCurrent) _applyHardwareSilent(channel, val);
     }
 
+    function _setGlobalChannel(channel, rawValue, applyHwNow) {
+        const val = _validPercent(channel, Number(rawValue));
+        if (val < 0) return;
+        const obj = _cloneRules();
+        _ensureDefaultSeeded("screen", obj);
+        _ensureDefaultSeeded("keyboard", obj);
+        obj.default[channel] = val;
+        // Clear any stale custom override on the active window so global slider / hardware keys keep effect across focus changes.
+        if (settledAppKey && obj.apps[settledAppKey]) {
+            const cur = Object.assign({}, obj.apps[settledAppKey]);
+            if (typeof cur[channel] === "number") {
+                delete cur[channel];
+                if (typeof cur.screen !== "number" && typeof cur.keyboard !== "number") delete obj.apps[settledAppKey];
+                else obj.apps[settledAppKey] = cur;
+            }
+        }
+        _saveRules(obj);
+        if (applyHwNow) _applyHardwareSilent(channel, val);
+    }
+
     function setRuleScreen(appKey, value) { _setChannelValue("screen", appKey, value, true); }
     function setRuleKeyboard(appKey, value) { _setChannelValue("keyboard", appKey, value, true); }
     function userSetScreen(value) {
@@ -430,16 +450,14 @@ QtObject {
             if (screenBackend && screenBackend.available) _applyHardwareSilent("screen", value);
             return;
         }
-        const key = syncScreen ? settledAppKey : "";
-        _setChannelValue("screen", key, value, true);
+        _setGlobalChannel("screen", value, true);
     }
     function userSetKeyboard(value) {
         if (!enabled || (lowPowerActive && lowPowerKillKeyboard)) {
             if (keyboardBackend && keyboardBackend.available) _applyHardwareSilent("keyboard", value);
             return;
         }
-        const key = syncKeyboard ? settledAppKey : "";
-        _setChannelValue("keyboard", key, value, true);
+        _setGlobalChannel("keyboard", value, true);
     }
     function pinApp(appKey, appName) {
         const k = _cleanId(appKey);
@@ -528,7 +546,8 @@ QtObject {
         else _kbdLastHw = hw;
 
         if (!enabled || lowPowerActive || !_syncEnabled(channel)) return;
-        _setChannelValue(channel, settledAppKey, hw, false);
+        // Hardware brightness changes update global default rather than silently pinning per-app dimming rules.
+        _setGlobalChannel(channel, hw, false);
     }
 
     property var _focusTimer: Timer {
