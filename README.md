@@ -47,7 +47,7 @@ Per-app PipeWire volume mixing, a hardware-level system Safelock, Gaming HUD tel
 
 ## Customize and toggle everything
 
-Start with the full toolkit or turn individual modules on and off without touching config files. Pull down with a **3-finger touchpad swipe** for the **always-present icon-only Control Center sidebar** and fit-to-content Home with quick icon toggles (**DND**, **Game Mode**, **Keep Awake**, **Mic Mute**, **Screen Record**, **Screenshot**), swipe **left or right with 3 fingers** seamlessly between Controls, Network &amp; Power, Display &amp; Lighting (**Dark/Light Mode**, **Night Shift**, and live **Open-Window Brightness** with one-click **Reset 100%**), Media, Mixer, Weather, Calendar, AI, and Quick Tools, hover over the Calendar pill for a two-pane **Calendar Island** with a monthly grid, or switch live between **English** (default), **Auto (System)**, and **10 languages** (`EN`, `TR`, `ES`, `FR`, `DE`, `PT`, `RU`, `ZH`, `JA`, `KO`).
+Start with the full toolkit or turn individual modules on and off without touching config files. Pull down with a **3-finger touchpad swipe** for the **always-present icon-only Noctalia-inspired concentric glass Control Center sidebar** and fit-to-content Home with quick icon toggles (**DND**, **Game Mode**, **Keep Awake**, **Mic Mute**, **Screen Record**, **Screenshot**), swipe **left or right with 3 fingers** seamlessly between Controls, Network &amp; Power (with one-click **Lock** and **Display Off** session controls), Display &amp; Lighting (**Dark/Light Mode**, **Night Shift**, and live **Open-Window Brightness** with one-click **Reset 100%**), Media (with live playing waveform indicator plus quick **Lyrics** &amp; **Up Next** pills), Mixer, Weather, Calendar, AI, and Quick Tools, hover over the Calendar pill for a two-pane **Calendar Island** with a monthly grid, or switch live between **English** (default), **Auto (System)**, and **10 languages** (`EN`, `TR`, `ES`, `FR`, `DE`, `PT`, `RU`, `ZH`, `JA`, `KO`).
 
 <p align="center">
   <img src="docs/assets/readme/pills-strip.png" width="760" alt="Compact dynamic pills for idle clock, active media, Discord call controls, and live game telemetry">
@@ -109,10 +109,13 @@ One-line install (Fedora &amp; Arch — clones, builds `libislandglass.so`, inst
 curl -fsSL https://raw.githubusercontent.com/Efon845939/the-island-of-linux/main/install.sh | bash
 ```
 
-**NixOS / Home Manager (`flake.nix`):**
+**NixOS / Home Manager (`flake.nix` &amp; `nixpkgs` RFC 140 recipe):**
 
 ```nix
-# flake.nix inputs
+# Install directly into your Nix profile:
+nix profile install github:Efon845939/the-island-of-linux
+
+# Or declare in flake.nix inputs:
 inputs.the-island-of-linux.url = "github:Efon845939/the-island-of-linux";
 
 # NixOS configuration.nix:
@@ -121,6 +124,8 @@ services.the-island-of-linux.enable = true;
 # Or Home Manager:
 programs.the-island-of-linux.enable = true;
 ```
+
+An official `NixOS/nixpkgs` (`pkgs/by-name/th/the-island-of-linux/package.nix`) submission recipe is prepared in [`packaging/nixos/README.md`](packaging/nixos/README.md).
 
 Or clone and run manually:
 

@@ -4,20 +4,22 @@ All notable changes to **The Island of Linux** are documented in this file.
 
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and releases adhere to semantic versioning where practical alongside upstream KDE Plasma 6 releases.
 
-## [Unreleased]
+## [1.1.0] — 2026-12-09
 
 ### Added
-- **NixOS Flake & Modules (`flake.nix`):** Native Nix derivation building `libislandglass.so` + plasmoid + `island-resource-guard`, plus `nixosModules.default`, `homeManagerModules.default`, `devShells.default`, and `install.sh` NixOS detection.
-- **Pull-Down Control Center & Inline Customizer (`HomeView.qml`):** 3-finger swipe down opens clean Home first without detaching external windows (`pairControlCenterWithIsland = false`); a second swipe down expands inline Control Groups (`Controls`, `Media`, `Network & Power`, `Display & Audio`, `Weather & Schedule`) paired with a right **Side Rail** holding Customize toggles, group switchers, and module shortcuts (`ccGroupOrder`, `ccHiddenGroups`, `ccHiddenTiles`).
+- **NixOS Flake & `NixOS/nixpkgs` Recipe (`nix/package.nix`, `flake.nix`, `packaging/nixos/`):** Shared Nix derivation building `libislandglass.so` + plasmoid + `island-resource-guard`, `nixosModules.default` (`pathsToLink = [ "/share/plasma" ]`), `homeManagerModules.default`, `devShells.default`, an RFC 140 `pkgs/by-name/th/the-island-of-linux/package.nix` upstream template, and `install.sh` NixOS detection.
+- **Always-Visible Noctalia-Inspired Concentric Glass Sidebar (`ControlCenterSideRail.qml`):** Floating icon-only Control Center rail with hairline divider, concentric capsule radius, hover tooltip pill inside scene, Customize/Settings triggers, and zero visible scrollbars or active tick bars.
+- **Fit-to-Content Home, Session Controls & Live Media Wave (`HomeView.qml`, `ControlCenterGroups.qml`):** 3-finger swipe opens compact Home without bottom void; Connectivity & Power adds **Lock** (`loginctl lock-session`) and **Display Off/On** (`DPMS`) session pills; Media Control Center pane gains a live animated waveform indicator plus direct **Lyrics** and **Up Next** quick pills; Display pane adds **Night Shift**, **Dark/Light Mode**, live **Open-Window Brightness**, and **Reset 100%** while decoupling global brightness from per-window restoration.
 - **Expanded Two-Pane Calendar Island (`CalendarHoverCard.qml`):** Larger borderless obsidian satellite popup pairing an interactive Monthly Grid & day selector with live status/countdown cards and direct full Calendar navigation.
-- **Multi-language UI catalog (`I18n.js`):** English default (`uiLanguage = 1`) plus `Auto (System)` and 10 languages (`en`, `tr`, `es`, `fr`, `de`, `pt`, `ru`, `zh`, `ja`, `ko`) switchable live in **General** settings.
+- **Multi-language UI catalog (`I18n.js`):** Reactive live switching across **English** (default), **Auto (System)**, and **10 languages** (`en`, `tr`, `es`, `fr`, `de`, `pt`, `ru`, `zh`, `ja`, `ko`).
 - **Stream-safe Game Server IP privacy:** `showGameServerIp` defaults to `false`, masking raw IP addresses across Game Mode cards while retaining datacenter / session labels.
-- **Location-aware interactive 5-day Weather:** Auto IP location lookup (`ipwho.is` → `get.geojs.io` → timezone geocoding) or custom city override in **Content** settings, plus clickable forecast cards to inspect daily temperature, feels-like, min/max, humidity, wind, and precipitation probability in the hero view.
+- **Location-aware interactive 5-day Weather:** Auto IP location lookup (`ipwho.is` → `get.geojs.io` → timezone geocoding) or custom city override in **Content** settings, plus clickable forecast cards to inspect daily temperature, feels-like, min/max, humidity, wind, and precipitation probability directly from the sidebar.
 - **CI & transparent documentation:** GitHub Actions test workflow (`ci.yml`), issue/PR templates, privacy breakdown ([`docs/PRIVACY.md`](docs/PRIVACY.md)), subsystem permissions guide ([`docs/PERMISSIONS.md`](docs/PERMISSIONS.md)), and troubleshooting notes ([`docs/TROUBLESHOOTING.md`](docs/TROUBLESHOOTING.md)).
 
 ### Fixed
-- **Borderless Home cards & stationary filled Sun icon:** Removed harsh box borders from screen-recording/meeting cards (`HomeView.qml`), fixed leftover hardcoded labels, and replaced the hollow rotating sun icon with a stationary warm golden filled solar core (`WeatherGlyph.qml`).
+- **Borderless Home cards & stationary filled Sun icon:** Removed harsh box borders from screen-recording card (`HomeView.qml`), applied subtle `0.75px` glass rims across Control Center / Home cards, fixed leftover hardcoded Turkish strings, and replaced the hollow rotating sun icon with a stationary warm golden filled solar core (`WeatherGlyph.qml`).
 - **Non-live VOD timeline handling:** Browser streaming players omitting `mpris:length` (such as Disney+, Netflix, and Prime Video) no longer falsely show a `● LIVE` badge or query unrelated YouTube trailer durations.
+- **Global display brightness stability:** Closing or switching away from an app window with a per-app rule (including Claude/browsers) restores the user's global screen brightness cleanly instead of leaking or re-dimming.
 - **Settings test hygiene:** `verify_settings.py` writes window grab previews to the system temp directory instead of the repository root and supports offscreen stubs in CI.
 
 ## [1.0.0] — 2026-12-07

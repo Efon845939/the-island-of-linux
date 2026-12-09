@@ -13,87 +13,7 @@
     {
       packages = forAllSystems (pkgs:
         let
-          pythonEnv = pkgs.python3.withPackages (ps: [
-            ps.psutil
-            ps.pyside6
-          ]);
-
-          the-island-of-linux = pkgs.stdenv.mkDerivation {
-            pname = "the-island-of-linux";
-            version = "1.1.0";
-            src = self;
-
-            nativeBuildInputs = [
-              pkgs.pkg-config
-              pkgs.makeWrapper
-              pkgs.qt6.qtbase
-              pythonEnv
-            ];
-
-            buildInputs = [
-              pkgs.qt6.qtbase
-              pkgs.qt6.qtdeclarative
-              pkgs.qt6.qtmultimedia
-              pkgs.kdePackages.kwindowsystem
-              pkgs.kdePackages.libkscreen
-              pkgs.kdePackages.kcmutils
-              pkgs.pipewire
-            ];
-
-            dontWrapQtApps = true;
-
-            buildPhase = ''
-              runHook preBuild
-
-              NATIVE_DIR="com.arvin.dynamicisland/contents/ui/native"
-              MOC_BIN="$(command -v moc || echo "${pkgs.qt6.qtbase}/libexec/moc")"
-
-              QT_CFLAGS="$(pkg-config --cflags Qt6Core Qt6Gui Qt6Qml Qt6Network Qt6Widgets Qt6DBus)"
-              KF_CFLAGS="-I${pkgs.kdePackages.kwindowsystem.dev}/include/KF6/KWindowSystem -I${pkgs.kdePackages.libkscreen.dev}/include/KF6/KScreen"
-              INC_FLAGS="$QT_CFLAGS $KF_CFLAGS"
-              LIB_FLAGS="-lstdc++ $(pkg-config --libs Qt6Qml Qt6Gui Qt6Core Qt6DBus) -lKF6WindowSystem -lKF6ScreenDpms"
-
-              "$MOC_BIN" $INC_FLAGS "$NATIVE_DIR/plugin.cpp" -o "$NATIVE_DIR/plugin.moc"
-              for hdr in archive power indicators launcher tools webpreview; do
-                "$MOC_BIN" $INC_FLAGS "$NATIVE_DIR/$hdr.h" -o "$NATIVE_DIR/$hdr.moc"
-              done
-
-              $CXX -x c++ -std=c++20 -fPIC -shared -O2 -Wall -Wextra -Werror=return-type \
-                $INC_FLAGS \
-                "$NATIVE_DIR/plugin.cpp" -o "$NATIVE_DIR/libislandglass.so" \
-                $LIB_FLAGS -Wl,-z,relro,-z,now
-
-              runHook postBuild
-            '';
-
-            installPhase = ''
-              runHook preInstall
-
-              mkdir -p "$out/share/plasma/plasmoids/com.arvin.dynamicisland"
-              cp -r com.arvin.dynamicisland/* "$out/share/plasma/plasmoids/com.arvin.dynamicisland/"
-              rm -f "$out/share/plasma/plasmoids/com.arvin.dynamicisland/contents/ui/native/"*.moc
-              find "$out/share/plasma/plasmoids/com.arvin.dynamicisland" -name "__pycache__" -prune -exec rm -rf {} +
-              chmod 755 "$out/share/plasma/plasmoids/com.arvin.dynamicisland/contents/ui/native/libislandglass.so"
-
-              mkdir -p "$out/bin" "$out/lib/systemd/user"
-              makeWrapper "${pythonEnv}/bin/python3" "$out/bin/island-resource-guard" \
-                --add-flags "$out/share/plasma/plasmoids/com.arvin.dynamicisland/contents/code/resource_guard.py"
-
-              sed "s|@RESOURCE_GUARD_PY@|$out/share/plasma/plasmoids/com.arvin.dynamicisland/contents/code/resource_guard.py|g" \
-                systemd/island-resource-guard.service.in \
-                | sed "s|^ExecStart=/usr/bin/python3 |ExecStart=${pythonEnv}/bin/python3 |" \
-                > "$out/lib/systemd/user/island-resource-guard.service"
-
-              runHook postInstall
-            '';
-
-            meta = with pkgs.lib; {
-              description = "Dynamic Island plasmoid, system safelock, and Wayland glass bridge for KDE Plasma 6";
-              homepage = "https://github.com/Efon845939/the-island-of-linux";
-              license = licenses.gpl3Plus;
-              platforms = platforms.linux;
-            };
-          };
+          the-island-of-linux = pkgs.callPackage ./nix/package.nix { src = self; };
         in
         {
           default = the-island-of-linux;
@@ -139,6 +59,7 @@
 
           config = lib.mkIf cfg.enable {
             environment.systemPackages = [ cfg.package pkgs.pipewire pkgs.qt6.qtmultimedia ];
+            environment.pathsToLink = [ "/share/plasma" ];
             systemd.user.services.island-resource-guard = lib.mkIf cfg.enableResourceGuard {
               description = "The Island of Linux Resource Safelock";
               wantedBy = [ "graphical-session.target" ];

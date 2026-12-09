@@ -189,6 +189,7 @@ Item {
             Rectangle {
                 width: parent.halfW; height: 68; radius: Style.radiusCard
                 color: (groupHost.homeView.wired || groupHost.homeView.radios.wifi) ? "#19ffffff" : Style.fill
+                border.width: 0.75; border.color: (groupHost.homeView.wired || groupHost.homeView.radios.wifi) ? "#2affffff" : "#16ffffff"
                 IslandIcon {
                     id: connWifiIcon
                     anchors.left: parent.left; anchors.leftMargin: 14; anchors.verticalCenter: parent.verticalCenter
@@ -200,7 +201,7 @@ Item {
                     anchors.left: connWifiIcon.right; anchors.leftMargin: 11; anchors.right: wifiStateDot.left; anchors.rightMargin: 8; anchors.verticalCenter: parent.verticalCenter
                     spacing: 2
                     Text { width: parent.width; elide: Text.ElideRight; text: groupHost.homeView.wired ? "Ethernet" : I18n.t(groupHost.rootItem, "home.wifi"); textFormat: Text.PlainText; color: Style.textPrimary; font.family: Style.fontText; font.pixelSize: Style.px(Style.sizeCaption, groupHost.fScale); font.weight: Font.DemiBold }
-                    Text { width: parent.width; elide: Text.ElideRight; text: groupHost.homeView.wired ? String((groupHost.rootItem && groupHost.rootItem.wiredName) || "Connected") : String((groupHost.homeView.radioNames && groupHost.homeView.radioNames.wifi) || (groupHost.homeView.radios.wifi ? "Connected" : "Off")); textFormat: Text.PlainText; color: Style.textSecondary; font.family: Style.fontText; font.pixelSize: Style.px(Style.sizeMicro, groupHost.fScale) }
+                    Text { width: parent.width; elide: Text.ElideRight; text: groupHost.homeView.wired ? String((groupHost.rootItem && groupHost.rootItem.wiredName) || I18n.t(groupHost.rootItem, "cc.net.connected")) : String((groupHost.homeView.radioNames && groupHost.homeView.radioNames.wifi) || (groupHost.homeView.radios.wifi ? I18n.t(groupHost.rootItem, "cc.net.connected") : I18n.t(groupHost.rootItem, "common.off"))); textFormat: Text.PlainText; color: Style.textSecondary; font.family: Style.fontText; font.pixelSize: Style.px(Style.sizeMicro, groupHost.fScale) }
                 }
                 Rectangle {
                     id: wifiStateDot
@@ -214,6 +215,7 @@ Item {
             Rectangle {
                 width: parent.halfW; height: 68; radius: Style.radiusCard
                 color: groupHost.homeView.radios.bluetooth ? "#19ffffff" : Style.fill
+                border.width: 0.75; border.color: groupHost.homeView.radios.bluetooth ? "#2affffff" : "#16ffffff"
                 IslandIcon {
                     id: connBtIcon
                     anchors.left: parent.left; anchors.leftMargin: 14; anchors.verticalCenter: parent.verticalCenter
@@ -225,7 +227,7 @@ Item {
                     anchors.left: connBtIcon.right; anchors.leftMargin: 11; anchors.right: btStateDot.left; anchors.rightMargin: 8; anchors.verticalCenter: parent.verticalCenter
                     spacing: 2
                     Text { width: parent.width; elide: Text.ElideRight; text: I18n.t(groupHost.rootItem, "home.bluetooth"); textFormat: Text.PlainText; color: Style.textPrimary; font.family: Style.fontText; font.pixelSize: Style.px(Style.sizeCaption, groupHost.fScale); font.weight: Font.DemiBold }
-                    Text { width: parent.width; elide: Text.ElideRight; text: String((groupHost.homeView.radioNames && groupHost.homeView.radioNames.bluetooth) || (groupHost.homeView.radios.bluetooth ? "On" : "Off")); textFormat: Text.PlainText; color: Style.textSecondary; font.family: Style.fontText; font.pixelSize: Style.px(Style.sizeMicro, groupHost.fScale) }
+                    Text { width: parent.width; elide: Text.ElideRight; text: String((groupHost.homeView.radioNames && groupHost.homeView.radioNames.bluetooth) || (groupHost.homeView.radios.bluetooth ? I18n.t(groupHost.rootItem, "common.on") : I18n.t(groupHost.rootItem, "common.off"))); textFormat: Text.PlainText; color: Style.textSecondary; font.family: Style.fontText; font.pixelSize: Style.px(Style.sizeMicro, groupHost.fScale) }
                 }
                 Rectangle {
                     id: btStateDot
@@ -243,6 +245,7 @@ Item {
             height: 92
             radius: Style.radiusCard
             color: Style.fill
+            border.width: 0.75; border.color: "#18ffffff"
             Column {
                 anchors.fill: parent; anchors.margins: 12
                 spacing: 10
@@ -319,6 +322,7 @@ Item {
 
             Rectangle {
                 width: parent.halfW; height: 86; radius: Style.radiusCard; color: Style.fill
+                border.width: 0.75; border.color: "#18ffffff"
                 Column {
                     anchors.fill: parent; anchors.margins: 12; spacing: 6
                     Grid {
@@ -355,6 +359,7 @@ Item {
 
             Rectangle {
                 width: parent.halfW; height: 86; radius: Style.radiusCard; color: Style.fill
+                border.width: 0.75; border.color: "#18ffffff"
                 Column {
                     anchors.fill: parent; anchors.margins: 12; spacing: 8
                     Item {
@@ -398,6 +403,35 @@ Item {
                 }
             }
         }
+
+        // Quick Session Actions Row (Noctalia-inspired Lock Screen & Display Off)
+        Row {
+            id: ccSessionBar
+            objectName: "ccSessionBar"
+            width: parent.width; spacing: 10
+            readonly property real halfW: (width - spacing) / 2
+            DisplayTogglePill {
+                objectName: "ccSessionLockButton"
+                width: parent.halfW; height: 32
+                iconName: "lock"
+                labelText: I18n.t(groupHost.rootItem, "cc.session.lock")
+                activeState: false
+                onClicked: {
+                    if (groupHost.rootItem && typeof groupHost.rootItem.closeIsland === "function") groupHost.rootItem.closeIsland();
+                    displayTools.act("display_modes", "lock_screen", "");
+                }
+            }
+            DisplayTogglePill {
+                objectName: "ccSessionDisplayButton"
+                width: parent.halfW; height: 32
+                iconName: "sun"
+                readonly property bool dispOff: !!(groupHost.rootItem && groupHost.rootItem.screenPower && groupHost.rootItem.screenPower.off)
+                labelText: I18n.t(groupHost.rootItem, dispOff ? "cc.session.display_on" : "cc.session.display_off")
+                activeState: dispOff
+                enabled: !!(groupHost.rootItem && groupHost.rootItem.screenPower && groupHost.rootItem.screenPower.available)
+                onClicked: if (groupHost.rootItem && groupHost.rootItem.screenPower) groupHost.rootItem.screenPower.toggle()
+            }
+        }
     }
 
     // ── Group 2: Display & Lighting ──
@@ -422,6 +456,7 @@ Item {
             height: dispCol.implicitHeight + 24
             radius: Style.radiusCard
             color: Style.fill
+            border.width: 0.75; border.color: "#18ffffff"
             Column {
                 id: dispCol
                 anchors.left: parent.left; anchors.right: parent.right; anchors.top: parent.top; anchors.margins: 12
@@ -498,6 +533,7 @@ Item {
         // Apple Control Center Display Modes: Dark Mode, Night Shift, Per-App & Island Appearance
         Rectangle {
             width: parent.width; height: dispAppearCol.implicitHeight + 24; radius: Style.radiusCard; color: Style.fill
+            border.width: 0.75; border.color: "#18ffffff"
             Column {
                 id: dispAppearCol
                 anchors.fill: parent; anchors.margins: 12; spacing: 8
@@ -617,6 +653,7 @@ Item {
             height: 112
             radius: Style.radiusCard
             color: Style.fill
+            border.width: 0.75; border.color: "#18ffffff"
 
             Item {
                 id: ccArtBox
@@ -632,6 +669,36 @@ Item {
                     layer.effect: MultiEffect { maskEnabled: true; maskSource: ccArtMask; maskThresholdMin: 0.5; maskSpreadAtMin: 1.0 }
                 }
                 IslandIcon { anchors.centerIn: parent; width: 24; height: 24; iconName: "music"; visible: !groupHost.rootItem || !groupHost.rootItem.effectiveArtUrl; tint: Style.gold }
+                // Noctalia-inspired live audio wave pill on album art while playing
+                Rectangle {
+                    visible: !!(groupHost.rootItem && groupHost.rootItem.isPlaying === true)
+                    anchors.right: parent.right; anchors.bottom: parent.bottom; anchors.margins: 4
+                    width: 20; height: 14; radius: 7
+                    color: "#b80b0b0e"
+                    border.width: 0.75; border.color: "#36ffffff"
+                    Row {
+                        id: ccMediaWave
+                        objectName: "ccMediaWave"
+                        anchors.centerIn: parent; spacing: 2
+                        Repeater {
+                            model: [4, 8, 5]
+                            delegate: Rectangle {
+                                id: eqBar
+                                required property int modelData
+                                required property int index
+                                anchors.bottom: parent ? parent.bottom : undefined
+                                width: 2; height: modelData; radius: 1
+                                color: "#30d158"
+                                SequentialAnimation on height {
+                                    running: mediaPane.visible && !!(groupHost.rootItem && groupHost.rootItem.isPlaying === true) && !(groupHost.rootItem && groupHost.rootItem.reduceMotion === true)
+                                    loops: Animation.Infinite
+                                    NumberAnimation { from: 3; to: eqBar.index === 1 ? 9 : 7; duration: 340 + eqBar.index * 95; easing.type: Easing.InOutSine }
+                                    NumberAnimation { from: eqBar.index === 1 ? 9 : 7; to: 3; duration: 320 + eqBar.index * 80; easing.type: Easing.InOutSine }
+                                }
+                            }
+                        }
+                    }
+                }
                 MouseArea { anchors.fill: parent; cursorShape: Qt.PointingHandCursor; onClicked: if (groupHost.rootItem) groupHost.rootItem.activeTab = 0 }
             }
 
@@ -700,24 +767,43 @@ Item {
             height: sinkListCol.implicitHeight + 20
             radius: Style.radiusCard
             color: Style.fill
+            border.width: 0.75; border.color: "#18ffffff"
             Column {
                 id: sinkListCol
                 anchors.left: parent.left; anchors.right: parent.right; anchors.top: parent.top; anchors.margins: 10
                 spacing: 6
                 Item {
-                    width: parent.width; height: 18
+                    width: parent.width; height: 20
                     Text {
                         anchors.left: parent.left; anchors.verticalCenter: parent.verticalCenter
                         text: I18n.t(groupHost.rootItem, "sound.output")
                         textFormat: Text.PlainText; color: Style.textSecondary
                         font.family: Style.fontText; font.pixelSize: Style.px(Style.sizeMicro, groupHost.fScale); font.weight: Font.DemiBold
                     }
-                    Text {
+                    Row {
                         anchors.right: parent.right; anchors.verticalCenter: parent.verticalCenter
-                        text: I18n.t(groupHost.rootItem, "nav.sound") + " ›"
-                        textFormat: Text.PlainText; color: Style.gold
-                        font.family: Style.fontText; font.pixelSize: 10; font.weight: Font.Medium
-                        MouseArea { anchors.fill: parent; cursorShape: Qt.PointingHandCursor; onClicked: if (groupHost.rootItem) groupHost.rootItem.activeTab = 2 }
+                        spacing: 6
+                        QQC2.AbstractButton {
+                            visible: !!(groupHost.rootItem && groupHost.rootItem.currentPlayer)
+                            height: 19; width: lyrPillTxt.implicitWidth + 12; padding: 0; hoverEnabled: true
+                            onClicked: if (groupHost.rootItem) { groupHost.rootItem.mediaDetailMode = "lyrics"; groupHost.rootItem.activeTab = 7; }
+                            background: Rectangle { radius: 9.5; color: parent.hovered ? Style.fillHover : "#12ffffff"; border.width: 0.75; border.color: "#1effffff" }
+                            contentItem: Item { Text { id: lyrPillTxt; anchors.centerIn: parent; text: I18n.t(groupHost.rootItem, "cc.media.lyrics"); textFormat: Text.PlainText; color: Style.textPrimary; font.family: Style.fontText; font.pixelSize: 10; font.weight: Font.Medium } }
+                        }
+                        QQC2.AbstractButton {
+                            visible: !!(groupHost.rootItem && groupHost.rootItem.currentPlayer)
+                            height: 19; width: quePillTxt.implicitWidth + 12; padding: 0; hoverEnabled: true
+                            onClicked: if (groupHost.rootItem) { groupHost.rootItem.mediaDetailMode = "queue"; groupHost.rootItem.activeTab = 7; }
+                            background: Rectangle { radius: 9.5; color: parent.hovered ? Style.fillHover : "#12ffffff"; border.width: 0.75; border.color: "#1effffff" }
+                            contentItem: Item { Text { id: quePillTxt; anchors.centerIn: parent; text: I18n.t(groupHost.rootItem, "cc.media.queue"); textFormat: Text.PlainText; color: Style.textPrimary; font.family: Style.fontText; font.pixelSize: 10; font.weight: Font.Medium } }
+                        }
+                        Text {
+                            anchors.verticalCenter: parent.verticalCenter
+                            text: I18n.t(groupHost.rootItem, "nav.sound") + " ›"
+                            textFormat: Text.PlainText; color: Style.gold
+                            font.family: Style.fontText; font.pixelSize: 10; font.weight: Font.Medium
+                            MouseArea { anchors.fill: parent; cursorShape: Qt.PointingHandCursor; onClicked: if (groupHost.rootItem) groupHost.rootItem.activeTab = 2 }
+                        }
                     }
                 }
                 Text {

@@ -1544,8 +1544,8 @@ Item {
                         anchors.fill: parent
                         radius: Style.radiusCard
                         color: Style.fill
-                        border.width: 0
-                        border.color: "transparent"
+                        border.width: 0.75
+                        border.color: "#16ffffff"
                     }
                     ColumnLayout {
                         id: meetingCol
@@ -1748,7 +1748,7 @@ Item {
               // Media card: flat solid tile with rounded album art.
               Item {
                 implicitHeight: mediaRow.implicitHeight + 20
-                Rectangle { anchors.fill: parent; radius: Style.radiusCard; color: Style.fill }
+                Rectangle { anchors.fill: parent; radius: Style.radiusCard; color: Style.fill; border.width: 0.75; border.color: "#16ffffff" }
                 RowLayout {
                     id: mediaRow
                     anchors.fill: parent; anchors.margins: 10
@@ -1785,7 +1785,7 @@ Item {
                             Layout.fillWidth: true
                             Layout.preferredHeight: homeStaticTrack.implicitHeight > 0 ? homeStaticTrack.implicitHeight : 20
                             clip: true
-                            readonly property string trackText: rootItem.currentPlayer ? String(rootItem.currentPlayer.track || rootItem.currentPlayer.identity || "Medya") : ""
+                            readonly property string trackText: rootItem.currentPlayer ? String(rootItem.currentPlayer.track || rootItem.currentPlayer.identity || I18n.t(rootItem, "nav.media")) : ""
                             readonly property bool shouldScroll: !rootItem.reduceMotion && rootItem.setting("scrollMediaTitle", true) && homeStaticTrack.implicitWidth > width && width > 20
                             onTrackTextChanged: { homeMarqueeAnim.stop(); homeMarqueeRow.x = 0; if (homeMediaTitleClip.shouldScroll && home.visible && homeMarqueePrimary.implicitWidth > 0) homeMarqueeAnim.restart(); }
                             onShouldScrollChanged: if (!shouldScroll) { homeMarqueeAnim.stop(); homeMarqueeRow.x = 0; }

@@ -118,10 +118,28 @@ assert "QQC2.ScrollBar.AlwaysOff" in qm_txt, "QuickMenu scroller must keep visib
 hv_txt = (PKG / "ui/HomeView.qml").read_text()
 assert '"Bitir"' not in hv_txt, "Hardcoded Turkish 'Bitir' found in HomeView.qml"
 
-# 4. Verify flake.nix and install.sh NixOS support
+# 4. Verify flake.nix, shared nix/package.nix, RFC 140 nixpkgs recipe, metadata version, and install.sh NixOS support
+import json
 flake_txt = (ROOT / "flake.nix").read_text()
-for req in ("libislandglass.so", "nixosModules", "homeManagerModules", "devShells", "gpl3Plus"):
+for req in ("callPackage ./nix/package.nix", "nixosModules", "homeManagerModules", "devShells", "/share/plasma"):
     assert req in flake_txt, f"Missing {req} in flake.nix"
+
+nix_pkg_txt = (ROOT / "nix/package.nix").read_text()
+for req in ("libislandglass.so", "gpl3Plus", "strictDeps = true", "island-resource-guard"):
+    assert req in nix_pkg_txt, f"Missing {req} in nix/package.nix"
+
+nixpkgs_recipe = ROOT / "packaging/nixos/pkgs/by-name/th/the-island-of-linux/package.nix"
+assert nixpkgs_recipe.is_file(), "Missing RFC 140 nixpkgs package template"
+nixpkgs_txt = nixpkgs_recipe.read_text()
+for req in ("fetchFromGitHub", 'tag = "v${finalAttrs.version}"', "lib.licenses.gpl3Plus", "strictDeps = true", "mainProgram"):
+    assert req in nixpkgs_txt, f"Missing {req} in nixpkgs package template"
+
+meta_json = json.loads((PKG.parent / "metadata.json").read_text())
+meta_ver = meta_json["KPlugin"]["Version"]
+assert f'version = "{meta_ver}"' in nix_pkg_txt and f'version = "{meta_ver}"' in nixpkgs_txt, (
+    f"Version mismatch between metadata.json ({meta_ver}) and Nix derivations"
+)
+
 install_txt = (ROOT / "install.sh").read_text()
 assert "nixos)" in install_txt, "install.sh missing NixOS detection"
 
@@ -535,6 +553,16 @@ assert int(scene.property("shownTab")) == -1
 assert str(mock_root.property("controlCenterGroup")) == "connectivity"
 conn_pane = find_child(scene, "ccGroupConnectivityPane")
 assert conn_pane is not None and conn_pane.property("visible") is True
+assert find_child(conn_pane, "ccSessionBar") is not None
+assert find_child(conn_pane, "ccSessionLockButton") is not None
+disp_sess_btn = find_child(conn_pane, "ccSessionDisplayButton")
+assert disp_sess_btn is not None and disp_sess_btn.property("visible") is True
+QMetaObject.invokeMethod(disp_sess_btn, "clicked")
+wait_ms(40)
+assert mock_root.property("screenPower").property("off") is True
+QMetaObject.invokeMethod(disp_sess_btn, "clicked")
+wait_ms(40)
+assert mock_root.property("screenPower").property("off") is False
 
 disp_btn = find_child(side_rail, "ccGroupTab_display")
 QMetaObject.invokeMethod(disp_btn, "clicked")
@@ -545,11 +573,17 @@ for dobj in ("ccDisplayDarkModeButton", "ccDisplayNightLightButton", "ccDisplayP
     db = find_child(disp_pane, dobj)
     assert db is not None and db.property("visible") is True, f"Missing {dobj} in Display pane"
 
+mock_root.setProperty("isPlaying", True)
+mock_root.setProperty("hasMedia", True)
 media_btn = find_child(side_rail, "ccGroupTab_media")
 QMetaObject.invokeMethod(media_btn, "clicked")
 wait_ms(320)
 media_pane = find_child(scene, "ccGroupMediaPane")
 assert media_pane is not None and media_pane.property("visible") is True
+media_wave = find_child(media_pane, "ccMediaWave")
+assert media_wave is not None and media_wave.parent().property("visible") is True, "Playing waveform pill missing in Media pane"
+mock_root.setProperty("isPlaying", False)
+mock_root.setProperty("hasMedia", False)
 
 cust_btn = find_child(side_rail, "ccCustomizeButton")
 QMetaObject.invokeMethod(cust_btn, "clicked")
