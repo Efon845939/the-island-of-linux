@@ -13,6 +13,7 @@ __pycache__/
 # Local test artifacts & screenshots
 preview-settings-*.png
 tests/__pycache__/
+/tests/offscreen/run/
 
 # Install backups
 backup-*/
