@@ -193,14 +193,6 @@ Item {
                         Behavior on color { enabled: !(rail.rootItem && rail.rootItem.reduceMotion); ColorAnimation { duration: 140 } }
                     }
                     contentItem: Item {
-                        Rectangle {
-                            visible: grpBtn.selected
-                            anchors.left: parent.left
-                            anchors.leftMargin: -3
-                            anchors.verticalCenter: parent.verticalCenter
-                            width: 2.5; height: 12; radius: 1.25
-                            color: Style.gold
-                        }
                         IslandIcon {
                             id: tabGlyph
                             anchors.centerIn: parent
@@ -220,18 +212,6 @@ Item {
                 }
             }
         }
-    }
-
-    // Subtle scroll overflow bar on rail right edge when compact Home truncates lower icons.
-    Rectangle {
-        visible: navScroll.contentHeight > navScroll.height + 2
-        anchors.right: navScroll.right
-        anchors.rightMargin: 1
-        y: navScroll.y + (navScroll.contentY / Math.max(1, navScroll.contentHeight)) * navScroll.height
-        width: 2
-        height: Math.max(14, (navScroll.height / Math.max(1, navScroll.contentHeight)) * navScroll.height)
-        radius: 1
-        color: "#44ffffff"
     }
 
     Rectangle {

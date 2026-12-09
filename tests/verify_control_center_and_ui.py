@@ -106,9 +106,13 @@ assert "selectSidebarEntry(" in main_txt
 win_txt = (PKG / "ui/IslandWindow.qml").read_text()
 assert "if (!wantsKeyboard && scene.opened) return;" in win_txt
 
-# Verify ControlCenterSideRail uses zero QQC2 ToolTip child popup windows
+# Verify ControlCenterSideRail uses zero QQC2 ToolTip child popup windows, zero active side tick bar, and zero visible scrollbar
 rail_txt = (PKG / "ui/ControlCenterSideRail.qml").read_text()
 assert "QQC2.ToolTip." not in rail_txt, "SideRail must use in-scene hover badge instead of QQC2 ToolTip popups"
+assert "width: 2.5;" not in rail_txt, "SideRail selected pill must not draw an extra vertical tick line"
+assert "Scroll overflow bar" not in rail_txt and "navScroll.rightMargin" not in rail_txt, "SideRail must not draw a visible scrollbar"
+qm_txt = (PKG / "ui/QuickMenu.qml").read_text()
+assert "QQC2.ScrollBar.AlwaysOff" in qm_txt, "QuickMenu scroller must keep visible scrollbar hidden"
 
 # 3. Verify HomeView hygiene (zero 'Bitir', borderless record card)
 hv_txt = (PKG / "ui/HomeView.qml").read_text()

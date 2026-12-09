@@ -112,15 +112,7 @@ Item {
         boundsBehavior: Flickable.StopAtBounds
         flickableDirection: Flickable.VerticalFlick
         interactive: !menu.interacting
-        QQC2.ScrollBar.vertical: QQC2.ScrollBar {
-            policy: QQC2.ScrollBar.AsNeeded
-            width: 4
-            contentItem: Rectangle {
-                implicitWidth: 3
-                radius: 1.5
-                color: parent.pressed ? "#88ffffff" : "#44ffffff"
-            }
-        }
+        QQC2.ScrollBar.vertical: QQC2.ScrollBar { policy: QQC2.ScrollBar.AlwaysOff }
         ColumnLayout {
             id: column
             width: scroller.width
