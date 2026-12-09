@@ -388,12 +388,12 @@ mock_root = scene.property("rootItem")
 scene.reserveForIsland()
 wait_ms(120)
 
-# Check 5a: Always-visible flush icon-only SideRail on opened Island
+# Check 5a: Always-visible Noctalia-style concentric floating glass SideRail capsule on opened Island
 side_rail = find_child(scene, "controlCenterSideRail")
-divider = find_child(scene, "ccSideRailDivider")
+rail_card = find_child(scene, "ccSideRailCard")
 assert side_rail is not None and side_rail.property("visible") is True, "SideRail must always be visible on open Island"
-assert divider is not None and float(divider.property("width")) == 1.0, "Clean 1px vertical hairline divider missing"
-assert float(scene.property("ccSideExtra")) == 66.0
+assert rail_card is not None and float(rail_card.property("radius")) >= 15.0, "Concentric SideRail capsule card missing"
+assert float(scene.property("ccSideExtra")) == 74.0
 assert find_child(side_rail, "controlCenterNavScroll") is not None
 
 # Zero duplicate icons & pure icon-only rail buttons (no permanent Text labels inside rail tabs)

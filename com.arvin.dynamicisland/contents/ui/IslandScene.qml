@@ -34,7 +34,7 @@ Item {
         return _cw * islandScale;
     }
     readonly property bool sidebarVisible: !indicatorOnly && !alertOnly && !(scene.shownTab === 9 && rootItem && rootItem.metaOpened === true) && (!rootItem || rootItem.controlCenterExpanded === undefined ? true : rootItem.controlCenterExpanded === true)
-    readonly property real ccSideExtra: sidebarVisible ? 66 : 0
+    readonly property real ccSideExtra: sidebarVisible ? 74 : 0
     readonly property real expandedWidth: indicatorOnly ? 320 : alertOnly ? (alertWebPreview ? (gameAlertMode ? 404 : 480) : compactGameAlert ? 208 : (gameAlertMode ? 320 : (alertExpanded ? 460 : 370))) : (rootItem.expandedWidth + ccSideExtra)
     readonly property real reveal: phase
     signal collapsed()
@@ -304,7 +304,8 @@ Item {
         }
         return 336 + Math.max(0, -openHeightExtra);
     }
-    readonly property real railMinHeight: scene.sidebarVisible ? Math.ceil(sideRail.minRequiredHeight + 40) : 0
+    readonly property real railTopBottomPad: Math.max(18, Math.round(expandedRadius * 0.40))
+    readonly property real railMinHeight: scene.sidebarVisible ? Math.ceil(sideRail.minRequiredHeight + railTopBottomPad * 2) : 0
     readonly property real rawTabHeight: rootItem.activeTab === -1 ? Math.max(110,homeHeight)
         : rootItem.activeTab === 0 ? 380 : rootItem.activeTab === 1 ? notifHeight
         : rootItem.activeTab === 10 ? gameHeight
@@ -1107,31 +1108,20 @@ Item {
                 objectName: "sideRailHost"
                 visible: scene.sidebarVisible
                 anchors.top: parent.top
-                anchors.topMargin: 20
+                anchors.topMargin: scene.railTopBottomPad
                 anchors.bottom: parent.bottom
-                anchors.bottomMargin: 20
+                anchors.bottomMargin: scene.railTopBottomPad
                 anchors.right: parent.right
-                anchors.rightMargin: 12
-                width: visible ? 82 : 0
-
-                Rectangle {
-                    id: sideRailDivider
-                    objectName: "ccSideRailDivider"
-                    x: 16
-                    anchors.top: parent.top
-                    anchors.bottom: parent.bottom
-                    anchors.topMargin: 2
-                    anchors.bottomMargin: 2
-                    width: 1
-                    color: "#20ffffff"
-                }
+                anchors.rightMargin: Math.max(16, Math.round(scene.expandedRadius * 0.34))
+                width: visible ? 64 : 0
 
                 ControlCenterSideRail {
                     id: sideRail
                     anchors.top: parent.top
                     anchors.bottom: parent.bottom
-                    x: 26
-                    width: 46
+                    anchors.right: parent.right
+                    width: 50
+                    outerCornerRadius: scene.expandedRadius
                     rootItem: scene.rootItem
                     activeGroup: (rootItem && rootItem.controlCenterGroup !== undefined) ? String(rootItem.controlCenterGroup) : content.localCcGroup
                     activeTab: scene.wantedTab
