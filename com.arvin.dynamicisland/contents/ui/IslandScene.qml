@@ -34,7 +34,7 @@ Item {
         return _cw * islandScale;
     }
     readonly property bool sidebarVisible: !indicatorOnly && !alertOnly && !(scene.shownTab === 9 && rootItem && rootItem.metaOpened === true) && (!rootItem || rootItem.controlCenterExpanded === undefined ? true : rootItem.controlCenterExpanded === true)
-    readonly property real ccSideExtra: sidebarVisible ? 62 : 0
+    readonly property real ccSideExtra: sidebarVisible ? 66 : 0
     readonly property real expandedWidth: indicatorOnly ? 320 : alertOnly ? (alertWebPreview ? (gameAlertMode ? 404 : 480) : compactGameAlert ? 208 : (gameAlertMode ? 320 : (alertExpanded ? 460 : 370))) : (rootItem.expandedWidth + ccSideExtra)
     readonly property real reveal: phase
     signal collapsed()
@@ -50,7 +50,7 @@ Item {
     readonly property int tallestPage: 594 + Math.max(0, openHeightExtra)
     // Added to every page's height in the opened island (settings: "Açık ada yüksekliği").
     readonly property int openHeightExtra: Math.max(-30, Math.min(200, Number(rootItem.setting("openHeightExtra",0)) || 0))
-    function reserveForIsland() { reserveWidth = Math.max(760, rootItem.expandedWidth + 104); reserveHeight = Math.max(594, gameHeight, homeHeight, notifHeight, weatherHeight, railMinHeight) + 212 + Math.max(pillInset, openInset); }
+    function reserveForIsland() { reserveWidth = Math.max(760, rootItem.expandedWidth + 104); reserveHeight = Math.max(660, gameHeight, homeHeight + 240, notifHeight, weatherHeight, railMinHeight) + 212 + Math.max(pillInset, openInset); }
     function reserveForAlert() {
         const gameSide = !!rootItem && rootItem.gameContextActive === true && Number(rootItem.gestureStage || 0) < 2;
         const outW = (rootItem && rootItem.contextState && rootItem.contextState.outputValid && rootItem.contextState.outputRect.width > 0)
@@ -304,7 +304,7 @@ Item {
         }
         return 336 + Math.max(0, -openHeightExtra);
     }
-    readonly property real railMinHeight: scene.sidebarVisible ? Math.ceil(sideRail.minRequiredHeight + 44) : 0
+    readonly property real railMinHeight: scene.sidebarVisible ? Math.ceil(sideRail.minRequiredHeight + 40) : 0
     readonly property real rawTabHeight: rootItem.activeTab === -1 ? Math.max(110,homeHeight)
         : rootItem.activeTab === 0 ? 380 : rootItem.activeTab === 1 ? notifHeight
         : rootItem.activeTab === 10 ? gameHeight
@@ -1112,7 +1112,7 @@ Item {
                 anchors.bottomMargin: 20
                 anchors.right: parent.right
                 anchors.rightMargin: 12
-                width: visible ? 78 : 0
+                width: visible ? 82 : 0
 
                 Rectangle {
                     id: sideRailDivider
@@ -1130,8 +1130,8 @@ Item {
                     id: sideRail
                     anchors.top: parent.top
                     anchors.bottom: parent.bottom
-                    x: 27
-                    width: 44
+                    x: 26
+                    width: 46
                     rootItem: scene.rootItem
                     activeGroup: (rootItem && rootItem.controlCenterGroup !== undefined) ? String(rootItem.controlCenterGroup) : content.localCcGroup
                     activeTab: scene.wantedTab

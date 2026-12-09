@@ -10053,6 +10053,142 @@ def resource_guard_action(raw_id: str) -> dict[str, Any]:
     return {'ok': True, 'action': act, 'id': ident, 'state': resource_guard_status()}
 
 
+def display_modes() -> dict[str, Any]:
+    """Read Plasma dark/light color scheme and KWin Night Light status."""
+    nl_available = False
+    nl_enabled = False
+    nl_running = False
+    nl_temp = 6500
+    gdbus_bin = shutil.which('gdbus') or '/usr/bin/gdbus'
+    if os.access(gdbus_bin, os.X_OK):
+        try:
+            out = run([
+                gdbus_bin, 'call', '--session',
+                '--dest', 'org.kde.KWin',
+                '--object-path', '/org/kde/KWin/NightLight',
+                '--method', 'org.freedesktop.DBus.Properties.GetAll',
+                'org.kde.KWin.NightLight',
+            ], timeout=2)
+            if "'available': <true>" in out:
+                nl_available = True
+            if "'enabled': <true>" in out:
+                nl_enabled = True
+            if "'running': <true>" in out:
+                nl_running = True
+            m_temp = re.search(r"'currentTemperature':\s*<(?:uint32\s+)?(\d+)>", out)
+            if m_temp:
+                nl_temp = int(m_temp.group(1))
+        except Exception:
+            pass
+
+    schemes: list[str] = []
+    cur_scheme = ''
+    apply_bin = shutil.which('plasma-apply-colorscheme') or '/usr/bin/plasma-apply-colorscheme'
+    if os.access(apply_bin, os.X_OK):
+        try:
+            s_out = run([apply_bin, '--list-schemes'], timeout=3)
+            for line in s_out.splitlines():
+                m = re.match(r'^\s*\*\s*([^\s(]+)(?:\s*\((.+)\))?', line)
+                if m:
+                    name = m.group(1).strip()
+                    note = (m.group(2) or '').lower()
+                    schemes.append(name)
+                    if note and ('current' in note or 'geçerli' in note):
+                        cur_scheme = name
+        except Exception:
+            pass
+    if not cur_scheme:
+        kread = shutil.which('kreadconfig6') or '/usr/bin/kreadconfig6'
+        if os.access(kread, os.X_OK):
+            try:
+                cur_scheme = run([kread, '--file', 'kdeglobals', '--group', 'General', '--key', 'ColorScheme'], timeout=2).strip()
+            except Exception:
+                cur_scheme = ''
+    is_dark = bool(re.search(r'dark|noir|black|night|obsidian', cur_scheme, re.I)) or (
+        cur_scheme == '' and (HOME / '.config/kdeglobals').is_file()
+        and 'dark' in (HOME / '.config/kdeglobals').read_text(encoding='utf-8', errors='replace').lower()
+    )
+    return {
+        'nightLightAvailable': nl_available,
+        'nightLightEnabled': nl_enabled,
+        'nightLightRunning': nl_running,
+        'nightLightTemp': nl_temp,
+        'colorScheme': cur_scheme or 'BreezeDark',
+        'darkMode': is_dark,
+        'schemes': schemes[:24],
+    }
+
+
+def toggle_night_light() -> dict[str, Any]:
+    """Toggle KWin Night Light cleanly via kwinrc [NightColor] + KConfigWatcher DBus notification."""
+    cur = display_modes()
+    want_on = not (bool(cur.get('nightLightEnabled')) and bool(cur.get('nightLightRunning')))
+    kwrite = shutil.which('kwriteconfig6') or '/usr/bin/kwriteconfig6'
+    gdbus_bin = shutil.which('gdbus') or '/usr/bin/gdbus'
+    if os.access(kwrite, os.X_OK):
+        try:
+            run([kwrite, '--file', 'kwinrc', '--group', 'NightColor', '--key', 'Active', '--type', 'bool', 'true' if want_on else 'false'], timeout=2)
+            if want_on:
+                run([kwrite, '--file', 'kwinrc', '--group', 'NightColor', '--key', 'Mode', 'Constant'], timeout=2)
+        except Exception:
+            pass
+    if os.access(gdbus_bin, os.X_OK):
+        try:
+            run([
+                gdbus_bin, 'emit', '--session',
+                '--object-path', '/kwinrc',
+                '--signal', 'org.kde.kconfig.notify.ConfigChanged',
+                "{'NightColor': [b'Active', b'Mode']}",
+            ], timeout=2)
+        except Exception:
+            pass
+    time.sleep(0.18)
+    return display_modes()
+
+
+def _pick_paired_scheme(current: str, want_dark: bool, schemes: list[str]) -> str:
+    scheme_map = {s.lower(): s for s in schemes}
+    if want_dark:
+        for cand in (current + 'Dark', re.sub(r'light$', 'Dark', current, flags=re.I), 'WhiteSurDark', 'BreezeDark'):
+            if cand.lower() in scheme_map:
+                return scheme_map[cand.lower()]
+        for s in schemes:
+            if 'dark' in s.lower():
+                return s
+        return 'BreezeDark'
+    base = re.sub(r'dark$', '', current, flags=re.I)
+    for cand in (base, base + 'Light', re.sub(r'dark$', 'Light', current, flags=re.I), 'WhiteSur', 'BreezeLight'):
+        if cand and cand.lower() in scheme_map and 'dark' not in cand.lower():
+            return scheme_map[cand.lower()]
+    for s in schemes:
+        if 'light' in s.lower() or s.lower() == 'whitesur':
+            return s
+    return 'BreezeLight'
+
+
+def toggle_dark_mode() -> dict[str, Any]:
+    """Switch between paired Plasma Dark and Light color schemes cleanly."""
+    st = display_modes()
+    want_dark = not bool(st.get('darkMode', True))
+    target = _pick_paired_scheme(str(st.get('colorScheme') or ''), want_dark, list(st.get('schemes') or []))
+    apply_bin = shutil.which('plasma-apply-colorscheme') or '/usr/bin/plasma-apply-colorscheme'
+    if os.access(apply_bin, os.X_OK) and target:
+        try:
+            run([apply_bin, target], timeout=4)
+        except Exception:
+            pass
+    return display_modes()
+
+
+def lock_screen_session() -> dict[str, Any]:
+    """Lock the active desktop session cleanly via loginctl."""
+    loginctl_bin = shutil.which('loginctl') or '/usr/bin/loginctl'
+    if os.access(loginctl_bin, os.X_OK):
+        subprocess.Popen([loginctl_bin, 'lock-session'], stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, start_new_session=True)
+        return {'ok': True}
+    raise RuntimeError('loginctl bulunamadı.')
+
+
 READERS = {'apps':applications, 'clipboard':clipboard_history,'processes':processes, 'ports':ports, 'packages':packages, 'uninstaller':packages, 'cleaner':cleaner, 'updates':updates, 'system':system_stats, 'downloads':downloads, 'devices':devices, 'power':power, 'network':network_diagnostics,
            # 'toggle' is the re-read the native adapter performs after a successful toggle/set.
            'toggles':toggles, 'toggle':toggles, 'screenshot_capture':screenshot_capture,
@@ -10071,6 +10207,7 @@ READERS = {'apps':applications, 'clipboard':clipboard_history,'processes':proces
            'ai_status':ai_agent_status,
            'gametelemetry':game_telemetry,
            'lowpower_status':low_power_status,
+           'display_modes':display_modes,
            'resource_guard':resource_guard_status}
 
 _WA_IMAGE_SIGS = (
@@ -11941,6 +12078,9 @@ def main() -> int:
         elif operation == 'prayer_reset_today': result = prayer_reset_today(str(request.get('id', '{}')))
         elif operation == 'audio_route_app': result = audio_route_app(str(request.get('id', '{}')))
         elif operation == 'audio_set_app_props': result = audio_set_app_props(str(request.get('id', '{}')))
+        elif operation == 'nightlight_toggle' and request.get('kind') == 'display_modes': result = toggle_night_light()
+        elif operation == 'darkmode_toggle' and request.get('kind') == 'display_modes': result = toggle_dark_mode()
+        elif operation == 'lock_screen' and request.get('kind') == 'display_modes': result = lock_screen_session()
         elif operation == 'rg_action': result = resource_guard_action(str(request.get('id', '{}')))
         else: raise ValueError('Desteklenmeyen işlem.')
         print(json.dumps({'kind':request.get('kind',''), **result}, ensure_ascii=False))

@@ -37,11 +37,11 @@ QQC2.AbstractButton {
     Behavior on scale { enabled: !tile.reducedMotion; SpringAnimation { spring: 5; damping: 0.8; epsilon: 0.001 } }
     background: Rectangle {
         radius: Style.capsule(height)
-        // One neutral fill; the icon carries the state.
+        // Subtle specular rim + dark frosted pill fill; icon carries semantic active state cleanly.
         color: tile.down ? Style.fillPress : tile.hovered ? Style.fillHover : Style.fill
         Behavior on color { enabled: !tile.reducedMotion; ColorAnimation { duration: 120 } }
-        border.width: tile.visualFocus ? Style.focusWidth : 0
-        border.color: Style.gold
+        border.width: tile.visualFocus ? Style.focusWidth : 0.75
+        border.color: tile.visualFocus ? Style.gold : ((tile.known && tile.isOn) ? "#30ffffff" : "#18ffffff")
     }
     contentItem: Item {
         IslandIcon {

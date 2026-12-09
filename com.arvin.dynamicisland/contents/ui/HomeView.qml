@@ -10,6 +10,7 @@ import "I18n.js" as I18n
 import "native" as Native
 Item {
     id: home
+    objectName: "homeRoot"
     required property var rootItem
     implicitHeight: naturalHeight
     readonly property bool ccExpanded: !rootItem || rootItem.controlCenterExpanded === undefined ? true : (rootItem.controlCenterExpanded === true)
@@ -46,7 +47,11 @@ Item {
     readonly property string ccGroupOrder: _readCcSetting("ccGroupOrder", home._localGroupOrder, CCCatalog.defaultGroupOrderString)
     readonly property string ccHiddenGroups: _readCcSetting("ccHiddenGroups", home._localHiddenGroups, "")
     readonly property string ccHiddenTiles: _readCcSetting("ccHiddenTiles", home._localHiddenTiles, "")
-    readonly property var ccVisibleGroups: CCCatalog.inlineGroups(home.ccGroupOrder, home.ccHiddenGroups, home.rootItem)
+    readonly property var ccVisibleGroups: {
+        const _lang = I18n.langCode(home.rootItem);
+        void _lang;
+        return CCCatalog.inlineGroups(home.ccGroupOrder, home.ccHiddenGroups, home.rootItem);
+    }
     function tileVisible(id) {
         return CCCatalog.isTileVisible(home.ccHiddenTiles, id);
     }
@@ -309,7 +314,7 @@ Item {
                     Text {
                         id: toggleLbl
                         anchors.centerIn: parent
-                        text: bpanel.recStopping ? "Durduruluyor" : (bpanel.recOn ? "Durdur" : "Başlat")
+                        text: bpanel.recStopping ? I18n.t(rootItem, "buzz.stopping") : (bpanel.recOn ? I18n.t(rootItem, "buzz.stop") : I18n.t(rootItem, "buzz.start"))
                         textFormat: Text.PlainText
                         color: bpanel.recOn ? Style.gold : Style.textPrimary
                         font.family: Style.fontText
@@ -474,7 +479,7 @@ Item {
                     width: liveFlick.width
                     text: bpanel.transcript !== "" ? bpanel.transcript
                         : (rootItem.buzzState && rootItem.buzzState.warning ? String(rootItem.buzzState.warning)
-                        : "Dinleniyor, konuşma geldikçe notlar burada canlı görünecek…")
+                        : I18n.t(rootItem, "buzz.listening"))
                     textFormat: Text.PlainText
                     wrapMode: Text.Wrap
                     color: bpanel.transcript !== "" ? Style.textPrimary
@@ -650,7 +655,7 @@ Item {
                 idleBg: srp.recOn ? "#2ee0524a" : Style.fill
                 hoverBg: srp.recOn ? "#44e0524a" : Style.fillHover
                 downBg: srp.recOn ? "#5ce0524a" : Style.fillPress
-                Accessible.name: srp.recOn ? "Ekran kaydını bitir ve klasöre kaydet" : "Toplantı penceresini kaydet"
+                Accessible.name: srp.recOn ? I18n.t(rootItem, "cc.rec.finish") : I18n.t(rootItem, "cc.rec.window")
                 onClicked: if (typeof rootItem.toggleMeetingWindowRecording === "function") rootItem.toggleMeetingWindowRecording()
             }
             RecActionBtn {
@@ -665,7 +670,7 @@ Item {
                 idleBg: "#2ee0524a"
                 hoverBg: "#44e0524a"
                 downBg: "#5ce0524a"
-                Accessible.name: "Ekran kaydını bitir"
+                Accessible.name: I18n.t(rootItem, "cc.rec.finish")
                 onClicked: if (typeof rootItem.stopRecording === "function") rootItem.stopRecording()
             }
         }
@@ -700,13 +705,13 @@ Item {
     // below the header, the panel grows by that much (up to a limit; a longer list scrolls) and shrinks back.
     property real pageHeight: height
     onHeightChanged: if (!openMenu && menuExtra === 0) pageHeight = height
-    readonly property real menuExtra: openMenu ? Math.max(0, Math.min(130, quickMenu.desiredHeight - (pageHeight - quickMenu.y + 8))) : 0
+    readonly property real menuExtra: openMenu ? Math.max(0, Math.min(230, quickMenu.desiredHeight - (pageHeight - quickMenu.y + 8))) : 0
     onMenuExtraChanged: rootItem.homeMenuExtra = menuExtra
     Component.onDestruction: rootItem.homeMenuExtra = 0
     readonly property url helper: Qt.resolvedUrl("../code/linux_tools.py")
     Native.LinuxTools { id: fallbackNetTools; helper: home.helper }
-    Native.LinuxTools { id: fallbackBtTools; helper: home.helper }
     readonly property var netTools: (rootItem && rootItem.netTools) ? rootItem.netTools : fallbackNetTools
+    Native.LinuxTools { id: fallbackBtTools; helper: home.helper }
     readonly property var btTools: (rootItem && rootItem.btTools) ? rootItem.btTools : fallbackBtTools
     Native.LinuxTools { id: powerTools; helper: home.helper }
     // Charger, charge limit, platform profile and fan RPM (sysfs only, no subprocess), every few seconds
@@ -716,6 +721,7 @@ Item {
     Native.LinuxTools { id: profileTools; helper: home.helper }
     Native.LinuxTools { id: lowPowerTools; helper: home.helper }
     Native.LinuxTools { id: speedTools; helper: home.helper }
+    Native.LinuxTools { id: captureTools; helper: home.helper }
     property var speedMap: ({})
     function mergeSpeedMap(speeds) {
         if (!speeds || typeof speeds !== "object") return;
@@ -969,14 +975,14 @@ Item {
             if (home.profileTarget && home.activeProfile !== home.profileTarget) {
                 const plasmaErr = home.profileControl && home.profileControl.profileError ? String(home.profileControl.profileError) : "";
                 const helperErr = profileTools.error ? String(profileTools.error) : "";
-                home.profileError = helperErr || plasmaErr || "Güç profili değiştirilemedi.";
+                home.profileError = helperErr || plasmaErr || I18n.t(rootItem, "cc.power.profile_err");
             }
             home.profileTarget = "";
             home.queuedProfile = "";
         }
     }
     Connections {
-        target: home.profileControl
+        target: home.profileControl || null
         ignoreUnknownSignals: true
         function onProfileErrorChanged() {
             if (home.profileTarget && home.profileControl.profileError) { profileCheck.stop(); home.helperSetProfile(home.profileTarget); }
@@ -1019,7 +1025,7 @@ Item {
             }
             if (profileTools.error && home.profileTarget) {
                 const plasmaErr = home.profileControl && home.profileControl.profileError ? String(home.profileControl.profileError) : "";
-                home.profileError = String(profileTools.error) || plasmaErr || "Güç profili değiştirilemedi.";
+                home.profileError = String(profileTools.error) || plasmaErr || I18n.t(rootItem, "cc.power.profile_err");
                 home.profileTarget = "";
                 profileCheck.stop();
                 profileGiveUp.stop();
@@ -1044,7 +1050,12 @@ Item {
         }
     }
     onMenuHoveredChanged: { if (menuHovered) menuClose.stop(); else if (!hoveredTile) menuClose.restart(); }
-    onOpenMenuChanged: if (openMenu === "wifi") Qt.callLater(home.maybeAutoSpeedtest)
+    onOpenMenuChanged: {
+        if (openMenu === "wifi") Qt.callLater(home.maybeAutoSpeedtest);
+        else if (openMenu === "brightness" && rootItem && rootItem.appBrightness && typeof rootItem.appBrightness.refreshOpenWindows === "function") {
+            rootItem.appBrightness.refreshOpenWindows();
+        }
+    }
     onEnabledChanged: if (!enabled) { hoveredTile = ""; menuOpen.stop(); menuClose.stop(); }
     Timer { id: menuOpen; interval: 160; onTriggered: if (home.hoveredTile) home.openMenu = home.hoveredTile }
     Timer { id: menuClose; interval: 280; onTriggered: home.openMenu = "" }
@@ -1343,6 +1354,9 @@ Item {
                     hoveredTile = "";
                     menuOpen.stop();
                     menuClose.stop();
+                    if (home.openMenu !== "brightness" && rootItem && rootItem.appBrightness && typeof rootItem.appBrightness.refreshOpenWindows === "function") {
+                        rootItem.appBrightness.refreshOpenWindows();
+                    }
                     home.openMenu = (home.openMenu === "brightness" ? "" : "brightness");
                 }
                 background: Rectangle {
@@ -1364,113 +1378,141 @@ Item {
             }
         }
         IslandHub { id: hubRow; objectName: "hubRow"; visible: false; Layout.fillWidth: true; Layout.preferredHeight: 0; rootItem: home.rootItem }
+        component CcTilePill: QQC2.AbstractButton {
+            id: tilePill
+            property string iconName: ""
+            property bool activeState: false
+            property color activeTint: Style.gold
+            property color activeFillColor: Style.goldFill
+            property color activeHoverColor: Style.goldFillHover
+            property color activeBorderColor: "#42ffffff"
+            property string mutedIconColor: "#d0d0d6"
+            Layout.fillWidth: true; Layout.preferredWidth: 0; Layout.preferredHeight: 38
+            padding: 0; hoverEnabled: true
+            scale: down ? 0.955 : 1.0
+            Behavior on scale { enabled: !rootItem.reduceMotion; SpringAnimation { spring: 5.5; damping: 0.8 } }
+            background: Rectangle {
+                radius: 13
+                color: tilePill.activeState
+                    ? (tilePill.down || tilePill.hovered ? tilePill.activeHoverColor : tilePill.activeFillColor)
+                    : (tilePill.down ? Style.fillPress : tilePill.hovered ? "#1effffff" : "#11ffffff")
+                border.width: tilePill.visualFocus ? Style.focusWidth : 0.75
+                border.color: tilePill.visualFocus ? Style.gold
+                    : (tilePill.activeState ? tilePill.activeBorderColor : (tilePill.hovered ? "#2cffffff" : "#16ffffff"))
+                Behavior on color { enabled: !rootItem.reduceMotion; ColorAnimation { duration: 130 } }
+            }
+            contentItem: Item {
+                IslandIcon {
+                    anchors.centerIn: parent
+                    width: 17; height: 17
+                    iconName: tilePill.iconName
+                    tint: tilePill.activeState ? tilePill.activeTint : (tilePill.hovered ? "#ffffff" : tilePill.mutedIconColor)
+                }
+            }
+        }
         RowLayout {
             id: ccQuickPillsRow
             objectName: "ccQuickPillsRow"
             readonly property bool showDnd: home.tileVisible("dnd")
             readonly property bool showGame: home.tileVisible("gamemode")
+            readonly property bool showAwake: home.tileVisible("keep_awake")
+            readonly property bool showMic: home.tileVisible("mic_mute")
             readonly property bool showRec: home.tileVisible("recording")
-            visible: home.ccExpanded && !home.displayedCustomize && home.displayedGroup === "home" && (showDnd || showGame || showRec)
+            readonly property bool showShot: home.tileVisible("screenshot")
+            readonly property bool keepAwakeActive: !!(rootItem && rootItem.powerControls && rootItem.powerControls.inhibition && rootItem.powerControls.inhibition.isManuallyInhibited)
+                || !!(powerTools.data && powerTools.data.blocked === true)
+            readonly property bool micMutedNow: !!(rootItem && rootItem.audio && rootItem.audio.micMuted === true)
+            visible: home.ccExpanded && !home.displayedCustomize && home.displayedGroup === "home" && (showDnd || showGame || showAwake || showMic || showRec || showShot)
             Layout.fillWidth: true
             Layout.preferredHeight: visible ? 38 : 0
             spacing: 8
-            QQC2.AbstractButton {
+            CcTilePill {
                 id: ccDndBtn
                 objectName: "ccDndButton"
                 visible: ccQuickPillsRow.showDnd
-                Layout.fillWidth: true; Layout.preferredWidth: 0; Layout.preferredHeight: 38
-                padding: 0; hoverEnabled: true
+                iconName: "bell-off"
+                activeState: !!(rootItem && rootItem.dnd === true)
+                activeTint: "#c4b5fd"
+                activeFillColor: "#268b5cf6"
+                activeHoverColor: "#388b5cf6"
+                activeBorderColor: "#54a78bfa"
                 Accessible.name: I18n.t(rootItem, "cc.tile.dnd")
-                scale: down ? 0.96 : 1.0
-                Behavior on scale { enabled: !rootItem.reduceMotion; SpringAnimation { spring: 5.5; damping: 0.8 } }
                 onClicked: if (rootItem && typeof rootItem.toggleDnd === "function") rootItem.toggleDnd()
-                background: Rectangle {
-                    radius: 12
-                    color: (rootItem && rootItem.dnd === true)
-                        ? (ccDndBtn.down || ccDndBtn.hovered ? Style.goldFillHover : Style.goldFill)
-                        : (ccDndBtn.down ? Style.fillPress : ccDndBtn.hovered ? Style.fillHover : Style.fill)
-                    Behavior on color { enabled: !rootItem.reduceMotion; ColorAnimation { duration: 130 } }
-                }
-                contentItem: Item {
-                    IslandIcon {
-                        anchors.centerIn: parent
-                        width: 17; height: 17
-                        iconName: "bell-off"
-                        tint: (rootItem && rootItem.dnd === true) ? Style.gold : (ccDndBtn.hovered ? "#ffffff" : "#d0d0d6")
-                    }
-                    Rectangle {
-                        visible: !!(rootItem && rootItem.dnd === true)
-                        anchors.right: parent.right; anchors.top: parent.top; anchors.margins: 7
-                        width: 5; height: 5; radius: 2.5
-                        color: Style.gold
-                    }
-                }
             }
-            QQC2.AbstractButton {
+            CcTilePill {
                 id: ccGameBtn
                 objectName: "ccGameModeButton"
                 visible: ccQuickPillsRow.showGame
-                Layout.fillWidth: true; Layout.preferredWidth: 0; Layout.preferredHeight: 38
-                padding: 0; hoverEnabled: true
-                readonly property bool isOn: !!(rootItem && (rootItem.manualGameMode === true || rootItem.gameContextActive === true))
+                iconName: "gamepad"
+                activeState: !!(rootItem && (rootItem.manualGameMode === true || rootItem.gameContextActive === true))
+                activeTint: "#30d158"
+                activeFillColor: "#2230d158"
+                activeHoverColor: "#3430d158"
+                activeBorderColor: "#5030d158"
                 Accessible.name: I18n.t(rootItem, "cc.tile.gamemode")
-                scale: down ? 0.96 : 1.0
-                Behavior on scale { enabled: !rootItem.reduceMotion; SpringAnimation { spring: 5.5; damping: 0.8 } }
                 onClicked: if (rootItem && rootItem.manualGameMode !== undefined) rootItem.manualGameMode = !(rootItem.manualGameMode === true)
-                background: Rectangle {
-                    radius: 12
-                    color: ccGameBtn.isOn
-                        ? (ccGameBtn.down || ccGameBtn.hovered ? Style.goldFillHover : Style.goldFill)
-                        : (ccGameBtn.down ? Style.fillPress : ccGameBtn.hovered ? Style.fillHover : Style.fill)
-                    Behavior on color { enabled: !rootItem.reduceMotion; ColorAnimation { duration: 130 } }
-                }
-                contentItem: Item {
-                    IslandIcon {
-                        anchors.centerIn: parent
-                        width: 17; height: 17
-                        iconName: "gamepad"
-                        tint: ccGameBtn.isOn ? Style.gold : (ccGameBtn.hovered ? "#ffffff" : "#d0d0d6")
-                    }
-                    Rectangle {
-                        visible: ccGameBtn.isOn
-                        anchors.right: parent.right; anchors.top: parent.top; anchors.margins: 7
-                        width: 5; height: 5; radius: 2.5
-                        color: "#30d158"
+            }
+            CcTilePill {
+                id: ccKeepAwakeBtn
+                objectName: "ccKeepAwakeButton"
+                visible: ccQuickPillsRow.showAwake
+                iconName: "coffee"
+                activeState: ccQuickPillsRow.keepAwakeActive
+                activeTint: "#ffb340"
+                activeFillColor: "#24ff9f0a"
+                activeHoverColor: "#36ff9f0a"
+                activeBorderColor: "#52ff9f0a"
+                Accessible.name: I18n.t(rootItem, "cc.tile.keep_awake")
+                onClicked: {
+                    const nextOn = !ccQuickPillsRow.keepAwakeActive;
+                    if (rootItem && rootItem.powerControls && rootItem.powerControls.inhibition) {
+                        if (nextOn) rootItem.powerControls.inhibition.inhibit(I18n.t(rootItem, "cc.power.inhibit_reason"));
+                        else rootItem.powerControls.inhibition.uninhibit();
+                    } else {
+                        powerTools.act("powermenu", "inhibit", nextOn ? "on" : "off");
                     }
                 }
             }
-            QQC2.AbstractButton {
+            CcTilePill {
+                id: ccMicMuteBtn
+                objectName: "ccMicMuteButton"
+                visible: ccQuickPillsRow.showMic
+                iconName: ccQuickPillsRow.micMutedNow ? "mic-off" : "mic"
+                activeState: ccQuickPillsRow.micMutedNow
+                activeTint: "#ff6961"
+                activeFillColor: "#28e0524a"
+                activeHoverColor: "#3ee0524a"
+                activeBorderColor: "#52e0524a"
+                enabled: !!(rootItem && rootItem.audio && (rootItem.audio.micAvailable === true || typeof rootItem.audio.toggleMicMute === "function"))
+                Accessible.name: I18n.t(rootItem, "cc.tile.mic_mute")
+                onClicked: if (rootItem && rootItem.audio && typeof rootItem.audio.toggleMicMute === "function") rootItem.audio.toggleMicMute()
+            }
+            CcTilePill {
                 id: ccRecBtn
                 objectName: "ccQuickRecordButton"
                 visible: ccQuickPillsRow.showRec
-                Layout.fillWidth: true; Layout.preferredWidth: 0; Layout.preferredHeight: 38
-                padding: 0; hoverEnabled: true
-                readonly property bool recActive: !!(rootItem && (rootItem.screenRecording === true || rootItem.meetingRecordingActive === true))
+                iconName: "record"
+                activeState: !!(rootItem && (rootItem.screenRecording === true || rootItem.meetingRecordingActive === true))
+                activeTint: "#ff6961"
+                activeFillColor: "#2ae0524a"
+                activeHoverColor: "#40e0524a"
+                activeBorderColor: "#55e0524a"
                 Accessible.name: I18n.t(rootItem, "home.record")
-                scale: down ? 0.96 : 1.0
-                Behavior on scale { enabled: !rootItem.reduceMotion; SpringAnimation { spring: 5.5; damping: 0.8 } }
                 onClicked: {
                     if (rootItem && typeof rootItem.triggerWindowRecord === "function") rootItem.triggerWindowRecord();
                     else if (rootItem) rootItem.activeTab = 6;
                 }
-                background: Rectangle {
-                    radius: 12
-                    color: ccRecBtn.recActive ? "#30e0524a" : (ccRecBtn.down ? Style.fillPress : ccRecBtn.hovered ? Style.fillHover : Style.fill)
-                    Behavior on color { enabled: !rootItem.reduceMotion; ColorAnimation { duration: 130 } }
-                }
-                contentItem: Item {
-                    IslandIcon {
-                        anchors.centerIn: parent
-                        width: 17; height: 17
-                        iconName: "record"
-                        tint: ccRecBtn.recActive ? Style.danger : (ccRecBtn.hovered ? "#ffffff" : "#d0d0d6")
-                    }
-                    Rectangle {
-                        visible: ccRecBtn.recActive
-                        anchors.right: parent.right; anchors.top: parent.top; anchors.margins: 7
-                        width: 5; height: 5; radius: 2.5
-                        color: Style.danger
-                    }
+            }
+            CcTilePill {
+                id: ccScreenshotBtn
+                objectName: "ccScreenshotButton"
+                visible: ccQuickPillsRow.showShot
+                iconName: "camera"
+                activeState: false
+                Accessible.name: I18n.t(rootItem, "cc.tile.screenshot")
+                onClicked: {
+                    if (rootItem && typeof rootItem.closeIsland === "function") rootItem.closeIsland();
+                    captureTools.act("capture", "screenshot", "");
                 }
             }
         }

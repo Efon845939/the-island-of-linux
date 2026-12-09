@@ -31,7 +31,7 @@
 </p>
 
 <p align="center">
-  <img src="docs/assets/readme/panel-home.png" width="214" alt="Always-present icon-only Control Center sidebar with hairline divider, icon toggles, and borderless Recording and Spotify cards">
+  <img src="docs/assets/readme/panel-home.png" width="214" alt="Always-present icon-only Control Center sidebar with hairline divider, 6 icon toggles (DND, Game, Keep Awake, Mic Mute, Record, Screenshot), and borderless cards">
   <img src="docs/assets/readme/panel-cc-network.png" width="214" alt="Control Center Network and Power group with Wi-Fi, Bluetooth, segmented Power Profile, telemetry, and Speedtest">
   <img src="docs/assets/readme/panel-weather.png" width="214" alt="Direct 5-day Weather view opened inside the unified persistent sidebar frame">
   <img src="docs/assets/readme/panel-calendar.png" width="206" alt="Expanded two-pane borderless Calendar Island with interactive monthly grid and upcoming agenda">
@@ -47,7 +47,7 @@ Per-app PipeWire volume mixing, a hardware-level system Safelock, Gaming HUD tel
 
 ## Customize and toggle everything
 
-Start with the full toolkit or turn individual modules on and off without touching config files. Pull down with a **3-finger touchpad swipe** for the **always-present icon-only Control Center sidebar**, swipe **left or right with 3 fingers** seamlessly between Controls, Network &amp; Power, Display &amp; Lighting, Media, Mixer, Weather, Calendar, AI, and Quick Tools, hover over the Calendar pill for a two-pane **Calendar Island** with a monthly grid, tune liquid glass blur coverage, set custom Safelock RAM/thermal thresholds, or switch live between **English** (default), **Auto (System)**, and **10 languages** (`EN`, `TR`, `ES`, `FR`, `DE`, `PT`, `RU`, `ZH`, `JA`, `KO`).
+Start with the full toolkit or turn individual modules on and off without touching config files. Pull down with a **3-finger touchpad swipe** for the **always-present icon-only Control Center sidebar** and fit-to-content Home with quick icon toggles (**DND**, **Game Mode**, **Keep Awake**, **Mic Mute**, **Screen Record**, **Screenshot**), swipe **left or right with 3 fingers** seamlessly between Controls, Network &amp; Power, Display &amp; Lighting (**Dark/Light Mode**, **Night Shift**, and live **Open-Window Brightness** with one-click **Reset 100%**), Media, Mixer, Weather, Calendar, AI, and Quick Tools, hover over the Calendar pill for a two-pane **Calendar Island** with a monthly grid, or switch live between **English** (default), **Auto (System)**, and **10 languages** (`EN`, `TR`, `ES`, `FR`, `DE`, `PT`, `RU`, `ZH`, `JA`, `KO`).
 
 <p align="center">
   <img src="docs/assets/readme/pills-strip.png" width="760" alt="Compact dynamic pills for idle clock, active media, Discord call controls, and live game telemetry">

@@ -154,7 +154,8 @@ QtObject {
             }
             if (raw.apps && typeof raw.apps === "object" && !Array.isArray(raw.apps)) {
                 for (const rawK in raw.apps) {
-                    const k = _cleanId(rawK);
+                    const cleaned = _cleanId(rawK);
+                    const k = cleaned ? (_appAliases[cleaned] || cleaned) : "";
                     const entry = raw.apps[rawK];
                     if (!k || _isIgnoredWindow(k) || !entry || typeof entry !== "object" || Array.isArray(entry)) continue;
                     const rec = { name: (typeof entry.name === "string" && entry.name.trim()) ? entry.name.trim().slice(0, 48) : friendlyName(k) };
@@ -173,6 +174,67 @@ QtObject {
         } catch (e) {}
         return out;
     }
+    property var openAppKeys: []
+    property var _taskModelObj: null
+    property bool _hasLiveTaskWindows: false
+
+    function _taskRoleId(tm, wantedName, fallbackRole) {
+        try {
+            if (tm && typeof tm.roleNames === "function") {
+                const roles = tm.roleNames();
+                for (const rk in roles) {
+                    if (String(roles[rk]) === wantedName) return Number(rk);
+                }
+            }
+        } catch (e) {}
+        return fallbackRole;
+    }
+
+    function _initOpenWindowTracker() {
+        if (_taskModelObj) {
+            refreshOpenWindows();
+            return;
+        }
+        try {
+            _taskModelObj = Qt.createQmlObject(
+                'import org.kde.taskmanager as TM; TM.TasksModel { filterByScreen: false; filterByVirtualDesktop: false; filterByActivity: false }',
+                manager, "AppBrightnessTasksModel"
+            );
+            refreshOpenWindows();
+        } catch (e) {
+            _taskModelObj = null;
+        }
+    }
+
+    function refreshOpenWindows() {
+        if (!_taskModelObj || typeof _taskModelObj.rowCount !== "function") return;
+        try {
+            const rows = _taskModelObj.rowCount();
+            if (rows > 0) _hasLiveTaskWindows = true;
+            else if (!_hasLiveTaskWindows) return;
+            const appIdRole = _taskRoleId(_taskModelObj, "AppId", 257);
+            const appNameRole = _taskRoleId(_taskModelObj, "AppName", 258);
+            const activeRole = _taskRoleId(_taskModelObj, "IsActive", 272);
+            const activeKeys = [];
+            const otherKeys = [];
+            const seen = ({});
+            for (let i = 0; i < rows; i++) {
+                const idx = _taskModelObj.index(i, 0);
+                const aid = String(_taskModelObj.data(idx, appIdRole) || "").trim();
+                const aname = String(_taskModelObj.data(idx, appNameRole) || "").trim();
+                const k = canonicalAppKey({ desktopEntry: aid, resourceClass: aname });
+                if (!k || seen[k]) continue;
+                seen[k] = true;
+                if (_taskModelObj.data(idx, activeRole) === true) activeKeys.push(k);
+                else otherKeys.push(k);
+            }
+            const next = activeKeys.concat(otherKeys);
+            if (JSON.stringify(next) !== JSON.stringify(openAppKeys)) {
+                openAppKeys = next;
+            }
+        } catch (e) {}
+    }
+
     function _saveRules(obj) {
         const nextJson = JSON.stringify(obj);
         if (nextJson === effectiveRulesJson) return;
@@ -230,6 +292,47 @@ QtObject {
             return String(a.name).localeCompare(String(b.name), "tr");
         });
         return list;
+    }
+    readonly property var openAppsList: {
+        const apps = rulesModel.apps || ({});
+        const defScr = defaultScreenPercent;
+        const defKbd = defaultKeyboardPercent;
+        const seen = ({});
+        const orderedKeys = [];
+        if (settledAppKey && !_isIgnoredWindow(settledAppKey)) {
+            seen[settledAppKey] = true;
+            orderedKeys.push(settledAppKey);
+        }
+        const openList = openAppKeys || [];
+        for (let i = 0; i < openList.length; i++) {
+            const raw = _cleanId(openList[i]);
+            const k = raw ? (_appAliases[raw] || raw) : "";
+            if (!k || seen[k] || _isIgnoredWindow(k)) continue;
+            seen[k] = true;
+            orderedKeys.push(k);
+        }
+        return orderedKeys.map(function(k, idx) {
+            const entry = apps[k];
+            const hasScr = !!(entry && typeof entry.screen === "number");
+            const hasKbd = !!(entry && typeof entry.keyboard === "number");
+            return {
+                key: k,
+                name: (entry && entry.name) ? entry.name : friendlyName(k),
+                hasScreen: hasScr,
+                hasKeyboard: hasKbd,
+                hasCustom: hasScr || hasKbd,
+                screen: hasScr ? entry.screen : defScr,
+                keyboard: hasKbd ? entry.keyboard : defKbd,
+                isActive: k === settledAppKey,
+                isOpen: true,
+                order: idx
+            };
+        });
+    }
+    readonly property var closedSavedAppsList: {
+        const openSet = ({});
+        for (let i = 0; i < openAppsList.length; i++) openSet[openAppsList[i].key] = true;
+        return savedAppList.filter(a => a && a.key && !openSet[a.key]);
     }
     readonly property var unpinnedRecentApps: {
         const apps = rulesModel.apps || ({});
@@ -367,6 +470,17 @@ QtObject {
         _saveRules(obj);
         applyCurrentWindow();
     }
+    function resetAllToHundred() {
+        const obj = _cloneRules();
+        obj.apps = {};
+        obj.default.screen = 100;
+        _saveRules(obj);
+        _applyHardwareSilent("screen", 100);
+        if (enabled && syncKeyboard && keyboardBackend && keyboardBackend.available && _kbdSeeded) {
+            const targetKbd = _resolveTarget("keyboard", settledAppKey, obj);
+            if (keyboardBackend.percent !== targetKbd) _applyHardwareSilent("keyboard", targetKbd);
+        }
+    }
 
     function _recordRecentApp(appKey) {
         if (!appKey) return;
@@ -465,11 +579,20 @@ QtObject {
             manager._onHardwareChanged("keyboard");
         }
     }
+    property var _taskConns: Connections {
+        target: manager._taskModelObj
+        ignoreUnknownSignals: true
+        function onRowsInserted() { manager.refreshOpenWindows(); }
+        function onRowsRemoved() { manager.refreshOpenWindows(); }
+        function onDataChanged() { manager.refreshOpenWindows(); }
+        function onModelReset() { manager.refreshOpenWindows(); }
+    }
     Component.onCompleted: {
         const initKey = canonicalAppKey(rawState);
         if (initKey) _recordRecentApp(initKey);
         _pendingAppKey = initKey;
         settledAppKey = initKey;
+        _initOpenWindowTracker();
         _seedChannel("screen");
         _seedChannel("keyboard");
         applyCurrentWindow();

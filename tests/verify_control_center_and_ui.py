@@ -58,6 +58,22 @@ def find_all(root_obj, cls_name):
     return out
 
 
+def js_val(v):
+    return v.toVariant() if hasattr(v, "toVariant") else v
+
+
+def find_all_named(root_obj, obj_name):
+    out = []
+    if root_obj is None:
+        return out
+    if root_obj.objectName() == obj_name:
+        out.append(root_obj)
+    if hasattr(root_obj, "childItems"):
+        for ch in root_obj.childItems():
+            out.extend(find_all_named(ch, obj_name))
+    return out
+
+
 # 1. Verify main.xml & SettingsPage.qml schema parity
 tree = ET.parse(PKG / "config/main.xml")
 entries = {e.attrib["name"]: e.findtext("{*}default", "") for e in tree.getroot().findall(".//{*}entry")}
@@ -266,6 +282,27 @@ Window {{
             property bool off: false
             function toggle() {{ off = !off; }}
         }}
+        property var powerControls: QtObject {{
+            property var inhibition: QtObject {{
+                property bool isManuallyInhibited: false
+                function inhibit(reason) {{ isManuallyInhibited = true; }}
+                function uninhibit() {{ isManuallyInhibited = false; }}
+            }}
+        }}
+        property var appBrightness: appBrMgr
+    }}
+
+    Island.AppBrightnessManager {{
+        id: appBrMgr
+        objectName: "testAppBrightness"
+        rootItem: mockRoot
+        screenBackend: mockRoot.brightness
+        keyboardBackend: mockRoot.keyboardBrightness
+        enabled: true
+        rawState: ({{ desktopEntry: "firefox", resourceClass: "firefox" }})
+        openAppKeys: ["firefox", "code", "kitty"]
+        useLocalRulesOnly: true
+        localRulesJson: '{{"default":{{"screen":70}},"apps":{{"firefox":{{"name":"Firefox","screen":55}},"gimp":{{"name":"GIMP","screen":40}}}}}}'
     }}
 
     QtObject {{
@@ -352,7 +389,8 @@ side_rail = find_child(scene, "controlCenterSideRail")
 divider = find_child(scene, "ccSideRailDivider")
 assert side_rail is not None and side_rail.property("visible") is True, "SideRail must always be visible on open Island"
 assert divider is not None and float(divider.property("width")) == 1.0, "Clean 1px vertical hairline divider missing"
-assert float(scene.property("ccSideExtra")) == 62.0
+assert float(scene.property("ccSideExtra")) == 66.0
+assert find_child(side_rail, "controlCenterNavScroll") is not None
 
 # Zero duplicate icons & pure icon-only rail buttons (no permanent Text labels inside rail tabs)
 for g_id in ("home", "connectivity", "display", "media", "sound", "weather", "calendar", "ai", "tools"):
@@ -365,13 +403,91 @@ assert find_child(side_rail, "ccCustomizeButton") is not None
 assert find_child(side_rail, "ccSettingsButton") is not None
 
 # Check 5b: Icon-only quick dock buttons & borderless record card in HomeView
-for qbtn_name in ("ccDndButton", "ccGameModeButton", "ccQuickRecordButton"):
+for qbtn_name in ("ccDndButton", "ccGameModeButton", "ccKeepAwakeButton", "ccMicMuteButton", "ccQuickRecordButton", "ccScreenshotButton"):
     qb = find_child(scene, qbtn_name)
     assert qb is not None and qb.property("visible") is True, f"Missing {qbtn_name}"
     assert not find_all(qb, "QQuickText"), f"Quick toggle {qbtn_name} must be icon-only"
 
 rec_bg = find_child(scene, "homeScreenRecordCardBg")
 assert rec_bg is not None and float(QQmlProperty(rec_bg, "border.width").read()) == 0.0
+
+# Verify compact Home without media/call/recording has ZERO bottom void
+mock_root.setProperty("screenRecording", False)
+wait_ms(160)
+home_root = find_child(scene, "homeRoot")
+assert home_root is not None
+home_natural_h = float(home_root.property("naturalHeight"))
+home_h = float(scene.property("homeHeight"))
+rail_min_h = float(scene.property("railMinHeight"))
+scene_h = float(scene.property("contentHeight"))
+assert rail_min_h <= home_h + 1.0, f"SideRail forced compact Home taller: railMinHeight={rail_min_h} > homeHeight={home_h}"
+assert (scene_h - (home_natural_h + 36.0)) <= 16.0, f"Unexpected empty bottom gap on compact Home: contentHeight={scene_h}, natural+pad={home_natural_h + 36.0}"
+
+# Check 5b-2: Per-app brightness menu shows open apps (active first), hides stale closed rules behind toggle,
+# sliders do not eat wheel events (scrollable == false), and Reset All sets everything to 100%
+app_br = find_child(win, "testAppBrightness")
+assert app_br is not None
+app_br.setProperty("openAppKeys", ["org.mozilla.firefox", "code", "kitty"])
+wait_ms(40)
+open_apps = js_val(app_br.property("openAppsList"))
+assert len(open_apps) == 3, f"Expected 3 open apps, got {open_apps}"
+assert open_apps[0]["key"] == "org.mozilla.firefox" and open_apps[0]["isActive"] is True, f"Focused app not first: {open_apps[0]}"
+assert [a["key"] for a in open_apps] == ["org.mozilla.firefox", "code", "kitty"]
+closed_apps = js_val(app_br.property("closedSavedAppsList"))
+assert len(closed_apps) == 1 and closed_apps[0]["key"] == "gimp"
+
+per_app_btn = find_child(scene, "brightnessPerAppButton")
+assert per_app_btn is not None
+QMetaObject.invokeMethod(per_app_btn, "clicked")
+wait_ms(220)
+open_sec = find_child(scene, "openAppsBrightnessSection")
+assert open_sec is not None and open_sec.property("visible") is True
+assert find_child(scene, "activeWindowBrightnessCard") is not None
+assert find_child(scene, "openAppBrightnessCard_code") is not None
+assert find_child(scene, "openAppBrightnessCard_kitty") is not None
+open_sec_texts = [str(t.property("text")) for t in find_all(open_sec, "QQuickText") if t.property("visible")]
+assert "Firefox" in open_sec_texts and "GIMP" not in open_sec_texts
+assert "Open apps" in open_sec_texts and "Active" in open_sec_texts, f"Expected English brightness labels cleanly, got {open_sec_texts}"
+
+# Verify live reactive language switching (English -> Turkish -> English) on open Island
+mock_root.setSetting("uiLanguage", 2)
+wait_ms(80)
+open_sec_texts_tr = [str(t.property("text")) for t in find_all(open_sec, "QQuickText") if t.property("visible")]
+assert "Açık uygulamalar" in open_sec_texts_tr and "Etkin" in open_sec_texts_tr, f"Live language switch failed in QuickMenu: {open_sec_texts_tr}"
+mock_root.setSetting("uiLanguage", 1)
+wait_ms(80)
+
+# Verify scrollable=false on every BrightChannelRow slider inside QuickMenu
+qm_sliders = find_all_named(scene, "brightChannelSlider")
+assert len(qm_sliders) >= 2
+for sl in qm_sliders:
+    assert sl.property("scrollable") is False, "QuickMenu slider must disable wheel capture so Flickable scrolls!"
+
+# Verify collapsed closed rules drawer hides GIMP until toggled
+closed_toggle = find_child(scene, "closedSavedToggleButton")
+assert closed_toggle is not None
+QMetaObject.invokeMethod(closed_toggle, "clicked")
+wait_ms(80)
+all_scene_texts = [str(t.property("text")) for t in find_all(scene, "QQuickText") if t.property("visible")]
+assert any("GIMP" in s for s in all_scene_texts), "Expected collapsed closed saved app after toggle"
+
+# Reset All -> 100% clears custom overrides, sets default 100%, and sets hardware screen brightness to 100%
+reset_all_btn = find_child(scene, "resetAllBrightnessButton")
+assert reset_all_btn is not None
+QMetaObject.invokeMethod(reset_all_btn, "clicked")
+wait_ms(120)
+assert int(app_br.property("defaultScreenPercent")) == 100
+assert int(mock_root.property("brightness").property("percent")) == 100
+assert len(js_val(app_br.property("savedAppList"))) == 0
+home_root.setProperty("openMenu", "")
+wait_ms(120)
+
+# Restore screenRecording and test Keep Awake toggle
+mock_root.setProperty("screenRecording", True)
+awake_btn = find_child(scene, "ccKeepAwakeButton")
+QMetaObject.invokeMethod(awake_btn, "clicked")
+wait_ms(60)
+assert mock_root.property("powerControls").property("inhibition").property("isManuallyInhibited") is True
 
 # Check 5c: Click Weather directly via sidebar -> must open Weather (tab 3), NEVER close/reopen/bounce Home!
 w_before = float(scene.property("expandedWidth"))
@@ -388,7 +504,7 @@ assert float(scene.property("contentHeight")) >= float(scene.property("railMinHe
 w_city = find_child(scene, "weatherHeroCity")
 assert w_city is not None and str(w_city.property("text")) == "Ankara"
 
-# Check 5d: Navigate Calendar -> Connectivity -> Display -> Media -> Customize -> Home via sidebar clicks
+# Check 5d: Navigate Calendar -> Connectivity -> Display (with Dark Mode + Night Shift + Per-App + Reset 100%) -> Media -> Customize -> Home
 cal_btn = find_child(side_rail, "ccGroupTab_calendar")
 QMetaObject.invokeMethod(cal_btn, "clicked")
 wait_ms(260)
@@ -407,6 +523,9 @@ QMetaObject.invokeMethod(disp_btn, "clicked")
 wait_ms(320)
 disp_pane = find_child(scene, "ccGroupDisplayPane")
 assert disp_pane is not None and disp_pane.property("visible") is True
+for dobj in ("ccDisplayDarkModeButton", "ccDisplayNightLightButton", "ccDisplayPerAppButton", "ccDisplayResetAllButton"):
+    db = find_child(disp_pane, dobj)
+    assert db is not None and db.property("visible") is True, f"Missing {dobj} in Display pane"
 
 media_btn = find_child(side_rail, "ccGroupTab_media")
 QMetaObject.invokeMethod(media_btn, "clicked")
@@ -443,4 +562,17 @@ assert sun is not None and bool(sun.property("timerRunning")) is False
 fatal = [m for m in msgs if any(k in m for k in ("ReferenceError", "TypeError", "SyntaxError", "Unable to assign", "Cannot assign", "polish()", "Cannot anchor", "Binding loop"))]
 assert not fatal, "QML runtime errors:\n" + "\n".join(fatal)
 
-print("Always-On Icon SideRail, Direct Weather Navigation, Home & Control Center Panes, Calendar Island, Sun Glyph, and NixOS checks PASSED.")
+import sys
+sys.path.insert(0, str(PKG / "code"))
+import linux_tools
+modes = linux_tools.display_modes()
+assert isinstance(modes, dict) and "nightLightAvailable" in modes and "darkMode" in modes, modes
+
+# Verify SettingsPage ComboBox choice commits uiLanguage cleanly when activated
+cfg_comp = QQmlComponent(engine, QUrl.fromLocalFile(str(UI / "configLayout.qml")))
+assert not cfg_comp.isError(), "\n".join(e.toString() for e in cfg_comp.errors())
+cfg_obj = cfg_comp.create()
+assert cfg_obj is not None and int(cfg_obj.property("cfg_uiLanguage")) == 1
+assert "onActivated: (idx) => settingsPage.setValue(settingRow.modelData.key, idx)" in (PKG / "ui/SettingsPage.qml").read_text()
+
+print("Compact Home Snugness, Open-Window Brightness + Reset 100%, Live I18n Switching, Display Night Shift/Dark Mode, Quick Toggles, SideRail, and Calendar/Sun checks PASSED.")

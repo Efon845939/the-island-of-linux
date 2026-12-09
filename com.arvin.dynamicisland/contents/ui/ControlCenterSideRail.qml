@@ -21,14 +21,22 @@ Item {
     signal settingsRequested()
 
     objectName: "controlCenterSideRail"
-    readonly property var groupsModel: CCCatalog.visibleGroups(rail.groupOrderSetting, rail.hiddenGroupsSetting, rail.rootItem)
+    readonly property var groupsModel: {
+        const _lang = I18n.langCode(rail.rootItem);
+        void _lang;
+        return CCCatalog.visibleGroups(rail.groupOrderSetting, rail.hiddenGroupsSetting, rail.rootItem);
+    }
     readonly property string resolvedActiveId: CCCatalog.activeGroupIdFor(rail.activeTab, rail.activeGroup)
-    readonly property real itemHeight: groupsModel.length > 9 ? 27 : 29
-    readonly property real navHeight: groupsModel.length * itemHeight + Math.max(0, groupsModel.length - 1) * 3
-    readonly property real footerHeight: 68
-    readonly property real minRequiredHeight: navHeight + 10 + footerHeight
+    readonly property real itemHeight: 22
+    readonly property real navSpacing: 2
+    readonly property real navHeight: groupsModel.length * itemHeight + Math.max(0, groupsModel.length - 1) * navSpacing
+    readonly property real footerHeight: 33
+    // Fit at least 6 nav icons cleanly so compact Home hugs its content with zero bottom dead space;
+    // remaining icons remain wheel-scrollable inside navScroll when compact, and expand automatically on taller pages.
+    readonly property real minVisibleNavHeight: Math.min(navHeight, 6 * itemHeight + 5 * navSpacing)
+    readonly property real minRequiredHeight: minVisibleNavHeight + 6 + footerHeight
 
-    implicitWidth: 44
+    implicitWidth: 46
     implicitHeight: minRequiredHeight
 
     property Item hoveredTarget: null
@@ -64,11 +72,36 @@ Item {
         });
     }
 
+    onResolvedActiveIdChanged: ensureActiveVisible()
+
+    function ensureActiveVisible() {
+        const list = rail.groupsModel;
+        if (!list || list.length === 0 || navScroll.contentHeight <= navScroll.height + 1) return;
+        let idx = 0;
+        for (let i = 0; i < list.length; i++) {
+            if (list[i].id === rail.resolvedActiveId) { idx = i; break; }
+        }
+        const itemTop = idx * (rail.itemHeight + rail.navSpacing);
+        const itemBot = itemTop + rail.itemHeight;
+        if (itemTop < navScroll.contentY) {
+            navScroll.contentY = itemTop;
+        } else if (itemBot > navScroll.contentY + navScroll.height) {
+            navScroll.contentY = Math.min(Math.max(0, navScroll.contentHeight - navScroll.height), itemBot - navScroll.height);
+        }
+    }
+
     WheelHandler {
         target: null
         onWheel: event => {
+            if (!event.angleDelta.y) return;
+            if (navScroll.contentHeight > navScroll.height + 2) {
+                const maxY = Math.max(0, navScroll.contentHeight - navScroll.height);
+                navScroll.contentY = Math.max(0, Math.min(maxY, navScroll.contentY - event.angleDelta.y * 0.45));
+                event.accepted = true;
+                return;
+            }
             const list = rail.groupsModel;
-            if (!list || list.length <= 1 || !event.angleDelta.y) return;
+            if (!list || list.length <= 1) return;
             let idx = 0;
             for (let i = 0; i < list.length; i++) {
                 if (list[i].id === rail.resolvedActiveId) { idx = i; break; }
@@ -113,87 +146,115 @@ Item {
     }
 
     // Primary domain navigation icons (pure icons, hover tooltip only).
-    Column {
-        id: navCol
-        anchors.horizontalCenter: parent.horizontalCenter
+    Flickable {
+        id: navScroll
+        objectName: "controlCenterNavScroll"
+        anchors.left: parent.left
+        anchors.right: parent.right
         anchors.top: parent.top
         anchors.topMargin: 2
-        width: 40
-        spacing: 3
+        anchors.bottom: footerSep.top
+        anchors.bottomMargin: 4
+        clip: true
+        contentWidth: width
+        contentHeight: navCol.implicitHeight
+        boundsBehavior: Flickable.StopAtBounds
+        flickableDirection: Flickable.VerticalFlick
+        interactive: contentHeight > height + 2
 
-        Repeater {
-            model: rail.groupsModel
-            delegate: QQC2.AbstractButton {
-                id: grpBtn
-                required property var modelData
-                readonly property bool selected: !rail.customizeMode && rail.resolvedActiveId === modelData.id
-                readonly property bool hasCalendarDot: modelData.id === "calendar" && rail.eventToday
-                readonly property bool hasGameDot: modelData.id === "game" && !!(rail.rootItem && (rail.rootItem.gameContextActive === true || rail.rootItem.manualGameMode === true))
-                objectName: "ccGroupTab_" + modelData.id
-                anchors.horizontalCenter: parent ? parent.horizontalCenter : undefined
-                width: 36; height: rail.itemHeight
-                padding: 0; hoverEnabled: true
-                Accessible.name: String(modelData.title || modelData.id)
-                onHoveredChanged: rail.setHoverTip(grpBtn, Accessible.name, hovered)
-                scale: grpBtn.down ? 0.93 : 1.0
-                Behavior on scale { enabled: !(rail.rootItem && rail.rootItem.reduceMotion); SpringAnimation { spring: 5.5; damping: 0.8 } }
-                onClicked: rail.groupSelected(modelData.id, Number(modelData.tab))
-                background: Rectangle {
-                    radius: 10
-                    color: grpBtn.selected
-                        ? (grpBtn.down || grpBtn.hovered ? "#44ffffff" : "#2cffffff")
-                        : (grpBtn.down ? Style.fillPress : grpBtn.hovered ? "#1affffff" : "transparent")
-                    Behavior on color { enabled: !(rail.rootItem && rail.rootItem.reduceMotion); ColorAnimation { duration: 140 } }
-                }
-                contentItem: Item {
-                    Rectangle {
-                        visible: grpBtn.selected
-                        anchors.left: parent.left
-                        anchors.leftMargin: -3
-                        anchors.verticalCenter: parent.verticalCenter
-                        width: 2.5; height: 14; radius: 1.25
-                        color: Style.gold
+        Column {
+            id: navCol
+            anchors.horizontalCenter: parent.horizontalCenter
+            width: 42
+            spacing: rail.navSpacing
+
+            Repeater {
+                model: rail.groupsModel
+                delegate: QQC2.AbstractButton {
+                    id: grpBtn
+                    required property var modelData
+                    readonly property bool selected: !rail.customizeMode && rail.resolvedActiveId === modelData.id
+                    readonly property bool hasCalendarDot: modelData.id === "calendar" && rail.eventToday
+                    readonly property bool hasGameDot: modelData.id === "game" && !!(rail.rootItem && (rail.rootItem.gameContextActive === true || rail.rootItem.manualGameMode === true))
+                    objectName: "ccGroupTab_" + modelData.id
+                    anchors.horizontalCenter: parent ? parent.horizontalCenter : undefined
+                    width: 36; height: rail.itemHeight
+                    padding: 0; hoverEnabled: true
+                    Accessible.name: String(modelData.title || modelData.id)
+                    onHoveredChanged: rail.setHoverTip(grpBtn, Accessible.name, hovered)
+                    scale: grpBtn.down ? 0.93 : 1.0
+                    Behavior on scale { enabled: !(rail.rootItem && rail.rootItem.reduceMotion); SpringAnimation { spring: 5.5; damping: 0.8 } }
+                    onClicked: rail.groupSelected(modelData.id, Number(modelData.tab))
+                    background: Rectangle {
+                        radius: 9
+                        color: grpBtn.selected
+                            ? (grpBtn.down || grpBtn.hovered ? "#44ffffff" : "#2cffffff")
+                            : (grpBtn.down ? Style.fillPress : grpBtn.hovered ? "#1affffff" : "transparent")
+                        Behavior on color { enabled: !(rail.rootItem && rail.rootItem.reduceMotion); ColorAnimation { duration: 140 } }
                     }
-                    IslandIcon {
-                        id: tabGlyph
-                        anchors.centerIn: parent
-                        width: 16; height: 16
-                        iconName: String(modelData.icon || "grid")
-                        tint: grpBtn.selected ? Style.gold : (grpBtn.hovered ? "#ffffff" : "#c8c8ce")
-                    }
-                    Rectangle {
-                        visible: grpBtn.hasCalendarDot || grpBtn.hasGameDot
-                        x: tabGlyph.x + tabGlyph.width - 2
-                        y: tabGlyph.y - 2
-                        width: 6; height: 6; radius: 3
-                        border.width: 1.25; border.color: "#0b0b0e"
-                        color: grpBtn.hasGameDot ? "#30d158" : Style.gold
+                    contentItem: Item {
+                        Rectangle {
+                            visible: grpBtn.selected
+                            anchors.left: parent.left
+                            anchors.leftMargin: -3
+                            anchors.verticalCenter: parent.verticalCenter
+                            width: 2.5; height: 12; radius: 1.25
+                            color: Style.gold
+                        }
+                        IslandIcon {
+                            id: tabGlyph
+                            anchors.centerIn: parent
+                            width: 15; height: 15
+                            iconName: String(modelData.icon || "grid")
+                            tint: grpBtn.selected ? Style.gold : (grpBtn.hovered ? "#ffffff" : "#c8c8ce")
+                        }
+                        Rectangle {
+                            visible: grpBtn.hasCalendarDot || grpBtn.hasGameDot
+                            x: tabGlyph.x + tabGlyph.width - 2
+                            y: tabGlyph.y - 2
+                            width: 6; height: 6; radius: 3
+                            border.width: 1.25; border.color: "#0b0b0e"
+                            color: grpBtn.hasGameDot ? "#30d158" : Style.gold
+                        }
                     }
                 }
             }
         }
     }
 
-    // Bottom utility footer inside the sidebar: Customize & Settings (icon-only).
-    Column {
-        id: footerCol
+    // Subtle scroll overflow bar on rail right edge when compact Home truncates lower icons.
+    Rectangle {
+        visible: navScroll.contentHeight > navScroll.height + 2
+        anchors.right: navScroll.right
+        anchors.rightMargin: 1
+        y: navScroll.y + (navScroll.contentY / Math.max(1, navScroll.contentHeight)) * navScroll.height
+        width: 2
+        height: Math.max(14, (navScroll.height / Math.max(1, navScroll.contentHeight)) * navScroll.height)
+        radius: 1
+        color: "#44ffffff"
+    }
+
+    Rectangle {
+        id: footerSep
+        anchors.horizontalCenter: parent.horizontalCenter
+        anchors.bottom: footerRow.top
+        anchors.bottomMargin: 4
+        width: 26; height: 1
+        color: "#28ffffff"
+    }
+
+    // Bottom utility footer inside the sidebar: Customize & Settings side-by-side (icon-only).
+    Row {
+        id: footerRow
         anchors.horizontalCenter: parent.horizontalCenter
         anchors.bottom: parent.bottom
         anchors.bottomMargin: 2
-        width: 40
-        spacing: 4
-
-        Rectangle {
-            anchors.horizontalCenter: parent.horizontalCenter
-            width: 18; height: 1
-            color: "#28ffffff"
-        }
+        spacing: 2
 
         QQC2.AbstractButton {
             id: customizeBtn
             objectName: "ccCustomizeButton"
-            anchors.horizontalCenter: parent.horizontalCenter
-            width: 34; height: 26
+            width: 22; height: 24
             padding: 0; hoverEnabled: true
             Accessible.name: rail.customizeMode ? I18n.t(rail.rootItem, "cc.done") : I18n.t(rail.rootItem, "cc.customize")
             onHoveredChanged: rail.setHoverTip(customizeBtn, Accessible.name, hovered)
@@ -201,7 +262,7 @@ Item {
             Behavior on scale { enabled: !(rail.rootItem && rail.rootItem.reduceMotion); SpringAnimation { spring: 5.5; damping: 0.8 } }
             onClicked: rail.customizeToggled()
             background: Rectangle {
-                radius: 10
+                radius: 8
                 color: rail.customizeMode
                     ? (customizeBtn.down || customizeBtn.hovered ? "#44ffffff" : "#2cffffff")
                     : (customizeBtn.down ? Style.fillPress : customizeBtn.hovered ? "#1affffff" : "transparent")
@@ -209,7 +270,7 @@ Item {
             contentItem: Item {
                 IslandIcon {
                     anchors.centerIn: parent
-                    width: 15; height: 15
+                    width: 14; height: 14
                     iconName: rail.customizeMode ? "check" : "pencil"
                     tint: rail.customizeMode ? Style.gold : (customizeBtn.hovered ? "#ffffff" : "#bcbcc4")
                 }
@@ -219,8 +280,7 @@ Item {
         QQC2.AbstractButton {
             id: settingsBtn
             objectName: "ccSettingsButton"
-            anchors.horizontalCenter: parent.horizontalCenter
-            width: 34; height: 26
+            width: 22; height: 24
             padding: 0; hoverEnabled: true
             Accessible.name: I18n.t(rail.rootItem, "nav.settings")
             onHoveredChanged: rail.setHoverTip(settingsBtn, Accessible.name, hovered)
@@ -231,13 +291,13 @@ Item {
                 if (rail.rootItem && typeof rail.rootItem.configureIsland === "function") rail.rootItem.configureIsland();
             }
             background: Rectangle {
-                radius: 10
+                radius: 8
                 color: settingsBtn.down ? Style.fillPress : settingsBtn.hovered ? "#1affffff" : "transparent"
             }
             contentItem: Item {
                 IslandIcon {
                     anchors.centerIn: parent
-                    width: 15; height: 15
+                    width: 14; height: 14
                     iconName: "settings"
                     tint: settingsBtn.hovered ? "#ffffff" : "#bcbcc4"
                 }

@@ -26,8 +26,8 @@ QQC2.AbstractButton {
         radius: Style.capsule(height)
         color: control.prominent ? (control.down || control.hovered || control.visualFocus ? Style.goldFillHover : Style.goldFill)
             : control.down ? Style.fillPress : control.hovered || control.visualFocus ? Style.fillHover : control.quiet ? "transparent" : Style.fill
-        border.width: control.visualFocus ? Style.focusWidth : 0
-        border.color: Style.gold
+        border.width: control.visualFocus ? Style.focusWidth : (control.quiet && !control.hovered && !control.prominent ? 0 : 0.75)
+        border.color: control.visualFocus ? Style.gold : (control.prominent ? "#34ffffff" : "#18ffffff")
         opacity: control.enabled ? 1 : Style.disabledOpacity
     }
     contentItem: Item {

@@ -5,6 +5,7 @@ import QtQuick.Layouts
 import QtQuick.Controls as QQC2
 import "IslandStyle.js" as Style
 import "LowPowerSteps.js" as LowPower
+import "I18n.js" as I18n
 
 Item {
     id: menu
@@ -84,8 +85,8 @@ Item {
     // Active and known/saved networks and paired devices appear right away; "Daha fazla" adds unfamiliar networks.
     property bool showAll: false
     onShownChanged: { if (shown && shown !== content) showAll = false; if (shown) content = shown; else showAll = false; }
-    readonly property real desiredHeight: column.implicitHeight + 24 + (wifiMore.visible ? wifiMore.height + 8 : 0)
-    width: menu.content === "wifi" ? 336 : menu.content === "brightness" ? 352 : 304
+    readonly property real desiredHeight: column.implicitHeight + 36 + (wifiMore.visible ? wifiMore.height + 8 : 0)
+    width: menu.content === "wifi" ? 336 : menu.content === "brightness" ? 376 : 304
     height: Math.min(availableHeight, desiredHeight)
     transformOrigin: Item.TopRight
     visible: opacity > 0
@@ -107,11 +108,19 @@ Item {
         anchors.margins: 12
         clip: true
         contentWidth: width
-        contentHeight: column.implicitHeight
+        contentHeight: column.implicitHeight + 12
         boundsBehavior: Flickable.StopAtBounds
         flickableDirection: Flickable.VerticalFlick
         interactive: !menu.interacting
-        QQC2.ScrollBar.vertical: QQC2.ScrollBar { policy: QQC2.ScrollBar.AlwaysOff }
+        QQC2.ScrollBar.vertical: QQC2.ScrollBar {
+            policy: QQC2.ScrollBar.AsNeeded
+            width: 4
+            contentItem: Rectangle {
+                implicitWidth: 3
+                radius: 1.5
+                color: parent.pressed ? "#88ffffff" : "#44ffffff"
+            }
+        }
         ColumnLayout {
             id: column
             width: scroller.width
@@ -209,9 +218,11 @@ Item {
         }
         NotchLevelSlider {
             id: chSlider
+            objectName: "brightChannelSlider"
             thickness: 4
             Layout.fillWidth: true
             from: bcr.fromVal; to: bcr.toVal
+            scrollable: false
             wheelStep: bcr.wheelStep
             enabled: bcr.channelEnabled
             fillColor: bcr.customLit ? Style.gold : Style.trackFill
@@ -741,25 +752,60 @@ Item {
             readonly property bool perAppOn: !!mgr && mgr.enabled === true
             readonly property bool hasScr: !!screenB && screenB.available === true
             readonly property bool hasKbd: !!kbdB && kbdB.available === true
-            readonly property string actKey: mgr ? String(mgr.currentKey || "") : ""
-            readonly property var otherSavedApps: mgr ? (mgr.savedAppList || []).filter(a => a.key !== brightPage.actKey) : []
+            readonly property var openApps: mgr ? (mgr.openAppsList || []) : []
+            readonly property var closedSavedApps: mgr ? (mgr.closedSavedAppsList || []) : []
+            property bool showClosedRules: false
             spacing: 8
             Heading {
-                title: "Pencere parlaklığı"
+                title: I18n.t(menu.rootItem, "bright.title")
                 RowLayout {
                     spacing: 6
+                    QQC2.AbstractButton {
+                        id: resetAllBtn
+                        objectName: "resetAllBrightnessButton"
+                        visible: !!brightPage.mgr && brightPage.hasScr
+                        implicitHeight: 24; implicitWidth: resetAllRow.implicitWidth + 14
+                        padding: 0; hoverEnabled: true
+                        Accessible.name: I18n.t(menu.rootItem, "cc.display.reset_all")
+                        onClicked: {
+                            if (brightPage.mgr && typeof brightPage.mgr.resetAllToHundred === "function") {
+                                brightPage.mgr.resetAllToHundred();
+                            }
+                        }
+                        background: Rectangle {
+                            radius: Style.capsule(height)
+                            color: resetAllBtn.down ? "#36ff9f0a" : resetAllBtn.hovered ? "#28ff9f0a" : "#18ff9f0a"
+                            border.width: 0.75
+                            border.color: "#45ff9f0a"
+                        }
+                        contentItem: Item {
+                            Row {
+                                id: resetAllRow
+                                anchors.centerIn: parent
+                                spacing: 4
+                                IslandIcon { anchors.verticalCenter: parent.verticalCenter; width: 11; height: 11; iconName: "sun"; tint: "#ffb340" }
+                                Text {
+                                    anchors.verticalCenter: parent.verticalCenter
+                                    text: I18n.t(menu.rootItem, "cc.display.reset_all")
+                                    textFormat: Text.PlainText
+                                    color: "#ffd180"
+                                    font.family: Style.fontText; font.pixelSize: Style.px(Style.sizeMicro, menu.textScale); font.weight: Font.DemiBold
+                                }
+                            }
+                        }
+                    }
                     FlatSwitch {
                         objectName: "perAppBrightnessSwitch"
                         Layout.alignment: Qt.AlignVCenter
                         on: brightPage.perAppOn
                         reducedMotion: menu.reducedMotion
                         enabled: !!brightPage.mgr && typeof menu.rootItem.setSetting === "function"
-                        Accessible.name: "Pencereye göre otomatik parlaklık"
+                        Accessible.name: I18n.t(menu.rootItem, "bright.title")
                         onClicked: menu.rootItem.setSetting("perAppBrightnessEnabled", !on)
                     }
                     IslandButton {
                         quiet: true; implicitWidth: 26; implicitHeight: 26
-                        text: "Kapat"; iconName: "window-close"
+                        text: I18n.t(menu.rootItem, "common.close"); iconName: "window-close"
                         reducedMotion: menu.reducedMotion
                         onClicked: menu.closeRequested()
                     }
@@ -767,157 +813,183 @@ Item {
             }
             Note {
                 visible: !brightPage.perAppOn
-                text: "Kapalıyken tüm pencereler tek parlaklık kullanır. Kayıtlı kurallar korunur."
+                text: I18n.t(menu.rootItem, "bright.disabled_note")
             }
-            Rectangle {
-                objectName: "activeWindowBrightnessCard"
-                visible: !!brightPage.mgr && brightPage.perAppOn && brightPage.actKey !== ""
-                Layout.fillWidth: true; radius: 12; color: Style.fill
-                implicitHeight: activeCol.implicitHeight + 16
-                ColumnLayout {
-                    id: activeCol
-                    anchors.fill: parent; anchors.margins: 8; spacing: 6
-                    RowLayout {
-                        Layout.fillWidth: true; spacing: 6
+            ColumnLayout {
+                objectName: "openAppsBrightnessSection"
+                visible: !!brightPage.mgr && brightPage.perAppOn
+                Layout.fillWidth: true; spacing: 6
+                Text {
+                    text: I18n.t(menu.rootItem, "bright.open_apps")
+                    textFormat: Text.PlainText; color: Style.textSecondary
+                    font.family: Style.fontText; font.pixelSize: Style.px(Style.sizeCaption, menu.textScale); font.weight: Font.Medium
+                }
+                Note {
+                    visible: brightPage.openApps.length === 0
+                    text: I18n.t(menu.rootItem, "bright.no_open")
+                }
+                Repeater {
+                    model: brightPage.openApps
+                    delegate: Rectangle {
+                        id: openAppCard
+                        required property var modelData
+                        objectName: modelData.isActive ? "activeWindowBrightnessCard" : ("openAppBrightnessCard_" + modelData.key)
+                        Layout.fillWidth: true; radius: 13; color: Style.fill
+                        border.width: 0.75
+                        border.color: openAppCard.modelData.isActive ? "#30ffffff" : "#14ffffff"
+                        implicitHeight: openAppCol.implicitHeight + 16
                         ColumnLayout {
-                            Layout.fillWidth: true; spacing: 0
-                            Text {
-                                Layout.fillWidth: true
-                                text: brightPage.mgr ? brightPage.mgr.currentLabel : ""
-                                textFormat: Text.PlainText; elide: Text.ElideRight
-                                color: Style.textPrimary; font.family: Style.fontText; font.pixelSize: Style.px(Style.sizeLabel, menu.textScale); font.weight: Font.DemiBold
+                            id: openAppCol
+                            anchors.fill: parent; anchors.margins: 8; spacing: 5
+                            RowLayout {
+                                Layout.fillWidth: true; spacing: 6
+                                ColumnLayout {
+                                    Layout.fillWidth: true; spacing: 1
+                                    RowLayout {
+                                        Layout.fillWidth: true; spacing: 6
+                                        Text {
+                                            Layout.fillWidth: true
+                                            text: openAppCard.modelData.name
+                                            textFormat: Text.PlainText; elide: Text.ElideRight
+                                            color: Style.textPrimary; font.family: Style.fontText
+                                            font.pixelSize: Style.px(Style.sizeLabel, menu.textScale)
+                                            font.weight: openAppCard.modelData.isActive ? Font.DemiBold : Font.Medium
+                                        }
+                                        Rectangle {
+                                            visible: openAppCard.modelData.isActive
+                                            implicitWidth: activePillTxt.implicitWidth + 10; implicitHeight: 17; radius: 8.5
+                                            color: "#200a84ff"
+                                            border.width: 0.75; border.color: "#440a84ff"
+                                            Text {
+                                                id: activePillTxt
+                                                anchors.centerIn: parent
+                                                text: I18n.t(menu.rootItem, "bright.active_badge")
+                                                textFormat: Text.PlainText
+                                                color: "#64d2ff"
+                                                font.family: Style.fontText; font.pixelSize: 9; font.weight: Font.DemiBold
+                                            }
+                                        }
+                                    }
+                                    Text {
+                                        visible: openAppCard.modelData.hasCustom
+                                        text: I18n.t(menu.rootItem, "bright.custom_rule")
+                                        textFormat: Text.PlainText
+                                        color: "#ffb340"
+                                        font.family: Style.fontText; font.pixelSize: Style.px(Style.sizeMicro, menu.textScale)
+                                    }
+                                }
+                                QQC2.AbstractButton {
+                                    visible: openAppCard.modelData.hasCustom
+                                    implicitHeight: 22; implicitWidth: resetRowLbl.implicitWidth + 12
+                                    padding: 0; hoverEnabled: true
+                                    Accessible.name: openAppCard.modelData.name + " · " + I18n.t(menu.rootItem, "bright.reset")
+                                    onClicked: if (brightPage.mgr) brightPage.mgr.resetAppRule(openAppCard.modelData.key)
+                                    background: Rectangle {
+                                        radius: Style.capsule(height)
+                                        color: parent.down ? Style.fillPress : parent.hovered ? Style.fillHover : "#12ffffff"
+                                        border.width: 0.75; border.color: "#22ffffff"
+                                    }
+                                    contentItem: Item { Text { id: resetRowLbl; anchors.centerIn: parent; text: I18n.t(menu.rootItem, "bright.reset"); textFormat: Text.PlainText; color: Style.textPrimary; font.family: Style.fontText; font.pixelSize: Style.px(Style.sizeMicro, menu.textScale); font.weight: Font.Medium } }
+                                }
                             }
-                            Text {
-                                Layout.fillWidth: true
-                                text: (brightPage.mgr && brightPage.mgr.currentHasAnyCustom) ? "Etkin pencere · Özel kural" : "Etkin pencere · Varsayılanı kullanıyor"
-                                textFormat: Text.PlainText; elide: Text.ElideRight
-                                color: (brightPage.mgr && brightPage.mgr.currentHasAnyCustom) ? Style.gold : Style.textSecondary
-                                font.family: Style.fontText; font.pixelSize: Style.px(Style.sizeMicro, menu.textScale)
+                            BrightChannelRow {
+                                visible: brightPage.hasScr
+                                iconName: "sun"; label: openAppCard.modelData.name
+                                fromVal: 1; toVal: 100
+                                currentValue: openAppCard.modelData.screen
+                                customLit: openAppCard.modelData.hasScreen
+                                onValueMoved: v => { if (brightPage.mgr) brightPage.mgr.setRuleScreen(openAppCard.modelData.key, v); }
+                            }
+                            BrightChannelRow {
+                                visible: brightPage.hasKbd
+                                iconName: "keyboard-brightness"; label: openAppCard.modelData.name + " · " + I18n.t(menu.rootItem, "cc.tile.kb_brightness")
+                                fromVal: 0; toVal: 100
+                                wheelStep: (brightPage.kbdB && brightPage.kbdB.stepPercent !== undefined) ? brightPage.kbdB.stepPercent : 10
+                                currentValue: openAppCard.modelData.keyboard
+                                customLit: openAppCard.modelData.hasKeyboard
+                                onValueMoved: v => { if (brightPage.mgr) brightPage.mgr.setRuleKeyboard(openAppCard.modelData.key, v); }
                             }
                         }
-                        QQC2.AbstractButton {
-                            visible: !!brightPage.mgr && brightPage.mgr.currentHasAnyCustom
-                            implicitHeight: 22; implicitWidth: resetActiveLbl.implicitWidth + 12
-                            padding: 0; hoverEnabled: true
-                            Accessible.name: "Etkin pencere kuralını sıfırla"
-                            onClicked: if (brightPage.mgr) brightPage.mgr.resetAppRule(brightPage.actKey)
-                            background: Rectangle { radius: Style.capsule(height); color: parent.down ? Style.fillPress : parent.hovered ? Style.fillHover : Style.fill }
-                            contentItem: Item { Text { id: resetActiveLbl; anchors.centerIn: parent; text: "Sıfırla"; textFormat: Text.PlainText; color: Style.textSecondary; font.family: Style.fontText; font.pixelSize: Style.px(Style.sizeMicro, menu.textScale) } }
-                        }
-                    }
-                    BrightChannelRow {
-                        visible: brightPage.hasScr
-                        iconName: "sun"; label: "Etkin pencere ekran parlaklığı"
-                        fromVal: 1; toVal: 100
-                        currentValue: brightPage.mgr ? brightPage.mgr.activeEffectiveScreenPercent : 100
-                        customLit: !!(brightPage.mgr && brightPage.mgr.currentHasCustomScreen)
-                        onValueMoved: v => { if (brightPage.mgr) brightPage.mgr.setRuleScreen(brightPage.actKey, v); }
-                    }
-                    BrightChannelRow {
-                        visible: brightPage.hasKbd
-                        iconName: "keyboard-brightness"; label: "Etkin pencere klavye parlaklığı"
-                        fromVal: 0; toVal: 100
-                        wheelStep: brightPage.kbdB ? brightPage.kbdB.stepPercent : 10
-                        currentValue: brightPage.mgr ? brightPage.mgr.activeEffectiveKeyboardPercent : 0
-                        customLit: !!(brightPage.mgr && brightPage.mgr.currentHasCustomKeyboard)
-                        onValueMoved: v => { if (brightPage.mgr) brightPage.mgr.setRuleKeyboard(brightPage.actKey, v); }
                     }
                 }
             }
             Rectangle {
                 objectName: "defaultBrightnessCard"
                 visible: !!brightPage.mgr && brightPage.perAppOn
-                Layout.fillWidth: true; radius: 12; color: Style.fill
+                Layout.fillWidth: true; radius: 13; color: Style.fill
+                border.width: 0.75; border.color: "#14ffffff"
                 implicitHeight: defCol.implicitHeight + 16
                 ColumnLayout {
                     id: defCol
                     anchors.fill: parent; anchors.margins: 8; spacing: 6
                     ColumnLayout {
                         Layout.fillWidth: true; spacing: 0
-                        Text { text: "Varsayılan (diğer pencereler)"; textFormat: Text.PlainText; color: Style.textPrimary; font.family: Style.fontText; font.pixelSize: Style.px(Style.sizeLabel, menu.textScale); font.weight: Font.Medium }
-                        Text { text: "Özel kuralı olmayan her pencerede uygulanır"; textFormat: Text.PlainText; color: Style.textSecondary; font.family: Style.fontText; font.pixelSize: Style.px(Style.sizeMicro, menu.textScale) }
+                        Text { text: I18n.t(menu.rootItem, "bright.default_title"); textFormat: Text.PlainText; color: Style.textPrimary; font.family: Style.fontText; font.pixelSize: Style.px(Style.sizeLabel, menu.textScale); font.weight: Font.Medium }
+                        Text { text: I18n.t(menu.rootItem, "bright.default_desc"); textFormat: Text.PlainText; color: Style.textSecondary; font.family: Style.fontText; font.pixelSize: Style.px(Style.sizeMicro, menu.textScale) }
                     }
                     BrightChannelRow {
                         visible: brightPage.hasScr
-                        iconName: "sun"; label: "Varsayılan ekran parlaklığı"
+                        iconName: "sun"; label: I18n.t(menu.rootItem, "cc.tile.brightness")
                         fromVal: 1; toVal: 100
                         currentValue: brightPage.mgr ? brightPage.mgr.defaultScreenPercent : 100
                         onValueMoved: v => { if (brightPage.mgr) brightPage.mgr.setRuleScreen("", v); }
                     }
                     BrightChannelRow {
                         visible: brightPage.hasKbd
-                        iconName: "keyboard-brightness"; label: "Varsayılan klavye parlaklığı"
+                        iconName: "keyboard-brightness"; label: I18n.t(menu.rootItem, "cc.tile.kb_brightness")
                         fromVal: 0; toVal: 100
-                        wheelStep: brightPage.kbdB ? brightPage.kbdB.stepPercent : 10
+                        wheelStep: (brightPage.kbdB && brightPage.kbdB.stepPercent !== undefined) ? brightPage.kbdB.stepPercent : 10
                         currentValue: brightPage.mgr ? brightPage.mgr.defaultKeyboardPercent : 0
                         onValueMoved: v => { if (brightPage.mgr) brightPage.mgr.setRuleKeyboard("", v); }
                     }
                 }
             }
             ColumnLayout {
-                visible: brightPage.perAppOn && brightPage.otherSavedApps.length > 0
+                visible: brightPage.perAppOn && brightPage.closedSavedApps.length > 0
                 Layout.fillWidth: true; spacing: 6
-                Text { text: "Kayıtlı pencereler"; textFormat: Text.PlainText; color: Style.textSecondary; font.family: Style.fontText; font.pixelSize: Style.px(Style.sizeCaption, menu.textScale); font.weight: Font.Medium }
-                Repeater {
-                    model: brightPage.otherSavedApps
-                    delegate: Rectangle {
-                        id: appRuleCard
-                        required property var modelData
-                        Layout.fillWidth: true; radius: 12; color: Style.fill
-                        implicitHeight: appCardCol.implicitHeight + 16
-                        ColumnLayout {
-                            id: appCardCol
-                            anchors.fill: parent; anchors.margins: 8; spacing: 5
-                            RowLayout {
-                                Layout.fillWidth: true; spacing: 6
-                                Text { Layout.fillWidth: true; text: appRuleCard.modelData.name; textFormat: Text.PlainText; elide: Text.ElideRight; color: Style.textPrimary; font.family: Style.fontText; font.pixelSize: Style.px(Style.sizeLabel, menu.textScale); font.weight: Font.Medium }
-                                QQC2.AbstractButton {
-                                    implicitWidth: 22; implicitHeight: 22; padding: 0; hoverEnabled: true
-                                    Accessible.name: appRuleCard.modelData.name + " kuralını sil"
-                                    onClicked: if (brightPage.mgr) brightPage.mgr.resetAppRule(appRuleCard.modelData.key)
-                                    background: Rectangle { radius: 11; color: parent.down ? Style.fillPress : parent.hovered ? Style.fillHover : "transparent" }
-                                    contentItem: Item { IslandIcon { anchors.centerIn: parent; width: 12; height: 12; iconName: "close"; tint: Style.textSecondary } }
-                                }
+                RowLayout {
+                    Layout.fillWidth: true; spacing: 6
+                    QQC2.AbstractButton {
+                        id: closedSavedToggleBtn
+                        objectName: "closedSavedToggleButton"
+                        Layout.fillWidth: true; implicitHeight: 26
+                        padding: 0; hoverEnabled: true
+                        onClicked: brightPage.showClosedRules = !brightPage.showClosedRules
+                        background: Rectangle { radius: 9; color: closedSavedToggleBtn.hovered ? Style.fillHover : "#0cffffff"; border.width: 0.75; border.color: "#14ffffff" }
+                        contentItem: RowLayout {
+                            anchors.fill: parent; anchors.leftMargin: 8; anchors.rightMargin: 8
+                            Text {
+                                Layout.fillWidth: true
+                                text: I18n.t(menu.rootItem, "bright.closed_rules", brightPage.closedSavedApps.length)
+                                textFormat: Text.PlainText; color: Style.textSecondary
+                                font.family: Style.fontText; font.pixelSize: Style.px(Style.sizeMicro, menu.textScale)
                             }
-                            BrightChannelRow {
-                                visible: brightPage.hasScr
-                                iconName: "sun"; label: appRuleCard.modelData.name + " ekran parlaklığı"
-                                fromVal: 1; toVal: 100
-                                currentValue: appRuleCard.modelData.screen
-                                customLit: appRuleCard.modelData.hasScreen
-                                onValueMoved: v => { if (brightPage.mgr) brightPage.mgr.setRuleScreen(appRuleCard.modelData.key, v); }
-                            }
-                            BrightChannelRow {
-                                visible: brightPage.hasKbd
-                                iconName: "keyboard-brightness"; label: appRuleCard.modelData.name + " klavye parlaklığı"
-                                fromVal: 0; toVal: 100
-                                wheelStep: brightPage.kbdB ? brightPage.kbdB.stepPercent : 10
-                                currentValue: appRuleCard.modelData.keyboard
-                                customLit: appRuleCard.modelData.hasKeyboard
-                                onValueMoved: v => { if (brightPage.mgr) brightPage.mgr.setRuleKeyboard(appRuleCard.modelData.key, v); }
+                            Text {
+                                text: brightPage.showClosedRules ? I18n.t(menu.rootItem, "common.hide") : I18n.t(menu.rootItem, "common.show")
+                                textFormat: Text.PlainText; color: Style.gold
+                                font.family: Style.fontText; font.pixelSize: Style.px(Style.sizeMicro, menu.textScale); font.weight: Font.Medium
                             }
                         }
                     }
                 }
-            }
-            ColumnLayout {
-                visible: !!brightPage.mgr && brightPage.perAppOn && (brightPage.mgr.unpinnedRecentApps || []).length > 0
-                Layout.fillWidth: true; spacing: 5
-                Text { text: "Son pencereler (ekle)"; textFormat: Text.PlainText; color: Style.textSecondary; font.family: Style.fontText; font.pixelSize: Style.px(Style.sizeCaption, menu.textScale) }
-                Flow {
-                    Layout.fillWidth: true; spacing: 6
-                    Repeater {
-                        model: brightPage.mgr ? (brightPage.mgr.unpinnedRecentApps || []) : []
-                        delegate: QQC2.AbstractButton {
-                            id: recentChip
-                            required property var modelData
-                            implicitHeight: 24; implicitWidth: Math.min(160, recLbl.implicitWidth + 18)
-                            padding: 0; hoverEnabled: true
-                            Accessible.name: modelData.name + " penceresine parlaklık kuralı ekle"
-                            onClicked: if (brightPage.mgr) brightPage.mgr.pinApp(recentChip.modelData.key, recentChip.modelData.name)
-                            background: Rectangle { radius: Style.capsule(height); color: parent.down ? Style.fillPress : parent.hovered ? Style.fillHover : Style.fill }
-                            contentItem: Item {
-                                Text { id: recLbl; anchors.centerIn: parent; width: Math.min(implicitWidth, 142); elide: Text.ElideRight; text: "+ " + recentChip.modelData.name; textFormat: Text.PlainText; color: Style.textBody; font.family: Style.fontText; font.pixelSize: Style.px(Style.sizeMicro, menu.textScale) }
+                Repeater {
+                    model: brightPage.showClosedRules ? brightPage.closedSavedApps : []
+                    delegate: Rectangle {
+                        id: closedRuleCard
+                        required property var modelData
+                        Layout.fillWidth: true; radius: 10; color: Style.fill
+                        border.width: 0.75; border.color: "#12ffffff"
+                        implicitHeight: closedRow.implicitHeight + 12
+                        RowLayout {
+                            id: closedRow
+                            anchors.fill: parent; anchors.margins: 6; spacing: 6
+                            Text { Layout.fillWidth: true; text: closedRuleCard.modelData.name + " · %" + closedRuleCard.modelData.screen; textFormat: Text.PlainText; elide: Text.ElideRight; color: Style.textSecondary; font.family: Style.fontText; font.pixelSize: Style.px(Style.sizeMicro, menu.textScale) }
+                            QQC2.AbstractButton {
+                                implicitWidth: 22; implicitHeight: 22; padding: 0; hoverEnabled: true
+                                Accessible.name: closedRuleCard.modelData.name + " · " + I18n.t(menu.rootItem, "bright.reset")
+                                onClicked: if (brightPage.mgr) brightPage.mgr.resetAppRule(closedRuleCard.modelData.key)
+                                background: Rectangle { radius: 11; color: parent.down ? Style.fillPress : parent.hovered ? Style.fillHover : "transparent" }
+                                contentItem: Item { IslandIcon { anchors.centerIn: parent; width: 11; height: 11; iconName: "close"; tint: Style.textSecondary } }
                             }
                         }
                     }

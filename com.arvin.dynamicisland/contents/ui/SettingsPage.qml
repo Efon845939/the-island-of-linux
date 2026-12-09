@@ -293,8 +293,8 @@ QQC2.ScrollView {
                         QQC2.ComboBox {
                             visible: settingRow.kind === "choice"
                             model: settingRow.modelData.choices || []
-                            currentIndex: visible ? Number(settingsPage.value(settingRow.modelData.key)) : 0
-                            onActivated: settingsPage.setValue(settingRow.modelData.key,currentIndex)
+                            currentIndex: Math.max(0, Math.min(Math.max(0, count - 1), Number(settingsPage.value(settingRow.modelData.key))))
+                            onActivated: (idx) => settingsPage.setValue(settingRow.modelData.key, idx)
                             Accessible.name: settingRow.modelData.label
                         }
                     }

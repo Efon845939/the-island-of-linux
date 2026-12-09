@@ -17,7 +17,9 @@ import "I18n.js" as I18n
 
 PlasmoidItem {
     id: root
-    readonly property int uiLanguage: Number(setting("uiLanguage", 1))
+    readonly property int uiLanguage: (typeof Plasmoid !== "undefined" && Plasmoid && Plasmoid.configuration && Plasmoid.configuration.uiLanguage !== undefined)
+        ? Number(Plasmoid.configuration.uiLanguage)
+        : 1
     readonly property bool weatherAutoLocation: Boolean(setting("weatherAutoLocation", true))
     readonly property string weatherCustomCity: String(setting("weatherCustomCity", "") || "").trim()
     onUiLanguageChanged: {

@@ -5,6 +5,7 @@ import QtQuick.Effects
 import "IslandStyle.js" as Style
 import "ControlCenterCatalog.js" as CCCatalog
 import "I18n.js" as I18n
+import "native" as Native
 
 // Focused Control Center group panes with balanced Apple bento density and zero Layout cycles.
 Item {
@@ -16,9 +17,88 @@ Item {
     property string hiddenGroupsSetting: ""
 
     objectName: "ccGroupHost"
+    readonly property url helper: Qt.resolvedUrl("../code/linux_tools.py")
     readonly property int fScale: rootItem && typeof rootItem.setting === "function" ? rootItem.setting("fontScale", 115) : 115
-    readonly property var inlineGroupsModel: CCCatalog.inlineGroups(groupHost.groupOrderSetting, groupHost.hiddenGroupsSetting, groupHost.rootItem)
-    readonly property var activeEntry: CCCatalog.entryById(groupHost.activeGroup, groupHost.rootItem)
+    Native.LinuxTools { id: displayTools; helper: groupHost.helper }
+    onActiveGroupChanged: if (activeGroup === "display" && !displayTools.busy) displayTools.refresh("display_modes")
+    Component.onCompleted: if (activeGroup === "display") displayTools.refresh("display_modes")
+
+    component DisplayTogglePill: QQC2.AbstractButton {
+        id: dpBtn
+        property bool activeState: false
+        property string iconName: ""
+        property string labelText: ""
+        property string accentHex: "#ffffff"
+        property string activeFill: "#20ffffff"
+        property string activeBorder: "#3cffffff"
+        property bool badgeStyle: false
+        property bool statusDotMode: false
+        padding: 0; hoverEnabled: true
+        scale: down ? 0.96 : 1.0
+        Behavior on scale { enabled: !(groupHost.rootItem && groupHost.rootItem.reduceMotion); SpringAnimation { spring: 5.5; damping: 0.8 } }
+        background: Rectangle {
+            radius: dpBtn.badgeStyle ? 13 : 10
+            color: dpBtn.activeState ? dpBtn.activeFill : (dpBtn.hovered ? "#1bffffff" : "#10ffffff")
+            border.width: 0.75
+            border.color: dpBtn.activeState ? dpBtn.activeBorder : (dpBtn.hovered ? "#28ffffff" : "#16ffffff")
+            Behavior on color { enabled: !(groupHost.rootItem && groupHost.rootItem.reduceMotion); ColorAnimation { duration: 130 } }
+        }
+        contentItem: Item {
+            Row {
+                visible: dpBtn.badgeStyle
+                anchors.left: parent.left; anchors.leftMargin: 10; anchors.right: parent.right; anchors.rightMargin: 10
+                anchors.verticalCenter: parent.verticalCenter
+                spacing: 8
+                Rectangle {
+                    anchors.verticalCenter: parent.verticalCenter
+                    width: 26; height: 26; radius: 13
+                    color: dpBtn.activeState ? dpBtn.activeFill : "#18ffffff"
+                    border.width: 0.75
+                    border.color: dpBtn.activeState ? dpBtn.activeBorder : "#20ffffff"
+                    IslandIcon { anchors.centerIn: parent; width: 14; height: 14; iconName: dpBtn.iconName; tint: dpBtn.activeState ? dpBtn.accentHex : Style.textSecondary }
+                }
+                Text {
+                    anchors.verticalCenter: parent.verticalCenter
+                    width: Math.max(40, parent.width - 34)
+                    elide: Text.ElideRight
+                    text: dpBtn.labelText; textFormat: Text.PlainText
+                    color: dpBtn.activeState ? Style.textPrimary : Style.textBody
+                    font.family: Style.fontText; font.pixelSize: 12; font.weight: dpBtn.activeState ? Font.DemiBold : Font.Medium
+                }
+            }
+            Row {
+                visible: !dpBtn.badgeStyle
+                anchors.centerIn: parent; spacing: 6
+                Rectangle {
+                    visible: dpBtn.statusDotMode
+                    anchors.verticalCenter: parent.verticalCenter
+                    width: 6; height: 6; radius: 3
+                    color: dpBtn.activeState ? "#30d158" : "#44ffffff"
+                }
+                IslandIcon {
+                    visible: !dpBtn.statusDotMode && dpBtn.iconName !== ""
+                    anchors.verticalCenter: parent.verticalCenter; width: 13; height: 13
+                    iconName: dpBtn.iconName; tint: dpBtn.activeState ? dpBtn.accentHex : Style.textSecondary
+                }
+                Text {
+                    anchors.verticalCenter: parent.verticalCenter
+                    text: dpBtn.labelText; textFormat: Text.PlainText
+                    color: dpBtn.activeState ? Style.textPrimary : Style.textSecondary
+                    font.family: Style.fontText; font.pixelSize: 11; font.weight: Font.Medium
+                }
+            }
+        }
+    }
+    readonly property var inlineGroupsModel: {
+        const _lang = I18n.langCode(groupHost.rootItem);
+        void _lang;
+        return CCCatalog.inlineGroups(groupHost.groupOrderSetting, groupHost.hiddenGroupsSetting, groupHost.rootItem);
+    }
+    readonly property var activeEntry: {
+        const _lang = I18n.langCode(groupHost.rootItem);
+        void _lang;
+        return CCCatalog.entryById(groupHost.activeGroup, groupHost.rootItem);
+    }
 
     readonly property real activePaneHeight: headerRow.height + 12 + (
         activeGroup === "media" ? mediaPane.implicitHeight
@@ -332,6 +412,10 @@ Item {
         readonly property int screenPct: (groupHost.rootItem && groupHost.rootItem.brightness && groupHost.rootItem.brightness.available)
             ? Number(groupHost.rootItem.brightness.percent || 1) : 100
         readonly property bool kbdAvail: !!(groupHost.rootItem && groupHost.rootItem.keyboardBrightness && groupHost.rootItem.keyboardBrightness.available)
+        readonly property var dModes: displayTools.data || ({})
+        readonly property bool isDarkMode: dModes.darkMode === true
+        readonly property bool nightLightAvail: dModes.nightLightAvailable !== false
+        readonly property bool nightLightOn: dModes.nightLightEnabled === true || dModes.nightLightRunning === true
 
         Rectangle {
             width: parent.width
@@ -411,10 +495,11 @@ Item {
             }
         }
 
-        // Island Appearance & Glass Surface Toggles
+        // Apple Control Center Display Modes: Dark Mode, Night Shift, Per-App & Island Appearance
         Rectangle {
-            width: parent.width; height: 74; radius: Style.radiusCard; color: Style.fill
+            width: parent.width; height: dispAppearCol.implicitHeight + 24; radius: Style.radiusCard; color: Style.fill
             Column {
+                id: dispAppearCol
                 anchors.fill: parent; anchors.margins: 12; spacing: 8
                 Text {
                     text: I18n.t(groupHost.rootItem, "cc.section.appearance")
@@ -424,31 +509,87 @@ Item {
                 Row {
                     width: parent.width; spacing: 8
                     readonly property real colW: (width - 8) / 2
-                    QQC2.AbstractButton {
-                        id: glassBtn
-                        readonly property bool isOn: !groupHost.rootItem || typeof groupHost.rootItem.setting !== "function" || groupHost.rootItem.setting("glassEnabled", true) === true
-                        width: parent.colW; height: 30; padding: 0; hoverEnabled: true
-                        onClicked: if (groupHost.rootItem && typeof groupHost.rootItem.setSetting === "function") groupHost.rootItem.setSetting("glassEnabled", !glassBtn.isOn)
-                        background: Rectangle { radius: 10; color: glassBtn.isOn ? Style.goldFill : (glassBtn.hovered ? Style.fillHover : "#10ffffff") }
-                        contentItem: Item {
-                            Row { anchors.centerIn: parent; spacing: 6
-                                IslandIcon { anchors.verticalCenter: parent.verticalCenter; width: 13; height: 13; iconName: "sparkles"; tint: glassBtn.isOn ? Style.gold : Style.textSecondary }
-                                Text { anchors.verticalCenter: parent.verticalCenter; text: "Glass Blur"; textFormat: Text.PlainText; color: glassBtn.isOn ? Style.gold : Style.textSecondary; font.family: Style.fontText; font.pixelSize: 11; font.weight: Font.Medium }
+                    DisplayTogglePill {
+                        objectName: "ccDisplayDarkModeButton"
+                        width: parent.colW; height: 42
+                        badgeStyle: true
+                        iconName: displayPane.isDarkMode ? "moon" : "sun"
+                        labelText: I18n.t(groupHost.rootItem, displayPane.isDarkMode ? "cc.display.darkmode" : "cc.display.lightmode")
+                        activeState: displayPane.isDarkMode
+                        accentHex: "#64d2ff"
+                        activeFill: "#1c0a84ff"
+                        activeBorder: "#440a84ff"
+                        Accessible.name: labelText
+                        onClicked: displayTools.act("display_modes", "darkmode_toggle", "")
+                    }
+                    DisplayTogglePill {
+                        objectName: "ccDisplayNightLightButton"
+                        width: parent.colW; height: 42
+                        badgeStyle: true
+                        iconName: "nightlight"
+                        labelText: I18n.t(groupHost.rootItem, "cc.display.nightlight")
+                        activeState: displayPane.nightLightOn
+                        accentHex: "#ffb340"
+                        activeFill: "#20ff9f0a"
+                        activeBorder: "#48ff9f0a"
+                        enabled: displayPane.nightLightAvail
+                        Accessible.name: labelText
+                        onClicked: displayTools.act("display_modes", "nightlight_toggle", "")
+                    }
+                }
+                Row {
+                    width: parent.width; spacing: 8
+                    readonly property real colW: (width - 8) / 2
+                    DisplayTogglePill {
+                        objectName: "ccDisplayPerAppButton"
+                        width: parent.colW; height: 30
+                        iconName: "mixer"
+                        labelText: I18n.t(groupHost.rootItem, "cc.display.per_app")
+                        activeState: !!(groupHost.rootItem && groupHost.rootItem.appBrightness && groupHost.rootItem.appBrightness.currentHasAnyCustom)
+                        accentHex: "#ffb340"
+                        activeFill: "#1aff9f0a"
+                        activeBorder: "#3aff9f0a"
+                        onClicked: {
+                            if (groupHost.homeView && typeof groupHost.homeView.selectControlGroup === "function") {
+                                groupHost.homeView.selectControlGroup("home");
+                                if (groupHost.rootItem && groupHost.rootItem.appBrightness && typeof groupHost.rootItem.appBrightness.refreshOpenWindows === "function") {
+                                    groupHost.rootItem.appBrightness.refreshOpenWindows();
+                                }
+                                groupHost.homeView.openMenu = "brightness";
                             }
                         }
                     }
-                    QQC2.AbstractButton {
+                    DisplayTogglePill {
+                        objectName: "ccDisplayResetAllButton"
+                        width: parent.colW; height: 30
+                        iconName: "sun"
+                        labelText: I18n.t(groupHost.rootItem, "cc.display.reset_all")
+                        activeState: false
+                        onClicked: if (groupHost.rootItem && groupHost.rootItem.appBrightness && typeof groupHost.rootItem.appBrightness.resetAllToHundred === "function") groupHost.rootItem.appBrightness.resetAllToHundred()
+                    }
+                }
+                Row {
+                    width: parent.width; spacing: 8
+                    readonly property real colW: (width - 8) / 2
+                    DisplayTogglePill {
+                        id: glassBtn
+                        width: parent.colW; height: 28
+                        statusDotMode: true
+                        labelText: I18n.t(groupHost.rootItem, "cc.display.glass")
+                        activeState: !groupHost.rootItem || typeof groupHost.rootItem.setting !== "function" || groupHost.rootItem.setting("glassEnabled", true) === true
+                        activeFill: "#14ffffff"
+                        activeBorder: "#26ffffff"
+                        onClicked: if (groupHost.rootItem && typeof groupHost.rootItem.setSetting === "function") groupHost.rootItem.setSetting("glassEnabled", !activeState)
+                    }
+                    DisplayTogglePill {
                         id: outlineBtn
-                        readonly property bool isOn: !groupHost.rootItem || typeof groupHost.rootItem.setting !== "function" || groupHost.rootItem.setting("outlineEnabled", true) === true
-                        width: parent.colW; height: 30; padding: 0; hoverEnabled: true
-                        onClicked: if (groupHost.rootItem && typeof groupHost.rootItem.setSetting === "function") groupHost.rootItem.setSetting("outlineEnabled", !outlineBtn.isOn)
-                        background: Rectangle { radius: 10; color: outlineBtn.isOn ? Style.goldFill : (outlineBtn.hovered ? Style.fillHover : "#10ffffff") }
-                        contentItem: Item {
-                            Row { anchors.centerIn: parent; spacing: 6
-                                IslandIcon { anchors.verticalCenter: parent.verticalCenter; width: 13; height: 13; iconName: "device"; tint: outlineBtn.isOn ? Style.gold : Style.textSecondary }
-                                Text { anchors.verticalCenter: parent.verticalCenter; text: "Outline"; textFormat: Text.PlainText; color: outlineBtn.isOn ? Style.gold : Style.textSecondary; font.family: Style.fontText; font.pixelSize: 11; font.weight: Font.Medium }
-                            }
-                        }
+                        width: parent.colW; height: 28
+                        statusDotMode: true
+                        labelText: I18n.t(groupHost.rootItem, "cc.display.outline")
+                        activeState: !groupHost.rootItem || typeof groupHost.rootItem.setting !== "function" || groupHost.rootItem.setting("outlineEnabled", true) === true
+                        activeFill: "#14ffffff"
+                        activeBorder: "#26ffffff"
+                        onClicked: if (groupHost.rootItem && typeof groupHost.rootItem.setSetting === "function") groupHost.rootItem.setSetting("outlineEnabled", !activeState)
                     }
                 }
             }
