@@ -45,6 +45,9 @@ var tileCatalog = [
     { id: "mic_mute",      titleKey: "cc.tile.mic_mute",      fallback: "Mute Microphone",    icon: "mic-off" },
     { id: "gamemode",      titleKey: "cc.tile.gamemode",      fallback: "Game Mode",          icon: "gamepad" },
     { id: "screenshot",    titleKey: "cc.tile.screenshot",    fallback: "Screenshot",         icon: "camera" },
+    { id: "night_light",   titleKey: "cc.display.nightlight", fallback: "Night Shift",        icon: "nightlight" },
+    { id: "dark_mode",     titleKey: "cc.display.darkmode",   fallback: "Dark Mode",          icon: "moon" },
+    { id: "lock_screen",   titleKey: "cc.session.lock",       fallback: "Lock Screen",        icon: "lock" },
     { id: "volume",        titleKey: "cc.tile.volume",        fallback: "Volume Slider",      icon: "volume" },
     { id: "brightness",    titleKey: "cc.tile.brightness",    fallback: "Display Brightness", icon: "sun" },
     { id: "kb_brightness", titleKey: "cc.tile.kb_brightness", fallback: "Keyboard Backlight", icon: "keyboard-brightness" },
@@ -183,14 +186,67 @@ function moveGroupOrder(orderValue, id, delta) {
     return order.join(",");
 }
 
-function tilesForCustomizer(hiddenTilesValue, ctx) {
+var quickActionIds = [
+    "dnd",
+    "gamemode",
+    "keep_awake",
+    "mic_mute",
+    "recording",
+    "screenshot",
+    "night_light",
+    "dark_mode",
+    "lock_screen"
+];
+
+function parseTileUsage(usageJson) {
+    var out = {};
+    if (!usageJson) return out;
+    try {
+        var parsed = typeof usageJson === "string" ? JSON.parse(usageJson || "{}") : usageJson;
+        if (parsed && typeof parsed === "object" && !Array.isArray(parsed)) {
+            for (var k in parsed) {
+                var n = Number(parsed[k]);
+                if (n > 0 && isFinite(n)) out[k] = Math.floor(n);
+            }
+        }
+    } catch (e) {}
+    return out;
+}
+
+function recordTileUsage(usageJson, id) {
+    var key = String(id || "");
+    if (quickActionIds.indexOf(key) < 0) return String(usageJson || "{}");
+    var counts = parseTileUsage(usageJson);
+    counts[key] = (counts[key] || 0) + 1;
+    return JSON.stringify(counts);
+}
+
+function topQuickActionIds(hiddenTilesValue, usageJson, maxCount) {
     var hidden = parseSet(hiddenTilesValue);
+    var counts = parseTileUsage(usageJson);
+    var limit = Math.max(1, Number(maxCount) || 5);
+    var candidates = [];
+    for (var i = 0; i < quickActionIds.length; i++) {
+        var id = quickActionIds[i];
+        if (hidden[id] !== true) candidates.push({ id: id, count: counts[id] || 0, order: i });
+    }
+    candidates.sort(function(a, b) {
+        if (b.count !== a.count) return b.count - a.count;
+        return a.order - b.order;
+    });
+    return candidates.slice(0, limit).map(function(item) { return item.id; });
+}
+
+function tilesForCustomizer(hiddenTilesValue, ctx, usageJson) {
+    var hidden = parseSet(hiddenTilesValue);
+    var counts = parseTileUsage(usageJson);
     return tileCatalog.map(function(t) {
         return {
             id: t.id,
             title: ctx ? I18n.t(ctx, t.titleKey) : t.fallback,
             icon: t.icon,
-            visible: hidden[t.id] !== true
+            visible: hidden[t.id] !== true,
+            usageCount: counts[t.id] || 0
         };
     });
 }

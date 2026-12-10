@@ -417,6 +417,7 @@ Item {
                 labelText: I18n.t(groupHost.rootItem, "cc.session.lock")
                 activeState: false
                 onClicked: {
+                    if (groupHost.homeView && typeof groupHost.homeView.recordQuickTileTap === "function") groupHost.homeView.recordQuickTileTap("lock_screen");
                     if (groupHost.rootItem && typeof groupHost.rootItem.closeIsland === "function") groupHost.rootItem.closeIsland();
                     displayTools.act("display_modes", "lock_screen", "");
                 }
@@ -556,7 +557,10 @@ Item {
                         activeFill: "#1c0a84ff"
                         activeBorder: "#440a84ff"
                         Accessible.name: labelText
-                        onClicked: displayTools.act("display_modes", "darkmode_toggle", "")
+                        onClicked: {
+                            if (groupHost.homeView && typeof groupHost.homeView.recordQuickTileTap === "function") groupHost.homeView.recordQuickTileTap("dark_mode");
+                            displayTools.act("display_modes", "darkmode_toggle", "");
+                        }
                     }
                     DisplayTogglePill {
                         objectName: "ccDisplayNightLightButton"
@@ -570,7 +574,10 @@ Item {
                         activeBorder: "#48ff9f0a"
                         enabled: displayPane.nightLightAvail
                         Accessible.name: labelText
-                        onClicked: displayTools.act("display_modes", "nightlight_toggle", "")
+                        onClicked: {
+                            if (groupHost.homeView && typeof groupHost.homeView.recordQuickTileTap === "function") groupHost.homeView.recordQuickTileTap("night_light");
+                            displayTools.act("display_modes", "nightlight_toggle", "");
+                        }
                     }
                 }
                 Row {

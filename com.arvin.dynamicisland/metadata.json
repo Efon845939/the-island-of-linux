@@ -3,7 +3,7 @@
     "Id": "com.arvin.dynamicisland",
     "Name": "Dynamic Island",
     "Description": "Linux island with media, system monitoring, package tools and notifications",
-    "Version": "1.1.1",
+    "Version": "1.1.2",
     "License": "GPL-3.0-or-later",
     "Authors": [
       {

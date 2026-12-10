@@ -4,6 +4,17 @@ All notable changes to **The Island of Linux** are documented in this file.
 
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and releases adhere to semantic versioning where practical alongside upstream KDE Plasma 6 releases.
 
+## [1.1.2] — 2026-12-10
+
+### Changed
+- **Detached External Control Center Companion Capsule (`IslandScene.qml`, `ControlCenterSideRail.qml`, `plugin.cpp`, `IslandWindow.qml`):** Moved the Control Center sidebar out of the main island surface into a separate glass wing capsule floating `10px` beside the right edge of the island, with dual-contour KWin blur, background contrast, and pointer input mask (`secondaryRect` / `secondaryRadius`) in `libislandglass.so`.
+- **Spacious Un-Squished Rail Buttons (`ControlCenterSideRail.qml`):** Widened the detached rail to `62px`, gave domain navigation icons plus `Customize` and `Settings` spacious `42x34px` stacked pills (`Column` instead of side-by-side slivers), and snapped the navigation `Flickable` height to integer button slots so no icon is clipped vertically on shorter tabs.
+- **Usage-Ranked Max-5 Home Quick Actions (`HomeView.qml`, `ControlCenterCatalog.js`, `ControlCenterGroups.qml`, `ControlCenterCustomizer.qml`, `main.xml`):** Capped the Home bottom quick-action strip at **5** controls (`topQuickActionIds`), persisted click counts in `ccTileUsage` (`recordTileUsage` across Home plus Display/Connectivity actions such as `night_light`, `dark_mode`, and `lock_screen`), automatically sorted/promoted top-used actions, and displayed tap counts (`×N`) in the Customizer.
+
+### Fixed
+- **Header System Telemetry Spacing (`HomeView.qml`):** Tightened compact meter spacing (`spacingPx` / divisor) so `CPU / RAM / GPU / VRAM` never collide with the clock at `480px` width and `135%` font scale (`wifi_menu_test.py`).
+- **Nixpkgs Strict Attribute Compliance (`nix/package.nix`, `packaging/nixos/`):** Enabled `__structuredAttrs = true;` to satisfy `nixpkgs-vet` (`NPV-166`).
+
 ## [1.1.1] — 2026-12-10
 
 ### Fixed

@@ -30,10 +30,10 @@ if not args.sdk and not qt.is_dir():
             res = subprocess.run([pkg_cfg, '--cflags', mod], capture_output=True, text=True, check=False)
             if res.returncode == 0 and res.stdout.strip():
                 flags.extend(shlex.split(res.stdout))
-    for var in ('NIX_CFLAGS_COMPILE', 'CXXFLAGS'):
-        extra = os.environ.get(var, '').strip()
-        if extra:
-            flags.extend(shlex.split(extra))
+for var in ('NIX_CFLAGS_COMPILE', 'CXXFLAGS'):
+    extra = os.environ.get(var, '').strip()
+    if extra:
+        flags.extend(shlex.split(extra))
 moc_candidates = [
     root / 'usr/lib64/qt6/libexec/moc',
     root / 'usr/lib/qt6/moc',

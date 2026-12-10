@@ -27,6 +27,7 @@ Item {
     property string _localGroupOrder: CCCatalog.defaultGroupOrderString
     property string _localHiddenGroups: ""
     property string _localHiddenTiles: ""
+    property string _localTileUsage: "{}"
     function _readCcSetting(key, localVal, fallback) {
         const _ = home._ccRev;
         if (rootItem && typeof rootItem.setting === "function") {
@@ -40,6 +41,7 @@ Item {
         if (key === "ccGroupOrder") home._localGroupOrder = s;
         else if (key === "ccHiddenGroups") home._localHiddenGroups = s;
         else if (key === "ccHiddenTiles") home._localHiddenTiles = s;
+        else if (key === "ccTileUsage") home._localTileUsage = s;
         if (rootItem && typeof rootItem.setSetting === "function") rootItem.setSetting(key, s);
         if (rootItem && rootItem.ccRevision !== undefined) rootItem.ccRevision += 1;
         home._ccRev += 1;
@@ -47,6 +49,11 @@ Item {
     readonly property string ccGroupOrder: _readCcSetting("ccGroupOrder", home._localGroupOrder, CCCatalog.defaultGroupOrderString)
     readonly property string ccHiddenGroups: _readCcSetting("ccHiddenGroups", home._localHiddenGroups, "")
     readonly property string ccHiddenTiles: _readCcSetting("ccHiddenTiles", home._localHiddenTiles, "")
+    readonly property string ccTileUsage: _readCcSetting("ccTileUsage", home._localTileUsage, "{}")
+    function recordQuickTileTap(id) {
+        const nextJson = CCCatalog.recordTileUsage(home.ccTileUsage, id);
+        home._writeCcSetting("ccTileUsage", nextJson);
+    }
     readonly property var ccVisibleGroups: {
         const _lang = I18n.langCode(home.rootItem);
         void _lang;
@@ -687,7 +694,13 @@ Item {
         target: home.rootItem
         function onIslandVisibleChanged() {
             if (home.rootItem.islandVisible && home.rootItem.refreshRadios) home.rootItem.refreshRadios();
-            if (home.rootItem.islandVisible) { home.readMenu("power"); home.refreshPowerState(); }
+            if (home.rootItem.islandVisible) {
+                home.readMenu("power"); home.refreshPowerState();
+                const curTop = CCCatalog.topQuickActionIds(home.ccHiddenTiles, home.ccTileUsage, 5);
+                if ((curTop.indexOf("night_light") >= 0 || curTop.indexOf("dark_mode") >= 0) && !displayModeTools.busy) {
+                    displayModeTools.refresh("display_modes");
+                }
+            }
             if (!home.rootItem.islandVisible) home.openMenu = "";
         }
     }
@@ -722,6 +735,7 @@ Item {
     Native.LinuxTools { id: lowPowerTools; helper: home.helper }
     Native.LinuxTools { id: speedTools; helper: home.helper }
     Native.LinuxTools { id: captureTools; helper: home.helper }
+    Native.LinuxTools { id: displayModeTools; helper: home.helper }
     property var speedMap: ({})
     function mergeSpeedMap(speeds) {
         if (!speeds || typeof speeds !== "object") return;
@@ -1387,12 +1401,12 @@ Item {
             property color activeHoverColor: Style.goldFillHover
             property color activeBorderColor: "#42ffffff"
             property string mutedIconColor: "#d0d0d6"
-            Layout.fillWidth: true; Layout.preferredWidth: 0; Layout.preferredHeight: 38
+            Layout.fillWidth: true; Layout.preferredWidth: 0; Layout.preferredHeight: 40
             padding: 0; hoverEnabled: true
             scale: down ? 0.955 : 1.0
             Behavior on scale { enabled: !rootItem.reduceMotion; SpringAnimation { spring: 5.5; damping: 0.8 } }
             background: Rectangle {
-                radius: 13
+                radius: 14
                 color: tilePill.activeState
                     ? (tilePill.down || tilePill.hovered ? tilePill.activeHoverColor : tilePill.activeFillColor)
                     : (tilePill.down ? Style.fillPress : tilePill.hovered ? "#1effffff" : "#11ffffff")
@@ -1404,7 +1418,7 @@ Item {
             contentItem: Item {
                 IslandIcon {
                     anchors.centerIn: parent
-                    width: 17; height: 17
+                    width: 18; height: 18
                     iconName: tilePill.iconName
                     tint: tilePill.activeState ? tilePill.activeTint : (tilePill.hovered ? "#ffffff" : tilePill.mutedIconColor)
                 }
@@ -1413,57 +1427,104 @@ Item {
         RowLayout {
             id: ccQuickPillsRow
             objectName: "ccQuickPillsRow"
-            readonly property bool showDnd: home.tileVisible("dnd")
-            readonly property bool showGame: home.tileVisible("gamemode")
-            readonly property bool showAwake: home.tileVisible("keep_awake")
-            readonly property bool showMic: home.tileVisible("mic_mute")
-            readonly property bool showRec: home.tileVisible("recording")
-            readonly property bool showShot: home.tileVisible("screenshot")
+            readonly property var topActions: CCCatalog.topQuickActionIds(home.ccHiddenTiles, home.ccTileUsage, 5)
             readonly property bool keepAwakeActive: !!(rootItem && rootItem.powerControls && rootItem.powerControls.inhibition && rootItem.powerControls.inhibition.isManuallyInhibited)
                 || !!(powerTools.data && powerTools.data.blocked === true)
             readonly property bool micMutedNow: !!(rootItem && rootItem.audio && rootItem.audio.micMuted === true)
-            visible: home.ccExpanded && !home.displayedCustomize && home.displayedGroup === "home" && (showDnd || showGame || showAwake || showMic || showRec || showShot)
-            Layout.fillWidth: true
-            Layout.preferredHeight: visible ? 38 : 0
-            spacing: 8
-            CcTilePill {
-                id: ccDndBtn
-                objectName: "ccDndButton"
-                visible: ccQuickPillsRow.showDnd
-                iconName: "bell-off"
-                activeState: !!(rootItem && rootItem.dnd === true)
-                activeTint: "#c4b5fd"
-                activeFillColor: "#268b5cf6"
-                activeHoverColor: "#388b5cf6"
-                activeBorderColor: "#54a78bfa"
-                Accessible.name: I18n.t(rootItem, "cc.tile.dnd")
-                onClicked: if (rootItem && typeof rootItem.toggleDnd === "function") rootItem.toggleDnd()
+            readonly property var dModes: displayModeTools.data || ({})
+            readonly property bool darkModeOn: dModes.darkMode === true
+            readonly property bool nightLightOn: dModes.nightLightEnabled === true || dModes.nightLightRunning === true
+            readonly property bool nightLightAvail: dModes.nightLightAvailable !== false
+            function tileObjectName(id) {
+                if (id === "dnd") return "ccDndButton";
+                if (id === "gamemode") return "ccGameModeButton";
+                if (id === "keep_awake") return "ccKeepAwakeButton";
+                if (id === "mic_mute") return "ccMicMuteButton";
+                if (id === "recording") return "ccQuickRecordButton";
+                if (id === "screenshot") return "ccScreenshotButton";
+                if (id === "night_light") return "ccNightLightButton";
+                if (id === "dark_mode") return "ccDarkModeButton";
+                if (id === "lock_screen") return "ccLockScreenButton";
+                return "ccQuickTile_" + id;
             }
-            CcTilePill {
-                id: ccGameBtn
-                objectName: "ccGameModeButton"
-                visible: ccQuickPillsRow.showGame
-                iconName: "gamepad"
-                activeState: !!(rootItem && (rootItem.manualGameMode === true || rootItem.gameContextActive === true))
-                activeTint: "#30d158"
-                activeFillColor: "#2230d158"
-                activeHoverColor: "#3430d158"
-                activeBorderColor: "#5030d158"
-                Accessible.name: I18n.t(rootItem, "cc.tile.gamemode")
-                onClicked: if (rootItem && rootItem.manualGameMode !== undefined) rootItem.manualGameMode = !(rootItem.manualGameMode === true)
+            function tileIcon(id) {
+                if (id === "dnd") return "bell-off";
+                if (id === "gamemode") return "gamepad";
+                if (id === "keep_awake") return "coffee";
+                if (id === "mic_mute") return micMutedNow ? "mic-off" : "mic";
+                if (id === "recording") return "record";
+                if (id === "screenshot") return "camera";
+                if (id === "night_light") return "nightlight";
+                if (id === "dark_mode") return darkModeOn ? "moon" : "sun";
+                if (id === "lock_screen") return "lock";
+                return "grid";
             }
-            CcTilePill {
-                id: ccKeepAwakeBtn
-                objectName: "ccKeepAwakeButton"
-                visible: ccQuickPillsRow.showAwake
-                iconName: "coffee"
-                activeState: ccQuickPillsRow.keepAwakeActive
-                activeTint: "#ffb340"
-                activeFillColor: "#24ff9f0a"
-                activeHoverColor: "#36ff9f0a"
-                activeBorderColor: "#52ff9f0a"
-                Accessible.name: I18n.t(rootItem, "cc.tile.keep_awake")
-                onClicked: {
+            function tileActive(id) {
+                if (id === "dnd") return !!(rootItem && rootItem.dnd === true);
+                if (id === "gamemode") return !!(rootItem && (rootItem.manualGameMode === true || rootItem.gameContextActive === true));
+                if (id === "keep_awake") return keepAwakeActive;
+                if (id === "mic_mute") return micMutedNow;
+                if (id === "recording") return !!(rootItem && (rootItem.screenRecording === true || rootItem.meetingRecordingActive === true));
+                if (id === "night_light") return nightLightOn;
+                if (id === "dark_mode") return darkModeOn;
+                return false;
+            }
+            function tileEnabled(id) {
+                if (id === "mic_mute") return !!(rootItem && rootItem.audio && (rootItem.audio.micAvailable === true || typeof rootItem.audio.toggleMicMute === "function"));
+                if (id === "night_light") return nightLightAvail;
+                return true;
+            }
+            function tileLabel(id) {
+                if (id === "dnd") return I18n.t(rootItem, "cc.tile.dnd");
+                if (id === "gamemode") return I18n.t(rootItem, "cc.tile.gamemode");
+                if (id === "keep_awake") return I18n.t(rootItem, "cc.tile.keep_awake");
+                if (id === "mic_mute") return I18n.t(rootItem, "cc.tile.mic_mute");
+                if (id === "recording") return I18n.t(rootItem, "home.record");
+                if (id === "screenshot") return I18n.t(rootItem, "cc.tile.screenshot");
+                if (id === "night_light") return I18n.t(rootItem, "cc.display.nightlight");
+                if (id === "dark_mode") return I18n.t(rootItem, darkModeOn ? "cc.display.darkmode" : "cc.display.lightmode");
+                if (id === "lock_screen") return I18n.t(rootItem, "cc.session.lock");
+                return id;
+            }
+            function tileTint(id) {
+                if (id === "dnd") return "#c4b5fd";
+                if (id === "gamemode") return "#30d158";
+                if (id === "keep_awake" || id === "night_light") return "#ffb340";
+                if (id === "mic_mute" || id === "recording") return "#ff6961";
+                if (id === "dark_mode") return "#64d2ff";
+                return Style.gold;
+            }
+            function tileFill(id) {
+                if (id === "dnd") return "#268b5cf6";
+                if (id === "gamemode") return "#2230d158";
+                if (id === "keep_awake" || id === "night_light") return "#24ff9f0a";
+                if (id === "mic_mute" || id === "recording") return "#2ae0524a";
+                if (id === "dark_mode") return "#1c0a84ff";
+                return Style.goldFill;
+            }
+            function tileHover(id) {
+                if (id === "dnd") return "#388b5cf6";
+                if (id === "gamemode") return "#3430d158";
+                if (id === "keep_awake" || id === "night_light") return "#36ff9f0a";
+                if (id === "mic_mute" || id === "recording") return "#40e0524a";
+                if (id === "dark_mode") return "#2e0a84ff";
+                return Style.goldFillHover;
+            }
+            function tileBorder(id) {
+                if (id === "dnd") return "#54a78bfa";
+                if (id === "gamemode") return "#5030d158";
+                if (id === "keep_awake" || id === "night_light") return "#52ff9f0a";
+                if (id === "mic_mute" || id === "recording") return "#54e0524a";
+                if (id === "dark_mode") return "#440a84ff";
+                return "#42ffffff";
+            }
+            function triggerTile(id) {
+                home.recordQuickTileTap(id);
+                if (id === "dnd") {
+                    if (rootItem && typeof rootItem.toggleDnd === "function") rootItem.toggleDnd();
+                } else if (id === "gamemode") {
+                    if (rootItem && rootItem.manualGameMode !== undefined) rootItem.manualGameMode = !(rootItem.manualGameMode === true);
+                } else if (id === "keep_awake") {
                     const nextOn = !ccQuickPillsRow.keepAwakeActive;
                     if (rootItem && rootItem.powerControls && rootItem.powerControls.inhibition) {
                         if (nextOn) rootItem.powerControls.inhibition.inhibit(I18n.t(rootItem, "cc.power.inhibit_reason"));
@@ -1471,48 +1532,41 @@ Item {
                     } else {
                         powerTools.act("powermenu", "inhibit", nextOn ? "on" : "off");
                     }
-                }
-            }
-            CcTilePill {
-                id: ccMicMuteBtn
-                objectName: "ccMicMuteButton"
-                visible: ccQuickPillsRow.showMic
-                iconName: ccQuickPillsRow.micMutedNow ? "mic-off" : "mic"
-                activeState: ccQuickPillsRow.micMutedNow
-                activeTint: "#ff6961"
-                activeFillColor: "#28e0524a"
-                activeHoverColor: "#3ee0524a"
-                activeBorderColor: "#52e0524a"
-                enabled: !!(rootItem && rootItem.audio && (rootItem.audio.micAvailable === true || typeof rootItem.audio.toggleMicMute === "function"))
-                Accessible.name: I18n.t(rootItem, "cc.tile.mic_mute")
-                onClicked: if (rootItem && rootItem.audio && typeof rootItem.audio.toggleMicMute === "function") rootItem.audio.toggleMicMute()
-            }
-            CcTilePill {
-                id: ccRecBtn
-                objectName: "ccQuickRecordButton"
-                visible: ccQuickPillsRow.showRec
-                iconName: "record"
-                activeState: !!(rootItem && (rootItem.screenRecording === true || rootItem.meetingRecordingActive === true))
-                activeTint: "#ff6961"
-                activeFillColor: "#2ae0524a"
-                activeHoverColor: "#40e0524a"
-                activeBorderColor: "#55e0524a"
-                Accessible.name: I18n.t(rootItem, "home.record")
-                onClicked: {
+                } else if (id === "mic_mute") {
+                    if (rootItem && rootItem.audio && typeof rootItem.audio.toggleMicMute === "function") rootItem.audio.toggleMicMute();
+                } else if (id === "recording") {
                     if (rootItem && typeof rootItem.triggerWindowRecord === "function") rootItem.triggerWindowRecord();
                     else if (rootItem) rootItem.activeTab = 6;
-                }
-            }
-            CcTilePill {
-                id: ccScreenshotBtn
-                objectName: "ccScreenshotButton"
-                visible: ccQuickPillsRow.showShot
-                iconName: "camera"
-                activeState: false
-                Accessible.name: I18n.t(rootItem, "cc.tile.screenshot")
-                onClicked: {
+                } else if (id === "screenshot") {
                     if (rootItem && typeof rootItem.closeIsland === "function") rootItem.closeIsland();
                     captureTools.act("capture", "screenshot", "");
+                } else if (id === "night_light") {
+                    displayModeTools.act("display_modes", "nightlight_toggle", "");
+                } else if (id === "dark_mode") {
+                    displayModeTools.act("display_modes", "darkmode_toggle", "");
+                } else if (id === "lock_screen") {
+                    if (rootItem && typeof rootItem.closeIsland === "function") rootItem.closeIsland();
+                    displayModeTools.act("display_modes", "lock_screen", "");
+                }
+            }
+            visible: home.ccExpanded && !home.displayedCustomize && home.displayedGroup === "home" && topActions.length > 0 && rootItem.setting("showQuickControls", true)
+            Layout.fillWidth: true
+            Layout.preferredHeight: visible ? 40 : 0
+            spacing: 10
+            Repeater {
+                model: ccQuickPillsRow.topActions
+                delegate: CcTilePill {
+                    required property string modelData
+                    objectName: ccQuickPillsRow.tileObjectName(modelData)
+                    iconName: ccQuickPillsRow.tileIcon(modelData)
+                    activeState: ccQuickPillsRow.tileActive(modelData)
+                    activeTint: ccQuickPillsRow.tileTint(modelData)
+                    activeFillColor: ccQuickPillsRow.tileFill(modelData)
+                    activeHoverColor: ccQuickPillsRow.tileHover(modelData)
+                    activeBorderColor: ccQuickPillsRow.tileBorder(modelData)
+                    enabled: ccQuickPillsRow.tileEnabled(modelData)
+                    Accessible.name: ccQuickPillsRow.tileLabel(modelData)
+                    onClicked: ccQuickPillsRow.triggerTile(modelData)
                 }
             }
         }
@@ -1903,11 +1957,13 @@ Item {
                             groupOrderSetting: home.ccGroupOrder
                             hiddenGroupsSetting: home.ccHiddenGroups
                             hiddenTilesSetting: home.ccHiddenTiles
+                            tileUsageSetting: home.ccTileUsage
                             onWriteSetting: (key, val) => home._writeCcSetting(key, val)
                             onResetAll: {
                                 home._writeCcSetting("ccGroupOrder", CCCatalog.defaultGroupOrderString);
                                 home._writeCcSetting("ccHiddenGroups", "");
                                 home._writeCcSetting("ccHiddenTiles", "");
+                                home._writeCcSetting("ccTileUsage", "{}");
                             }
                             onDoneRequested: home.toggleCustomizeMode()
                         }
@@ -1938,11 +1994,11 @@ Item {
                     anchors.rightMargin: 2
                     y: header.y + Math.max(0, headerRight.y + tileRow.y - height - 5)
                     readonly property real availW: Math.max(120, mainArea.width - headerLeft.implicitWidth - 10)
-                    readonly property int spacingPx: availW < 240 ? 6 : 9
+                    readonly property int spacingPx: availW < 205 ? 4 : availW < 240 ? 6 : 9
                     spacing: spacingPx
                     readonly property int rawPx: Math.max(8, Style.px(9.5, rootItem.setting("fontScale", 115)))
                     // Fit all 4 side-by-side percentage labels into availW with zero binding dependency on own implicitWidth.
-                    readonly property int meterPx: Math.max(8, Math.min(rawPx, Math.floor((availW - 3 * spacingPx) / 17.5)))
+                    readonly property int meterPx: Math.max(7, Math.min(rawPx, Math.floor((availW - 3 * spacingPx) / 20.5)))
                     opacity: meterHover.hovered ? 1.0 : 0.88
                     scale: meterTap.pressed ? 0.96 : 1.0
                     Behavior on scale { enabled: !rootItem.reduceMotion; SpringAnimation { spring: 5; damping: 0.85 } }

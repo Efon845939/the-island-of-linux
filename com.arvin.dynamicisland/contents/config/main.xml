@@ -501,5 +501,9 @@
       <label>Hidden Control Center home tiles (comma-separated)</label>
       <default></default>
     </entry>
+    <entry name="ccTileUsage" type="String">
+      <label>Control Center quick tile tap frequency map (JSON)</label>
+      <default>{}</default>
+    </entry>
   </group>
 </kcfg>

@@ -34,8 +34,10 @@ Item {
         return _cw * islandScale;
     }
     readonly property bool sidebarVisible: !indicatorOnly && !alertOnly && !(scene.shownTab === 9 && rootItem && rootItem.metaOpened === true) && (!rootItem || rootItem.controlCenterExpanded === undefined ? true : rootItem.controlCenterExpanded === true)
-    readonly property real ccSideExtra: sidebarVisible ? 74 : 0
-    readonly property real expandedWidth: indicatorOnly ? 320 : alertOnly ? (alertWebPreview ? (gameAlertMode ? 404 : 480) : compactGameAlert ? 208 : (gameAlertMode ? 320 : (alertExpanded ? 460 : 370))) : (rootItem.expandedWidth + ccSideExtra)
+    readonly property real ccSideGap: 10
+    readonly property real ccSideWidth: 62
+    readonly property real ccSideExtra: 0
+    readonly property real expandedWidth: indicatorOnly ? 320 : alertOnly ? (alertWebPreview ? (gameAlertMode ? 404 : 480) : compactGameAlert ? 208 : (gameAlertMode ? 320 : (alertExpanded ? 460 : 370))) : rootItem.expandedWidth
     readonly property real reveal: phase
     signal collapsed()
     signal closeRequested()
@@ -50,7 +52,7 @@ Item {
     readonly property int tallestPage: 594 + Math.max(0, openHeightExtra)
     // Added to every page's height in the opened island (settings: "Açık ada yüksekliği").
     readonly property int openHeightExtra: Math.max(-30, Math.min(200, Number(rootItem.setting("openHeightExtra",0)) || 0))
-    function reserveForIsland() { reserveWidth = Math.max(760, rootItem.expandedWidth + 104); reserveHeight = Math.max(660, gameHeight, homeHeight + 240, notifHeight, weatherHeight, railMinHeight) + 212 + Math.max(pillInset, openInset); }
+    function reserveForIsland() { reserveWidth = Math.max(820, rootItem.expandedWidth + (ccSideGap + ccSideWidth + 32) * 2); reserveHeight = Math.max(660, gameHeight, homeHeight + 240, notifHeight, weatherHeight, railMinHeight) + 212 + Math.max(pillInset, openInset); }
     function reserveForAlert() {
         const gameSide = !!rootItem && rootItem.gameContextActive === true && Number(rootItem.gestureStage || 0) < 2;
         const outW = (rootItem && rootItem.contextState && rootItem.contextState.outputValid && rootItem.contextState.outputRect.width > 0)
@@ -157,6 +159,24 @@ Item {
     // islandScale: the surface is scaled from its top centre; the window and the blur rect use the scaled size.
     readonly property real islandScale: rootItem.islandScale || 1
     readonly property rect surfaceRect: Qt.rect(surface.x + surface.width * (1 - islandScale) / 2, surface.y, surface.width * islandScale, surface.height * islandScale)
+    readonly property real surfaceVisualRight: surface.x + surface.width * (1 - islandScale) / 2 + surface.width * islandScale
+    readonly property real railRadius: Math.min(ccSideWidth / 2, Math.max(20, Math.round(surfaceRadius * 0.62)))
+    readonly property rect railSurfaceRect: (sideRailSurface.visible && sideRailSurface.width > 1 && sideRailSurface.height > 1)
+        ? Qt.rect(
+            sideRailSurface.x + sideRailSurface.width * (1 - islandScale) / 2,
+            sideRailSurface.y,
+            sideRailSurface.width * islandScale,
+            sideRailSurface.height * islandScale)
+        : Qt.rect(0, 0, 0, 0)
+    // Combined visual bounds covering both the main island and the detached external side capsule (used by preview/tools).
+    readonly property rect combinedVisualRect: (railSurfaceRect.width > 0 && railSurfaceRect.height > 0)
+        ? Qt.rect(
+            Math.min(surfaceRect.x, railSurfaceRect.x),
+            Math.min(surfaceRect.y, railSurfaceRect.y),
+            Math.max(surfaceRect.x + surfaceRect.width, railSurfaceRect.x + railSurfaceRect.width) - Math.min(surfaceRect.x, railSurfaceRect.x),
+            Math.max(surfaceRect.y + surfaceRect.height, railSurfaceRect.y + railSurfaceRect.height) - Math.min(surfaceRect.y, railSurfaceRect.y))
+        : surfaceRect
+    function notifyPointerState() { scene.pointerChanged(mainSurfaceHover.hovered || (sideRailSurface.visible && railHover.hovered)); }
     property bool nativeGlass: false
     // The island floats below the screen edge with four equal corners: a capsule at the start of the reveal,
     // growing to the configured radius as it opens. Passive banners keep the pill radius.
@@ -304,8 +324,8 @@ Item {
         }
         return 336 + Math.max(0, -openHeightExtra);
     }
-    readonly property real railTopBottomPad: Math.max(18, Math.round(expandedRadius * 0.40))
-    readonly property real railMinHeight: scene.sidebarVisible ? Math.ceil(sideRail.minRequiredHeight + railTopBottomPad * 2) : 0
+    readonly property real railTopBottomPad: 0
+    readonly property real railMinHeight: scene.sidebarVisible ? Math.ceil(sideRail.minRequiredHeight) : 0
     readonly property real rawTabHeight: rootItem.activeTab === -1 ? Math.max(110,homeHeight)
         : rootItem.activeTab === 0 ? 380 : rootItem.activeTab === 1 ? notifHeight
         : rootItem.activeTab === 10 ? gameHeight
@@ -438,7 +458,7 @@ Item {
         // Keep the full island surface opaque through close handoff; MediaContextWindow renders above it on
         // desktop, so crossfading two Wayland windows produces alpha washout and FBO layer.enabled flicker.
         opacity: 1
-        HoverHandler { onHoveredChanged: scene.pointerChanged(hovered) }
+        HoverHandler { id: mainSurfaceHover; onHoveredChanged: scene.notifyPointerState() }
         solid: scene.alertOnly || scene.indicatorOnly
         // On normal desktop a banner click opens its application; during a game expand the notification in-place.
         TapHandler {
@@ -1054,9 +1074,9 @@ Item {
             Item {
                 id: mainContentPane
                 anchors.left: parent.left
-                anchors.leftMargin: 28
-                anchors.right: sideRailHost.visible ? sideRailHost.left : parent.right
-                anchors.rightMargin: sideRailHost.visible ? 0 : 28
+                anchors.leftMargin: 24
+                anchors.right: parent.right
+                anchors.rightMargin: 24
                 anchors.top: parent.top
                 anchors.topMargin: 16
                 anchors.bottom: parent.bottom
@@ -1102,60 +1122,6 @@ Item {
                     }
                 }
             }
-
-            Item {
-                id: sideRailHost
-                objectName: "sideRailHost"
-                visible: scene.sidebarVisible
-                anchors.top: parent.top
-                anchors.topMargin: scene.railTopBottomPad
-                anchors.bottom: parent.bottom
-                anchors.bottomMargin: scene.railTopBottomPad
-                anchors.right: parent.right
-                anchors.rightMargin: Math.max(16, Math.round(scene.expandedRadius * 0.34))
-                width: visible ? 64 : 0
-
-                ControlCenterSideRail {
-                    id: sideRail
-                    anchors.top: parent.top
-                    anchors.bottom: parent.bottom
-                    anchors.right: parent.right
-                    width: 50
-                    outerCornerRadius: scene.expandedRadius
-                    rootItem: scene.rootItem
-                    activeGroup: (rootItem && rootItem.controlCenterGroup !== undefined) ? String(rootItem.controlCenterGroup) : content.localCcGroup
-                    activeTab: scene.wantedTab
-                    customizeMode: (rootItem && rootItem.controlCenterCustomize !== undefined) ? (rootItem.controlCenterCustomize === true) : content.localCcCustomize
-                    groupOrderSetting: content.effectiveGroupOrder
-                    hiddenGroupsSetting: content.effectiveHiddenGroups
-                    onGroupSelected: (groupId, tabId) => {
-                        content.localCcCustomize = false;
-                        if (typeof rootItem.selectSidebarEntry === "function") {
-                            rootItem.selectSidebarEntry(groupId, tabId);
-                            return;
-                        }
-                        if (rootItem && rootItem.controlCenterCustomize !== undefined) rootItem.controlCenterCustomize = false;
-                        if (tabId >= 0) {
-                            content.localCcGroup = groupId;
-                            if (rootItem && rootItem.controlCenterGroup !== undefined) rootItem.controlCenterGroup = groupId;
-                            rootItem.activeTab = tabId;
-                        } else {
-                            content.localCcGroup = String(groupId || "home");
-                            if (rootItem && rootItem.controlCenterGroup !== undefined) rootItem.controlCenterGroup = String(groupId || "home");
-                            rootItem.activeTab = -1;
-                        }
-                    }
-                    onCustomizeToggled: {
-                        if (typeof rootItem.toggleControlCenterCustomize === "function") {
-                            rootItem.toggleControlCenterCustomize();
-                            return;
-                        }
-                        content.localCcCustomize = !content.localCcCustomize;
-                        if (rootItem && rootItem.controlCenterCustomize !== undefined) rootItem.controlCenterCustomize = content.localCcCustomize;
-                        if (rootItem.activeTab !== -1) rootItem.activeTab = -1;
-                    }
-                }
-            }
         }
         Rectangle {
             objectName: "pillFaceLayer"
@@ -1171,6 +1137,69 @@ Item {
                 width: rootItem.compactWidth; height: rootItem.compactHeight
                 anchors.horizontalCenter: parent.horizontalCenter
                 y: Math.round(Math.max(0, Math.min(8, (parent.height - height) / 2)))
+            }
+        }
+    }
+    // External detached companion sidebar capsule floating outside beside the main island.
+    GlassSurface {
+        id: sideRailSurface
+        objectName: "ccSideRailCard"
+        visible: scene.sidebarVisible && scene.fullIsland && scene.contentFade > 0.01 && height > 20
+        opacity: scene.sidebarVisible ? scene.contentFade : 0
+        scale: scene.islandScale
+        transformOrigin: Item.Top
+        width: scene.ccSideWidth
+        height: Math.min(Math.max(sideRail.minRequiredHeight, surface.height), Math.max(sideRail.minRequiredHeight, sideRail.idealCardHeight))
+        x: Math.round(scene.surfaceVisualRight + (scene.ccSideGap * scene.contentFade - (1 - scene.contentFade) * 14) * scene.islandScale - width * (1 - scene.islandScale) / 2)
+        y: Math.round(surface.y + Math.max(0, (surface.height - height) / 2) * scene.islandScale)
+        z: surface.z + 2
+        radius: scene.railRadius
+        topCornerRadius: radius
+        bottomCornerRadius: radius
+        solid: surface.solid
+        fillOpacity: surface.fillOpacity
+        outlineEnabled: rootItem.setting("outlineEnabled", true)
+        highlighted: true
+        glassStart: surface.glassStart
+        glassOpenness: surface.glassOpenness
+        clip: false
+
+        HoverHandler { id: railHover; onHoveredChanged: scene.notifyPointerState() }
+
+        ControlCenterSideRail {
+            id: sideRail
+            anchors.fill: parent
+            rootItem: scene.rootItem
+            activeGroup: (rootItem && rootItem.controlCenterGroup !== undefined) ? String(rootItem.controlCenterGroup) : content.localCcGroup
+            activeTab: scene.wantedTab
+            customizeMode: (rootItem && rootItem.controlCenterCustomize !== undefined) ? (rootItem.controlCenterCustomize === true) : content.localCcCustomize
+            groupOrderSetting: content.effectiveGroupOrder
+            hiddenGroupsSetting: content.effectiveHiddenGroups
+            onGroupSelected: (groupId, tabId) => {
+                content.localCcCustomize = false;
+                if (typeof rootItem.selectSidebarEntry === "function") {
+                    rootItem.selectSidebarEntry(groupId, tabId);
+                    return;
+                }
+                if (rootItem && rootItem.controlCenterCustomize !== undefined) rootItem.controlCenterCustomize = false;
+                if (tabId >= 0) {
+                    content.localCcGroup = groupId;
+                    if (rootItem && rootItem.controlCenterGroup !== undefined) rootItem.controlCenterGroup = groupId;
+                    rootItem.activeTab = tabId;
+                } else {
+                    content.localCcGroup = String(groupId || "home");
+                    if (rootItem && rootItem.controlCenterGroup !== undefined) rootItem.controlCenterGroup = String(groupId || "home");
+                    rootItem.activeTab = -1;
+                }
+            }
+            onCustomizeToggled: {
+                if (typeof rootItem.toggleControlCenterCustomize === "function") {
+                    rootItem.toggleControlCenterCustomize();
+                    return;
+                }
+                content.localCcCustomize = !content.localCcCustomize;
+                if (rootItem && rootItem.controlCenterCustomize !== undefined) rootItem.controlCenterCustomize = content.localCcCustomize;
+                if (rootItem.activeTab !== -1) rootItem.activeTab = -1;
             }
         }
     }

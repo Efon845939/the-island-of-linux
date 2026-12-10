@@ -12,6 +12,7 @@ Item {
     property string groupOrderSetting: CCCatalog.defaultGroupOrderString
     property string hiddenGroupsSetting: ""
     property string hiddenTilesSetting: ""
+    property string tileUsageSetting: "{}"
 
     signal writeSetting(string key, string value)
     signal resetAll()
@@ -185,7 +186,7 @@ Item {
                 rowSpacing: 6
                 readonly property real cellW: Math.floor((width - columnSpacing) / 2)
                 Repeater {
-                    model: CCCatalog.tilesForCustomizer(customizer.hiddenTilesSetting, customizer.rootItem)
+                    model: CCCatalog.tilesForCustomizer(customizer.hiddenTilesSetting, customizer.rootItem, customizer.tileUsageSetting)
                     delegate: QQC2.AbstractButton {
                         id: tileToggle
                         required property var modelData
@@ -209,7 +210,20 @@ Item {
                                 tint: tileToggle.modelData.visible ? Style.gold : Style.textTertiary
                             }
                             Text {
-                                anchors.left: tileToggleIco.right; anchors.leftMargin: 7; anchors.right: parent.right; anchors.rightMargin: 10; anchors.verticalCenter: parent.verticalCenter
+                                id: tileToggleCount
+                                visible: Number(tileToggle.modelData.usageCount || 0) > 0
+                                anchors.right: parent.right; anchors.rightMargin: 8; anchors.verticalCenter: parent.verticalCenter
+                                text: "×" + Number(tileToggle.modelData.usageCount || 0)
+                                textFormat: Text.PlainText
+                                color: tileToggle.modelData.visible ? Style.gold : Style.textTertiary
+                                font.family: Style.fontNumbers
+                                font.pixelSize: Style.px(10, customizer.fScale)
+                                font.weight: Font.DemiBold
+                                font.features: ({ "tnum": 1 })
+                            }
+                            Text {
+                                anchors.left: tileToggleIco.right; anchors.leftMargin: 7
+                                anchors.right: tileToggleCount.visible ? tileToggleCount.left : parent.right; anchors.rightMargin: tileToggleCount.visible ? 6 : 10; anchors.verticalCenter: parent.verticalCenter
                                 text: String(tileToggle.modelData.title || tileToggle.modelData.id)
                                 textFormat: Text.PlainText
                                 color: tileToggle.modelData.visible ? Style.textPrimary : Style.textTertiary

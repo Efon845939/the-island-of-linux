@@ -27,6 +27,8 @@ class WindowMaterial : public QObject {
     Q_PROPERTY(QRectF surfaceRect READ surfaceRect WRITE setSurfaceRect NOTIFY surfaceRectChanged)
     Q_PROPERTY(qreal radius READ radius WRITE setRadius NOTIFY radiusChanged)
     Q_PROPERTY(qreal topRadius READ topRadius WRITE setTopRadius NOTIFY topRadiusChanged)
+    Q_PROPERTY(QRectF secondaryRect READ secondaryRect WRITE setSecondaryRect NOTIFY secondaryRectChanged)
+    Q_PROPERTY(qreal secondaryRadius READ secondaryRadius WRITE setSecondaryRadius NOTIFY secondaryRadiusChanged)
     Q_PROPERTY(bool glassEnabled READ glassEnabled WRITE setGlassEnabled NOTIFY glassEnabledChanged)
     Q_PROPERTY(bool blurAvailable READ blurAvailable NOTIFY blurAvailableChanged)
 public:
@@ -42,6 +44,8 @@ public:
     QRectF surfaceRect() const { return m_rect; }
     qreal radius() const { return m_radius; }
     qreal topRadius() const { return m_topRadius; }
+    QRectF secondaryRect() const { return m_secondaryRect; }
+    qreal secondaryRadius() const { return m_secondaryRadius; }
     bool glassEnabled() const { return m_enabled; }
     bool blurAvailable() const { return m_available; }
     void setTargetWindow(QWindow* value) {
@@ -100,6 +104,15 @@ public:
         if (qFuzzyCompare(m_topRadius + 2.0, value + 2.0)) return;
         m_topRadius = value; emit topRadiusChanged(); schedule();
     }
+    void setSecondaryRect(const QRectF& value) {
+        if (m_secondaryRect == value) return;
+        m_secondaryRect = value; emit secondaryRectChanged(); schedule();
+    }
+    void setSecondaryRadius(qreal value) {
+        value = std::max(qreal(0), value);
+        if (qFuzzyCompare(m_secondaryRadius, value)) return;
+        m_secondaryRadius = value; emit secondaryRadiusChanged(); schedule();
+    }
     void setGlassEnabled(bool value) {
         if (m_enabled == value) return;
         m_enabled = value; emit glassEnabledChanged(); schedule();
@@ -109,6 +122,8 @@ signals:
     void surfaceRectChanged();
     void radiusChanged();
     void topRadiusChanged();
+    void secondaryRectChanged();
+    void secondaryRadiusChanged();
     void glassEnabledChanged();
     void blurAvailableChanged();
 private:
@@ -176,7 +191,18 @@ private:
         const qreal corner = std::min({m_radius, m_rect.width() / 2, m_rect.height() / 2});
         const qreal topCorner = m_topRadius >= 0 ? std::min({m_topRadius, m_rect.width() / 2, m_rect.height() / 2}) : corner;
         addContour(contour, m_rect, topCorner, corner);
-        const QRegion region(contour.toFillPolygon().toPolygon());
+        QRegion region(contour.toFillPolygon().toPolygon());
+        const bool hasSecondary = std::isfinite(m_secondaryRect.x()) && std::isfinite(m_secondaryRect.y())
+            && std::isfinite(m_secondaryRect.width()) && std::isfinite(m_secondaryRect.height())
+            && std::isfinite(m_secondaryRadius)
+            && m_secondaryRect.width() > 2 && m_secondaryRect.height() > 2;
+        qreal secCorner = 0;
+        if (hasSecondary) {
+            secCorner = std::min({m_secondaryRadius, m_secondaryRect.width() / 2, m_secondaryRect.height() / 2});
+            QPainterPath secContour;
+            addContour(secContour, m_secondaryRect, secCorner, secCorner);
+            region = region.united(QRegion(secContour.toFillPolygon().toPolygon()));
+        }
         // Match input and blur to the animated contour, including during reserved-window frames and Wayland surface exposes.
         if (m_forceReapply || m_lastRegion != region) {
             if (m_forceReapply && m_window->mask() == region) {
@@ -202,6 +228,15 @@ private:
             addContour(blurContour, blurRect, blurTopCorner, blurCorner);
             blurRegion = QRegion(blurContour.toFillPolygon().toPolygon());
         }
+        if (hasSecondary) {
+            const QRectF secBlurRect = m_secondaryRect.adjusted(1.5, 1.5, -1.5, -1.5);
+            if (secBlurRect.width() > 0 && secBlurRect.height() > 0) {
+                QPainterPath secBlurContour;
+                const qreal secBlurCorner = std::max(qreal(0), std::min({secCorner - 1.5, secBlurRect.width() / 2, secBlurRect.height() / 2}));
+                addContour(secBlurContour, secBlurRect, secBlurCorner, secBlurCorner);
+                blurRegion = blurRegion.united(QRegion(secBlurContour.toFillPolygon().toPolygon()));
+            }
+        }
 
         KWindowEffects::enableBlurBehind(m_window, active, blurRegion);
         KWindowEffects::enableBackgroundContrast(m_window, active, 1.10, 1.0, 1.35, blurRegion);
@@ -211,6 +246,8 @@ private:
     QRectF m_rect;
     qreal m_radius = 28;
     qreal m_topRadius = -1;
+    QRectF m_secondaryRect;
+    qreal m_secondaryRadius = 24;
     bool m_enabled = true;
     bool m_available = false;
     bool m_pending = false;

@@ -241,6 +241,7 @@ Window {{
             ccGroupOrder: "{expected_order}",
             ccHiddenGroups: "",
             ccHiddenTiles: "",
+            ccTileUsage: "{{}}",
             showVolumeControl: true,
             showBrightnessControl: true,
             showSystemMeter: true,
@@ -411,12 +412,17 @@ mock_root = scene.property("rootItem")
 scene.reserveForIsland()
 wait_ms(120)
 
-# Check 5a: Always-visible Noctalia-style concentric floating glass SideRail capsule on opened Island
+# Check 5a: Always-visible detached external glass SideRail capsule OUTSIDE and beside the Island
 side_rail = find_child(scene, "controlCenterSideRail")
 rail_card = find_child(scene, "ccSideRailCard")
 assert side_rail is not None and side_rail.property("visible") is True, "SideRail must always be visible on open Island"
-assert rail_card is not None and float(rail_card.property("radius")) >= 15.0, "Concentric SideRail capsule card missing"
-assert float(scene.property("ccSideExtra")) == 74.0
+assert rail_card is not None and float(rail_card.property("radius")) >= 20.0, "Detached SideRail capsule card missing"
+assert float(scene.property("ccSideExtra")) == 0.0, "SideRail must live outside main island rather than adding inner width"
+surf_rect = scene.property("surfaceRect")
+rail_rect = scene.property("railSurfaceRect")
+assert rail_rect.width() >= 58 and rail_rect.x() >= surf_rect.x() + surf_rect.width() + 8.0, (
+    f"SideRail must sit outside right edge with transparent gap: surf={surf_rect}, rail={rail_rect}"
+)
 assert find_child(side_rail, "controlCenterNavScroll") is not None
 
 # Zero duplicate icons & pure icon-only rail buttons (no permanent Text labels inside rail tabs)
@@ -426,11 +432,21 @@ for g_id in ("home", "connectivity", "display", "media", "sound", "weather", "ca
     texts = find_all(tab_btn, "QQuickText")
     assert not texts, f"Sidebar button {g_id} must be icon-only, found text nodes: {texts}"
 
-assert find_child(side_rail, "ccCustomizeButton") is not None
-assert find_child(side_rail, "ccSettingsButton") is not None
+cust_rail_btn = find_child(side_rail, "ccCustomizeButton")
+sett_rail_btn = find_child(side_rail, "ccSettingsButton")
+assert cust_rail_btn is not None and sett_rail_btn is not None
+assert float(cust_rail_btn.property("width")) >= 40.0 and float(sett_rail_btn.property("width")) >= 40.0, "Customize/Settings buttons must not be squished!"
+assert float(cust_rail_btn.property("y")) + float(cust_rail_btn.property("height")) <= float(sett_rail_btn.property("y")) + 1.0, (
+    "Customize and Settings buttons must be stacked vertically, not crammed side-by-side"
+)
 
-# Check 5b: Icon-only quick dock buttons & borderless record card in HomeView
-for qbtn_name in ("ccDndButton", "ccGameModeButton", "ccKeepAwakeButton", "ccMicMuteButton", "ccQuickRecordButton", "ccScreenshotButton"):
+# Check 5b: Max-5 usage-ranked quick dock buttons & borderless record card in HomeView
+quick_row = find_child(scene, "ccQuickPillsRow")
+assert quick_row is not None
+init_top = js_val(quick_row.property("topActions"))
+assert len(init_top) == 5, f"Bottom quick bar must show at most 5 buttons, got {len(init_top)}: {init_top}"
+assert init_top == ["dnd", "gamemode", "keep_awake", "mic_mute", "recording"], f"Unexpected default top 5: {init_top}"
+for qbtn_name in ("ccDndButton", "ccGameModeButton", "ccKeepAwakeButton", "ccMicMuteButton", "ccQuickRecordButton"):
     qb = find_child(scene, qbtn_name)
     assert qb is not None and qb.property("visible") is True, f"Missing {qbtn_name}"
     assert not find_all(qb, "QQuickText"), f"Quick toggle {qbtn_name} must be icon-only"
@@ -523,12 +539,38 @@ assert int(mock_root.property("brightness").property("percent")) == 100, "Return
 home_root.setProperty("openMenu", "")
 wait_ms(120)
 
-# Restore screenRecording and test Keep Awake toggle
+# Restore screenRecording and test Keep Awake toggle + usage-based quick-tile ranking (max 5)
 mock_root.setProperty("screenRecording", True)
 awake_btn = find_child(scene, "ccKeepAwakeButton")
 QMetaObject.invokeMethod(awake_btn, "clicked")
 wait_ms(60)
 assert mock_root.property("powerControls").property("inhibition").property("isManuallyInhibited") is True
+
+# Verify click usage promotes most-tapped controls ("night_light" 3x, "dark_mode" 2x) to the top slots (still <= 5)
+home_root.recordQuickTileTap("night_light")
+home_root.recordQuickTileTap("night_light")
+home_root.recordQuickTileTap("night_light")
+home_root.recordQuickTileTap("dark_mode")
+home_root.recordQuickTileTap("dark_mode")
+wait_ms(80)
+ranked_top = js_val(quick_row.property("topActions"))
+assert len(ranked_top) == 5, f"Expected max 5 quick tiles after ranking, got {ranked_top}"
+assert ranked_top[0] == "night_light" and ranked_top[1] == "dark_mode" and ranked_top[2] == "keep_awake", (
+    f"Usage-based sorting failed: {ranked_top}"
+)
+assert find_child(scene, "ccNightLightButton") is not None and find_child(scene, "ccDarkModeButton") is not None
+
+# Reset all in Customizer restores default tile order and clears ccTileUsage
+cust_btn = find_child(side_rail, "ccCustomizeButton")
+QMetaObject.invokeMethod(cust_btn, "clicked")
+wait_ms(220)
+reset_cust = find_child(scene, "ccResetCustomizeBtn")
+assert reset_cust is not None
+QMetaObject.invokeMethod(reset_cust, "clicked")
+wait_ms(120)
+QMetaObject.invokeMethod(cust_btn, "clicked")
+wait_ms(220)
+assert js_val(quick_row.property("topActions")) == ["dnd", "gamemode", "keep_awake", "mic_mute", "recording"]
 
 # Check 5c: Click Weather directly via sidebar -> must open Weather (tab 3), NEVER close/reopen/bounce Home!
 w_before = float(scene.property("expandedWidth"))

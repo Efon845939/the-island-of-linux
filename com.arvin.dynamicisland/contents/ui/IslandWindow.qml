@@ -248,6 +248,8 @@ PlasmaCore.Dialog {
             item.surfaceRect = Qt.binding(function() { return scene.surfaceRect; });
             item.radius = Qt.binding(function() { return scene.sideGameAlert ? 0 : Math.min(scene.surfaceRect.height / 2, scene.surfaceRadius * scene.islandScale); });
             if ("topRadius" in item) item.topRadius = Qt.binding(function() { return (scene.sideGameAlert || (scene.fullIsland && scene.topEdgeAttached)) ? 0 : -1; });
+            if ("secondaryRect" in item) item.secondaryRect = Qt.binding(function() { return scene.railSurfaceRect !== undefined ? scene.railSurfaceRect : Qt.rect(0, 0, 0, 0); });
+            if ("secondaryRadius" in item) item.secondaryRadius = Qt.binding(function() { return scene.railRadius !== undefined ? scene.railRadius * scene.islandScale : 24; });
             item.glassEnabled = Qt.binding(function() { return window.rootItem.glassEnabled && scene.fullIsland && scene.phase > 0.15; });
         }
     }

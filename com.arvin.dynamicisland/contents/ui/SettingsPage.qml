@@ -150,6 +150,7 @@ QQC2.ScrollView {
     property string cfg_ccGroupOrder: "home,connectivity,display,media,sound,weather,calendar,ai,tools,game"
     property string cfg_ccHiddenGroups: ""
     property string cfg_ccHiddenTiles: ""
+    property string cfg_ccTileUsage: "{}"
     property var cfg_glassEnabledDefault; property var cfg_animationsEnabledDefault; property var cfg_userNameDefault; property var cfg_sizeModeDefault
     property var cfg_customExpandedWidthDefault; property var cfg_islandScaleDefault; property var cfg_compactHeightDefault; property var cfg_idleWidthDefault
     property var cfg_mediaWidthDefault; property var cfg_cornerRadiusDefault; property var cfg_glassStrengthDefault; property var cfg_outlineEnabledDefault
@@ -182,7 +183,7 @@ QQC2.ScrollView {
     property var cfg_resourceGuardWarnAvailMbDefault; property var cfg_resourceGuardCritAvailMbDefault; property var cfg_resourceGuardMaxTempCDefault
     property var cfg_uiLanguageDefault; property var cfg_showGameServerIpDefault
     property var cfg_weatherAutoLocationDefault; property var cfg_weatherCustomCityDefault
-    property var cfg_ccGroupOrderDefault; property var cfg_ccHiddenGroupsDefault; property var cfg_ccHiddenTilesDefault
+    property var cfg_ccGroupOrderDefault; property var cfg_ccHiddenGroupsDefault; property var cfg_ccHiddenTilesDefault; property var cfg_ccTileUsageDefault
     implicitWidth: 650; implicitHeight: 610
     contentWidth: availableWidth
     clip: true
