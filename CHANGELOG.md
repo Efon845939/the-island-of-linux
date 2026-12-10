@@ -4,6 +4,11 @@ All notable changes to **The Island of Linux** are documented in this file.
 
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and releases adhere to semantic versioning where practical alongside upstream KDE Plasma 6 releases.
 
+## [1.1.1] — 2026-12-10
+
+### Fixed
+- **NixOS Non-FHS Runtime Portability (`python_bin.h`, `linux_tools.py`, `touchpad_gestures.py`, `nix/package.nix`):** Replaced hardcoded `/usr/bin/python3` execution in `LinuxTools` and `WebPreviewBridge` with `resolveIslandPython()` (using compile-time `-DISLAND_PYTHON_BIN` inside Nix derivations and `QStandardPaths::findExecutable("python3")` fallback), added `resolve_bin()` `PATH` fallback across non-FHS tools while retaining exact `/usr/bin/*` paths on Fedora/Arch, and included `iproute2`, `xdg-utils`, and `wl-clipboard` in `nixosModules.default`.
+
 ## [1.1.0] — 2026-12-09
 
 ### Added

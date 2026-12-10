@@ -125,14 +125,19 @@ for req in ("callPackage ./nix/package.nix", "nixosModules", "homeManagerModules
     assert req in flake_txt, f"Missing {req} in flake.nix"
 
 nix_pkg_txt = (ROOT / "nix/package.nix").read_text()
-for req in ("libislandglass.so", "gpl3Plus", "strictDeps = true", "island-resource-guard"):
+for req in ("libislandglass.so", "gpl3Plus", "strictDeps = true", "island-resource-guard", "ISLAND_PYTHON_BIN"):
     assert req in nix_pkg_txt, f"Missing {req} in nix/package.nix"
 
 nixpkgs_recipe = ROOT / "packaging/nixos/pkgs/by-name/th/the-island-of-linux/package.nix"
 assert nixpkgs_recipe.is_file(), "Missing RFC 140 nixpkgs package template"
 nixpkgs_txt = nixpkgs_recipe.read_text()
-for req in ("fetchFromGitHub", 'tag = "v${finalAttrs.version}"', "lib.licenses.gpl3Plus", "strictDeps = true", "mainProgram"):
+for req in ("fetchFromGitHub", 'tag = "v${finalAttrs.version}"', "lib.licenses.gpl3Plus", "strictDeps = true", "mainProgram", "ISLAND_PYTHON_BIN"):
     assert req in nixpkgs_txt, f"Missing {req} in nixpkgs package template"
+
+for native_hdr in ("tools.h", "webpreview.h"):
+    hdr_txt = (PKG / "ui/native" / native_hdr).read_text()
+    assert "resolveIslandPython()" in hdr_txt, f"{native_hdr} must use resolveIslandPython()"
+assert "QStandardPaths::findExecutable" in (PKG / "ui/native/python_bin.h").read_text()
 
 meta_json = json.loads((PKG.parent / "metadata.json").read_text())
 meta_ver = meta_json["KPlugin"]["Version"]
@@ -615,10 +620,15 @@ fatal = [m for m in msgs if any(k in m for k in ("ReferenceError", "TypeError", 
 assert not fatal, "QML runtime errors:\n" + "\n".join(fatal)
 
 import sys
+import shutil
 sys.path.insert(0, str(PKG / "code"))
 import linux_tools
+import touchpad_gestures
 modes = linux_tools.display_modes()
 assert isinstance(modes, dict) and "nightLightAvailable" in modes and "darkMode" in modes, modes
+resolved_sh = linux_tools.resolve_bin("/nonexistent-fhs/bin/sh")
+assert resolved_sh == shutil.which("sh"), f"resolve_bin fallback failed: {resolved_sh}"
+assert touchpad_gestures.resolve_bin("/nonexistent-fhs/bin/sh") == shutil.which("sh")
 
 # Verify SettingsPage ComboBox choice commits uiLanguage cleanly when activated
 cfg_comp = QQmlComponent(engine, QUrl.fromLocalFile(str(UI / "configLayout.qml")))

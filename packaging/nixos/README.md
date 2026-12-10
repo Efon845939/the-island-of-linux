@@ -13,10 +13,10 @@ This repository ships two NixOS installation paths:
 
 ## Submitting to `NixOS/nixpkgs` (run on a NixOS / Nix machine)
 
-1. Compute the exact SRI NAR hash for tag `v1.1.0`:
+1. Compute the exact SRI NAR hash for tag `v1.1.1`:
    ```bash
    nix store prefetch-file --unpack --json \
-     https://github.com/Efon845939/the-island-of-linux/archive/refs/tags/v1.1.0.tar.gz
+     https://github.com/Efon845939/the-island-of-linux/archive/refs/tags/v1.1.1.tar.gz
    ```
 2. Fork & clone `NixOS/nixpkgs`, copy the derivation:
    ```bash
@@ -30,4 +30,4 @@ This repository ships two NixOS installation paths:
    nix-build -A the-island-of-linux
    nix-shell -p nixpkgs-review --run "nixpkgs-review rev HEAD"
    ```
-5. Commit with `the-island-of-linux: init at 1.1.0` and open the PR against `NixOS/nixpkgs`.
+5. Commit with `the-island-of-linux: init at 1.1.1` and open the PR against `NixOS/nixpkgs`.

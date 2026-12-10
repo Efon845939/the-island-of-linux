@@ -7,6 +7,7 @@
 #include <QUrl>
 #include <QTimer>
 #include <QVariantMap>
+#include "python_bin.h"
 
 class LinuxTools : public QObject {
     Q_OBJECT
@@ -84,7 +85,7 @@ private:
             m_error = QStringLiteral("Araç isteği 8 MiB sınırını aşıyor.");
             emit changed(); return;
         }
-        m_process.setProgram(QStringLiteral("/usr/bin/python3"));
+        m_process.setProgram(resolveIslandPython());
         m_process.setArguments({QStringLiteral("-I"),m_helper.toLocalFile(),QStringLiteral("-")});
         emit changed(); m_process.start();
     }

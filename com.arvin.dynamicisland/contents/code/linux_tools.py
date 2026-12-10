@@ -41,8 +41,18 @@ HOME = Path.home()
 PROTECTED = {'plasmashell', 'kwin_wayland', 'kwin_x11', 'systemd', 'dbus-daemon', 'dbus-broker', 'pipewire', 'wireplumber', 'Xwayland'}
 CACHE_NAMES = {'thumbnails', 'fontconfig', 'mesa_shader_cache', 'mesa_shader_cache_db', 'pip', 'uv', 'go-build', 'npm'}
 
+def resolve_bin(program: str) -> str:
+    """Prefer immutable /usr/bin paths on traditional distros, falling back to PATH on NixOS."""
+    if os.path.isabs(program):
+        if os.access(program, os.X_OK):
+            return program
+        found = shutil.which(os.path.basename(program))
+        return found if found else program
+    return shutil.which(program) or program
+
 def run(args: list[str], timeout: int = 30, allowed: tuple[int, ...] = (0,)) -> str:
-    result = subprocess.run(args, text=True, capture_output=True, timeout=timeout, env={**os.environ, 'LC_ALL': 'C.UTF-8', 'NO_COLOR': '1'})
+    resolved_args = [resolve_bin(args[0]), *args[1:]] if args else args
+    result = subprocess.run(resolved_args, text=True, capture_output=True, timeout=timeout, env={**os.environ, 'LC_ALL': 'C.UTF-8', 'NO_COLOR': '1'})
     if result.returncode not in allowed:
         raise RuntimeError((result.stderr or result.stdout or f'İşlem kodu {result.returncode}')[-4000:])
     return result.stdout
@@ -544,7 +554,9 @@ def reveal(identifier: str) -> dict[str, Any]:
     if not identifier or Path(identifier).name!=identifier:raise ValueError('Geçersiz dosya.')
     path=download_folder()/identifier
     if path.is_symlink() or not path.is_file():raise ValueError('Dosya artık burada değil.')
-    subprocess.Popen(['/usr/bin/dolphin','--select',str(path)],stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL,start_new_session=True)
+    dolphin_bin = resolve_bin('/usr/bin/dolphin')
+    if not os.access(dolphin_bin, os.X_OK): raise ValueError('Dolphin bulunamadı.')
+    subprocess.Popen([dolphin_bin,'--select',str(path)],stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL,start_new_session=True)
     return {'message':'Dosya yöneticisinde gösterildi.'}
 
 
@@ -801,8 +813,8 @@ def _copy_text_to_clipboard(text: str) -> bool:
             copied = True
     except Exception:
         pass
-    wl_copy = '/usr/bin/wl-copy' if os.access('/usr/bin/wl-copy', os.X_OK) else None
-    if wl_copy:
+    wl_copy = resolve_bin('/usr/bin/wl-copy')
+    if available(wl_copy):
         try:
             proc = subprocess.Popen([wl_copy], stdin=subprocess.PIPE, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, start_new_session=True)
             if proc.stdin:
@@ -813,7 +825,7 @@ def _copy_text_to_clipboard(text: str) -> bool:
             pass
     elif available('/usr/bin/xclip'):
         try:
-            proc = subprocess.Popen(['/usr/bin/xclip', '-selection', 'clipboard'], stdin=subprocess.PIPE, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, start_new_session=True)
+            proc = subprocess.Popen([resolve_bin('/usr/bin/xclip'), '-selection', 'clipboard'], stdin=subprocess.PIPE, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, start_new_session=True)
             if proc.stdin:
                 proc.stdin.write(clean.encode('utf-8'))
                 proc.stdin.close()
@@ -836,7 +848,9 @@ def clipboard_action(operation: str, identifier: str) -> dict[str, Any]:
         return {'message': 'Pano geçmişi temizlendi.'}
     if operation != 'copy':
         raise ValueError('Desteklenmeyen işlem.')
-    wl_copy = '/usr/bin/wl-copy' if os.access('/usr/bin/wl-copy', os.X_OK) else None
+    wl_copy = resolve_bin('/usr/bin/wl-copy')
+    if not available(wl_copy):
+        wl_copy = None
     if KLIPPER_ID.fullmatch(identifier):
         import sqlite3
         database = KLIPPER_ROOT/'history3.sqlite'
@@ -878,15 +892,16 @@ def clipboard_action(operation: str, identifier: str) -> dict[str, Any]:
             raise ValueError('Panoya kopyalanamadı.') from None
     raise ValueError('Geçersiz pano kaydı.')
 
-NMCLI = '/usr/bin/nmcli'
-RFKILL = '/usr/bin/rfkill'
-BLUETOOTHCTL = '/usr/bin/bluetoothctl'
-SPECTACLE = '/usr/bin/spectacle'
+NMCLI = resolve_bin('/usr/bin/nmcli')
+RFKILL = resolve_bin('/usr/bin/rfkill')
+BLUETOOTHCTL = resolve_bin('/usr/bin/bluetoothctl')
+SPECTACLE = resolve_bin('/usr/bin/spectacle')
 TOGGLE_TARGETS = ('wifi', 'bluetooth')
 TOGGLE_STATES = ('on', 'off')
 
 def available(program: str) -> bool:
-    return os.path.isfile(program) and os.access(program, os.X_OK)
+    resolved = resolve_bin(program)
+    return os.path.isfile(resolved) and os.access(resolved, os.X_OK)
 
 def wifi_enabled() -> bool:
     if not available(NMCLI): raise LookupError('nmcli bulunamadı.')
@@ -1142,8 +1157,8 @@ def connect_network(ssid: str) -> dict[str, Any]:
     if ssid in saved_wifi_names():
         run([NMCLI, 'connection', 'up', 'id', ssid], timeout=30)
         return {'message': ssid + ' ağına bağlanıldı.'}
-    if not os.access(KCMSHELL, os.X_OK): raise ValueError('Bu ağ kayıtlı değil; sistem ayarlarından bağlanın.')
-    subprocess.Popen([KCMSHELL, 'kcm_networkmanagement'], stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, start_new_session=True)
+    if not available(KCMSHELL): raise ValueError('Bu ağ kayıtlı değil; sistem ayarlarından bağlanın.')
+    subprocess.Popen([resolve_bin(KCMSHELL), 'kcm_networkmanagement'], stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, start_new_session=True)
     return {'message': 'Bu ağ kayıtlı değil; ağ ayarları açıldı.'}
 
 BLUETOOTH_ADDRESS = re.compile(r'[0-9A-F]{2}(:[0-9A-F]{2}){5}')
@@ -1711,10 +1726,10 @@ def harden_chat_store() -> dict[str, Any]:
     # "items": no follow-up read of this kind by the native adapter.
     return {'items': [], 'hardened': changed}
 
-POWERPROFILESCTL = '/usr/bin/powerprofilesctl'
-KCMSHELL = '/usr/bin/kcmshell6'
-KDE_INHIBIT = '/usr/bin/kde-inhibit'
-SYSTEMD_INHIBIT = '/usr/bin/systemd-inhibit'
+POWERPROFILESCTL = resolve_bin('/usr/bin/powerprofilesctl')
+KCMSHELL = resolve_bin('/usr/bin/kcmshell6')
+KDE_INHIBIT = resolve_bin('/usr/bin/kde-inhibit')
+SYSTEMD_INHIBIT = resolve_bin('/usr/bin/systemd-inhibit')
 INHIBIT_FILE = HOME/'.local/share/efon-island/inhibit.pid'
 PROFILE_ORDER = ['power-saver', 'balanced', 'performance']
 
@@ -1758,8 +1773,9 @@ def set_inhibit(state: str) -> dict[str, Any]:
         INHIBIT_FILE.unlink(missing_ok=True)
         return {'message': 'Uyku ve ekran kilidi yeniden etkin.'}
     if pid: return {'message': 'Uyku ve ekran kilidi zaten engelli.'}
-    if os.access(KDE_INHIBIT, os.X_OK): command = [KDE_INHIBIT, '--power', '--screenSaver', '/usr/bin/sleep', 'infinity']
-    elif os.access(SYSTEMD_INHIBIT, os.X_OK): command = [SYSTEMD_INHIBIT, '--what=idle:sleep', '--who=Dynamic Island', '--why=Kullanıcı isteği', '/usr/bin/sleep', 'infinity']
+    sleep_bin = resolve_bin('/usr/bin/sleep')
+    if available(KDE_INHIBIT): command = [resolve_bin(KDE_INHIBIT), '--power', '--screenSaver', sleep_bin, 'infinity']
+    elif available(SYSTEMD_INHIBIT): command = [resolve_bin(SYSTEMD_INHIBIT), '--what=idle:sleep', '--who=Dynamic Island', '--why=Kullanıcı isteği', sleep_bin, 'infinity']
     else: raise ValueError('Engelleme aracı bulunamadı.')
     process = subprocess.Popen(command, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, start_new_session=True)
     INHIBIT_FILE.parent.mkdir(parents=True, exist_ok=True)
@@ -1770,7 +1786,7 @@ def set_inhibit(state: str) -> dict[str, Any]:
 # Balanced / Performance). Choosing a fan mode writes that mode's factory curve to ALL three profiles and enables
 # them, so the fans keep the chosen behaviour whatever profile the power saver switches to. "auto" disables the
 # custom curves (factory behaviour: fans follow the profile). Curves are the factory data read on this G513RW.
-ASUSCTL = '/usr/bin/asusctl'
+ASUSCTL = resolve_bin('/usr/bin/asusctl')
 FAN_CURVES = {
     'quiet': {'cpu': ((62, 2), (66, 22), (70, 45), (74, 61), (78, 81), (82, 104), (82, 104), (98, 104)),
               'gpu': ((62, 2), (66, 22), (70, 51), (74, 58), (78, 81), (82, 112), (82, 112), (98, 112))},
@@ -1781,8 +1797,8 @@ FAN_CURVES = {
 }
 
 def _asusctl(*args: str) -> str:
-    if not os.access(ASUSCTL, os.X_OK): raise ValueError('asusctl bulunamadı.')
-    done = subprocess.run([ASUSCTL, *args], capture_output=True, text=True, timeout=8)
+    if not available(ASUSCTL): raise ValueError('asusctl bulunamadı.')
+    done = subprocess.run([resolve_bin(ASUSCTL), *args], capture_output=True, text=True, timeout=8)
     if done.returncode != 0: raise ValueError((done.stderr or done.stdout or 'asusctl hatası').strip()[:160])
     return done.stdout
 
@@ -1848,7 +1864,7 @@ def power_menu() -> dict[str, Any]:
     }
 
 
-KSCREEN_DOCTOR = '/usr/bin/kscreen-doctor'
+KSCREEN_DOCTOR = resolve_bin('/usr/bin/kscreen-doctor')
 ARMOURY_TDP_KEYS = ('ppt_pl1_spl', 'ppt_pl2_sppt', 'ppt_pl3_fppt')
 LOW_POWER_STEP_IDS = (
     'profile', 'refreshRate', 'screenBrightness', 'keyboardBrightness',
@@ -2405,8 +2421,8 @@ def set_toggle(identifier: str) -> dict[str, Any]:
     return {'message': 'Bluetooth ' + ('açıldı.' if state == 'on' else 'kapatıldı.')}
 
 # ---- Camera / microphone in use (read-only). Polled every few seconds by the closed pill. ----
-PACTL = '/usr/bin/pactl'
-FLATPAK = '/usr/bin/flatpak'
+PACTL = resolve_bin('/usr/bin/pactl')
+FLATPAK = resolve_bin('/usr/bin/flatpak')
 PROC_ROOT = Path('/proc')
 V4L_ROOT = Path('/sys/class/video4linux')
 VIDEO_NODE = re.compile(r'/dev/video\d{1,3}')
@@ -2614,7 +2630,7 @@ def _pw_format_size(info: dict[str, Any]) -> tuple[int, int]:
 
 def _pipewire_snapshot() -> dict[str, Any]:
     """Single pw-dump snapshot returning external PipeWire screen casts and audio input/output streams."""
-    pw = '/usr/bin/pw-dump'
+    pw = resolve_bin('/usr/bin/pw-dump')
     empty = {'casts': [], 'castDetails': [], 'streams': []}
     if not os.access(pw, os.X_OK): return empty
     out = subprocess.run([pw], capture_output=True, text=True, timeout=3).stdout
@@ -5966,11 +5982,13 @@ def buzz_stop_meeting(raw_id: str = '', state_dir: Path | None = None) -> dict[s
     return {'ok': True, 'message': 'Buzz kaydı durduruluyor.', **buzz_meeting_status(state_dir)}
 
 def _open_in_file_manager(file_path: str, fallback_dir: Path, file_msg: str, dir_msg: str) -> dict[str, Any]:
-    if file_path and Path(file_path).is_file() and not Path(file_path).is_symlink() and available('/usr/bin/dolphin'):
-        subprocess.Popen(['/usr/bin/dolphin', '--select', file_path], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, start_new_session=True)
+    dolphin_bin = resolve_bin('/usr/bin/dolphin')
+    if file_path and Path(file_path).is_file() and not Path(file_path).is_symlink() and available(dolphin_bin):
+        subprocess.Popen([dolphin_bin, '--select', file_path], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, start_new_session=True)
         return {'ok': True, 'message': file_msg}
     fallback_dir.mkdir(parents=True, exist_ok=True)
-    opener = '/usr/bin/xdg-open' if available('/usr/bin/xdg-open') else '/usr/bin/dolphin'
+    xdg_open = resolve_bin('/usr/bin/xdg-open')
+    opener = xdg_open if available(xdg_open) else dolphin_bin
     subprocess.Popen([opener, str(fallback_dir)], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, start_new_session=True)
     return {'ok': True, 'message': dir_msg}
 
@@ -6324,8 +6342,8 @@ def meeting_record_delete(raw_id: str = '', rec_dir: Path | None = None, state_d
 
 def toggle_meeting_camera() -> dict[str, Any]:
     """Toggle camera privacy/mute via PipeWire Video/Source or V4L2 privacy control when supported."""
-    pw = '/usr/bin/pw-dump'
-    wpctl = '/usr/bin/wpctl'
+    pw = resolve_bin('/usr/bin/pw-dump')
+    wpctl = resolve_bin('/usr/bin/wpctl')
     if os.access(pw, os.X_OK) and os.access(wpctl, os.X_OK):
         with contextlib.suppress(Exception):
             nodes = json.loads(subprocess.run([pw], capture_output=True, text=True, timeout=3).stdout or '[]')
@@ -6497,7 +6515,7 @@ def screenshot_discard() -> dict[str, Any]:
 
 APP_ID = re.compile(r'[A-Za-z0-9][A-Za-z0-9._+-]*\.desktop')
 APP_LIMIT = 600
-KSTART = '/usr/bin/kstart'
+KSTART = resolve_bin('/usr/bin/kstart')
 
 def application_dirs() -> list[Path]:
     """XDG application directories in precedence order (first match wins)."""
@@ -6552,10 +6570,10 @@ def launch_app(identifier: str) -> dict[str, Any]:
     """
     entry = desktop_entries().get(identifier) if APP_ID.fullmatch(identifier) else None
     if entry is None: raise ValueError('Uygulama bulunamadı.')
-    if not os.access(KSTART, os.X_OK): raise ValueError('kstart bulunamadı.')
+    if not available(KSTART): raise ValueError('kstart bulunamadı.')
     # kstart resolves the value with KService::serviceByDesktopName, which expects the file name
     # without the .desktop suffix; the stem comes from our own scan, never from the request.
-    subprocess.Popen([KSTART, '--application', entry['stem']], stdin=subprocess.DEVNULL,
+    subprocess.Popen([resolve_bin(KSTART), '--application', entry['stem']], stdin=subprocess.DEVNULL,
                      stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, start_new_session=True)
     return {'message': 'Uygulama başlatıldı.'}
 
@@ -6866,7 +6884,7 @@ def calendar_oauth_worker() -> int:
             if not opened and text.startswith('https://accounts.google.com/'):
                 opened = True
                 subprocess.Popen(
-                    ['/usr/bin/xdg-open', text],
+                    [resolve_bin('/usr/bin/xdg-open'), text],
                     stdin=subprocess.DEVNULL,
                     stdout=subprocess.DEVNULL,
                     stderr=subprocess.DEVNULL,
@@ -7260,7 +7278,7 @@ def audio_peaks_worker() -> int:
         pid_file.write_text(str(os.getpid()), encoding='utf-8')
     with contextlib.suppress(Exception):
         signal.signal(signal.SIGTERM, lambda *_a: sys.exit(0))
-    parec = '/usr/bin/parec'
+    parec = resolve_bin('/usr/bin/parec')
     if not os.access(parec, os.X_OK):
         return 1
 
@@ -8713,7 +8731,7 @@ def media_meta() -> dict[str, Any]:
 
 
 # ---------------------------------------------------------------------------------------------------------------
-NVIDIA_SMI = '/usr/bin/nvidia-smi'
+NVIDIA_SMI = resolve_bin('/usr/bin/nvidia-smi')
 CPU_TEMP_DRIVERS = ('k10temp', 'coretemp', 'zenpower', 'cpu_thermal', 'acpitz')
 CPU_TEMP_LABELS = ('tctl', 'tdie', 'package', 'tccd1', 'core 0', 'cpu')
 
@@ -9297,8 +9315,8 @@ def read_fps_stats(req: dict[str, Any]) -> dict[str, Any]:
                     return parsed
     return empty
 
-PING_BIN = '/usr/bin/ping'
-SS_BIN = '/usr/bin/ss'
+PING_BIN = resolve_bin('/usr/bin/ping')
+SS_BIN = resolve_bin('/usr/bin/ss')
 SOBER_LOG_ROOT = HOME / '.var/app/org.vinegarhq.Sober/data/sober/sober_logs'
 _GAME_PING_SKIP_PORTS = frozenset({53, 67, 68, 80, 123, 443, 1900, 5353, 8080, 8443})
 _GAME_BOUNDARY_COMMS = frozenset({'systemd', 'init', 'kwin_wayland', 'kwin_x11', 'plasmashell', 'steam', 'steamwebhelper', 'heroic', 'lutris', 'bash', 'zsh', 'sh', 'fish', 'dbus-daemon', 'dbus-broker'})
@@ -10560,7 +10578,7 @@ def _wa_decrypt_media(enc: bytes, media_key_b64: str, msg_type: str) -> bytes:
         if not hmac.compare_digest(calc_mac, mac):
             continue
         res = subprocess.run(
-            ['/usr/bin/openssl', 'enc', '-d', '-aes-256-cbc', '-K', key.hex(), '-iv', iv.hex()],
+            [resolve_bin('/usr/bin/openssl'), 'enc', '-d', '-aes-256-cbc', '-K', key.hex(), '-iv', iv.hex()],
             input=ct, capture_output=True, timeout=5,
         )
         if res.returncode == 0 and _wa_detect_image_ext(res.stdout):

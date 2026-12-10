@@ -14,9 +14,15 @@ from pathlib import Path
 import pty
 import re
 import select
+import shutil
 import subprocess
 import sys
 import time
+
+def resolve_bin(program: str) -> str:
+    if os.path.isabs(program) and os.access(program, os.X_OK):
+        return program
+    return shutil.which(os.path.basename(program)) or program
 
 SWIPE_UPDATE_RE = re.compile(
     r'GESTURE_SWIPE_UPDATE\s+(?:\+\S+\s+)?(\d+)\s+([+-]?\d+(?:\.\d+)?)/([+-]?\d+(?:\.\d+)?)'
@@ -61,7 +67,7 @@ def dispatch_gesture(direction: str) -> None:
     )
     subprocess.run(
         [
-            '/usr/bin/gdbus', 'call', '--session',
+            resolve_bin('/usr/bin/gdbus'), 'call', '--session',
             '--dest', 'org.kde.plasmashell',
             '--object-path', '/PlasmaShell',
             '--method', 'org.kde.PlasmaShell.evaluateScript',
@@ -143,7 +149,7 @@ def main() -> int:
     tracker = SwipeTracker()
     while True:
         devices = find_touchpad_devices()
-        cmd = ['/usr/bin/libinput', 'debug-events']
+        cmd = [resolve_bin('/usr/bin/libinput'), 'debug-events']
         for dev in devices[:1]:
             cmd.extend(['--device', dev])
         master_fd = -1

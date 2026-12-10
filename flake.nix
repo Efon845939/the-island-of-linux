@@ -58,7 +58,14 @@
           };
 
           config = lib.mkIf cfg.enable {
-            environment.systemPackages = [ cfg.package pkgs.pipewire pkgs.qt6.qtmultimedia ];
+            environment.systemPackages = [
+              cfg.package
+              pkgs.pipewire
+              pkgs.qt6.qtmultimedia
+              pkgs.iproute2
+              pkgs.xdg-utils
+              pkgs.wl-clipboard
+            ];
             environment.pathsToLink = [ "/share/plasma" ];
             systemd.user.services.island-resource-guard = lib.mkIf cfg.enableResourceGuard {
               description = "The Island of Linux Resource Safelock";

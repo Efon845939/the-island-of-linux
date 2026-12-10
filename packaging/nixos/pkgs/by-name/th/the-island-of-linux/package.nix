@@ -19,7 +19,7 @@ let
 in
 stdenv.mkDerivation (finalAttrs: {
   pname = "the-island-of-linux";
-  version = "1.1.0";
+  version = "1.1.1";
 
   src = fetchFromGitHub {
     owner = "Efon845939";
@@ -79,6 +79,7 @@ stdenv.mkDerivation (finalAttrs: {
     done
 
     $CXX -x c++ -std=c++20 -fPIC -shared -O2 -Wall -Wextra -Werror=return-type \
+      -DISLAND_PYTHON_BIN='"${pythonEnv}/bin/python3"' \
       $INC_FLAGS \
       "$NATIVE_DIR/plugin.cpp" -o "$NATIVE_DIR/libislandglass.so" \
       $LIB_FLAGS -Wl,-z,relro,-z,now

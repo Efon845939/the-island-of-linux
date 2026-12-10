@@ -9,6 +9,7 @@
 #include <QTimer>
 #include <QUrl>
 #include <utility>
+#include "python_bin.h"
 
 class WebPreviewBridge : public QObject {
     Q_OBJECT
@@ -299,7 +300,7 @@ private:
         if (m_process.state() == QProcess::Starting) return;
         m_stdoutBuf.clear();
         m_stderrBuf.clear();
-        m_process.setProgram(QStringLiteral("/usr/bin/python3"));
+        m_process.setProgram(resolveIslandPython());
         m_process.setArguments({QStringLiteral("-I"), m_helper.toLocalFile()});
         m_process.start();
     }
