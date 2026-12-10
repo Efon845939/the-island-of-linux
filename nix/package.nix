@@ -3,11 +3,11 @@
   stdenv,
   fetchFromGitHub,
   pkg-config,
-  makeWrapper,
   python3,
   qt6,
   kdePackages,
   pipewire,
+  versionCheckHook,
   src ? null,
 }:
 
@@ -19,7 +19,7 @@ let
 in
 stdenv.mkDerivation (finalAttrs: {
   pname = "the-island-of-linux";
-  version = "1.1.2";
+  version = "1.1.3";
 
   src =
     if src != null then
@@ -37,8 +37,9 @@ stdenv.mkDerivation (finalAttrs: {
 
   nativeBuildInputs = [
     pkg-config
-    makeWrapper
+    python3
     qt6.qtbase
+    qt6.wrapQtAppsHook
   ];
 
   buildInputs = [
@@ -52,66 +53,20 @@ stdenv.mkDerivation (finalAttrs: {
     pythonEnv
   ];
 
-  dontWrapQtApps = true;
-
   buildPhase = ''
     runHook preBuild
-
-    NATIVE_DIR="com.arvin.dynamicisland/contents/ui/native"
-    MOC_BIN="$(command -v moc || true)"
-    for cand in \
-      "${lib.getDev qt6.qtbase}/libexec/moc" \
-      "${qt6.qtbase}/libexec/moc" \
-      "${lib.getLib qt6.qtbase}/libexec/moc"
-    do
-      if [ -z "$MOC_BIN" ] && [ -x "$cand" ]; then
-        MOC_BIN="$cand"
-      fi
-    done
-    if [ -z "$MOC_BIN" ]; then
-      echo "Could not locate Qt6 moc executable" >&2
-      exit 1
-    fi
-
-    QT_CFLAGS="$(pkg-config --cflags Qt6Core Qt6Gui Qt6Qml Qt6Network Qt6Widgets Qt6DBus)"
-    KF_CFLAGS="-I${lib.getDev kdePackages.kwindowsystem}/include/KF6/KWindowSystem -I${lib.getDev kdePackages.libkscreen}/include/KF6/KScreen"
-    INC_FLAGS="$QT_CFLAGS $KF_CFLAGS"
-    LIB_FLAGS="-lstdc++ $(pkg-config --libs Qt6Qml Qt6Gui Qt6Core Qt6DBus) -lKF6WindowSystem -lKF6ScreenDpms"
-
-    "$MOC_BIN" $INC_FLAGS "$NATIVE_DIR/plugin.cpp" -o "$NATIVE_DIR/plugin.moc"
-    for hdr in archive power indicators launcher tools webpreview; do
-      "$MOC_BIN" $INC_FLAGS "$NATIVE_DIR/$hdr.h" -o "$NATIVE_DIR/$hdr.moc"
-    done
-
-    $CXX -x c++ -std=c++20 -fPIC -shared -O2 -Wall -Wextra -Werror=return-type \
-      -DISLAND_PYTHON_BIN='"${pythonEnv}/bin/python3"' \
-      $INC_FLAGS \
-      "$NATIVE_DIR/plugin.cpp" -o "$NATIVE_DIR/libislandglass.so" \
-      $LIB_FLAGS -Wl,-z,relro,-z,now
-
+    python3 build_native.py --python-bin "${pythonEnv}/bin/python3"
     runHook postBuild
   '';
 
   installPhase = ''
     runHook preInstall
-
-    mkdir -p "$out/share/plasma/plasmoids/com.arvin.dynamicisland"
-    cp -r com.arvin.dynamicisland/* "$out/share/plasma/plasmoids/com.arvin.dynamicisland/"
-    rm -f "$out/share/plasma/plasmoids/com.arvin.dynamicisland/contents/ui/native/"*.moc
-    find "$out/share/plasma/plasmoids/com.arvin.dynamicisland" -name "__pycache__" -prune -exec rm -rf {} +
-    chmod 755 "$out/share/plasma/plasmoids/com.arvin.dynamicisland/contents/ui/native/libislandglass.so"
-
-    mkdir -p "$out/bin" "$out/lib/systemd/user"
-    makeWrapper "${pythonEnv}/bin/python3" "$out/bin/island-resource-guard" \
-      --add-flags "$out/share/plasma/plasmoids/com.arvin.dynamicisland/contents/code/resource_guard.py"
-
-    substitute systemd/island-resource-guard.service.in \
-      "$out/lib/systemd/user/island-resource-guard.service" \
-      --replace-fail "@RESOURCE_GUARD_PY@" "$out/share/plasma/plasmoids/com.arvin.dynamicisland/contents/code/resource_guard.py" \
-      --replace-fail "/usr/bin/python3" "${pythonEnv}/bin/python3"
-
+    python3 install.py --prefix "$out" --python-bin "${pythonEnv}/bin/python3"
     runHook postInstall
   '';
+
+  doInstallCheck = true;
+  nativeInstallCheckInputs = [ versionCheckHook ];
 
   meta = {
     description = "Dynamic Island plasmoid, system safelock, and Wayland glass bridge for KDE Plasma 6";

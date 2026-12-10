@@ -791,6 +791,14 @@ def run_daemon() -> int:
 
 
 if __name__ == '__main__':
+    if '--version' in sys.argv or '-V' in sys.argv:
+        _meta = Path(__file__).resolve().parents[2] / 'metadata.json'
+        _ver = 'unknown'
+        if _meta.is_file():
+            with contextlib.suppress(Exception):
+                _ver = str(json.loads(_meta.read_text(encoding='utf-8')).get('KPlugin', {}).get('Version', 'unknown'))
+        print(f'island-resource-guard {_ver}')
+        raise SystemExit(0)
     if '--once' in sys.argv:
         print(json.dumps(ResourceGuardian().step(), ensure_ascii=False, indent=2))
         raise SystemExit(0)

@@ -4,7 +4,7 @@ After=graphical-session.target
 
 [Service]
 Type=simple
-ExecStart=/usr/bin/python3 @RESOURCE_GUARD_PY@
+ExecStart=@ISLAND_RESOURCE_GUARD_CMD@
 Restart=always
 RestartSec=3
 Nice=-5

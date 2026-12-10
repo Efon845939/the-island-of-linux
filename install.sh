@@ -135,7 +135,7 @@ if [[ "$INSTALL_SERVICE" -eq 1 ]]; then
     echo "==> Setting up systemd user service (${SERVICE_NAME})..."
     mkdir -p "$SERVICE_DIR"
     RG_BIN="${TARGET_DIR}/contents/code/resource_guard.py"
-    sed "s|@RESOURCE_GUARD_PY@|${RG_BIN}|g" \
+    sed "s|@ISLAND_RESOURCE_GUARD_CMD@|/usr/bin/python3 ${RG_BIN}|g" \
         "${REPO_DIR}/systemd/island-resource-guard.service.in" > "${SERVICE_DIR}/${SERVICE_NAME}"
     systemctl --user daemon-reload
     systemctl --user enable --now "${SERVICE_NAME}" || true

@@ -125,14 +125,16 @@ for req in ("callPackage ./nix/package.nix", "nixosModules", "homeManagerModules
     assert req in flake_txt, f"Missing {req} in flake.nix"
 
 nix_pkg_txt = (ROOT / "nix/package.nix").read_text()
-for req in ("libislandglass.so", "gpl3Plus", "strictDeps = true", "island-resource-guard", "ISLAND_PYTHON_BIN"):
+for req in ("build_native.py", "install.py", "gpl3Plus", "strictDeps = true", "__structuredAttrs = true", "wrapQtAppsHook", "versionCheckHook", "doInstallCheck = true", "island-resource-guard"):
     assert req in nix_pkg_txt, f"Missing {req} in nix/package.nix"
 
 nixpkgs_recipe = ROOT / "packaging/nixos/pkgs/by-name/th/the-island-of-linux/package.nix"
 assert nixpkgs_recipe.is_file(), "Missing RFC 140 nixpkgs package template"
 nixpkgs_txt = nixpkgs_recipe.read_text()
-for req in ("fetchFromGitHub", 'tag = "v${finalAttrs.version}"', "lib.licenses.gpl3Plus", "strictDeps = true", "mainProgram", "ISLAND_PYTHON_BIN"):
+for req in ("fetchFromGitHub", 'tag = "v${finalAttrs.version}"', "lib.licenses.gpl3Plus", "strictDeps = true", "__structuredAttrs = true", "wrapQtAppsHook", "versionCheckHook", "doInstallCheck = true", "mainProgram", "build_native.py", "install.py"):
     assert req in nixpkgs_txt, f"Missing {req} in nixpkgs package template"
+
+assert "ISLAND_PYTHON_BIN" in (ROOT / "build_native.py").read_text()
 
 for native_hdr in ("tools.h", "webpreview.h"):
     hdr_txt = (PKG / "ui/native" / native_hdr).read_text()

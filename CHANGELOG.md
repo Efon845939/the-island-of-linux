@@ -4,6 +4,11 @@ All notable changes to **The Island of Linux** are documented in this file.
 
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and releases adhere to semantic versioning where practical alongside upstream KDE Plasma 6 releases.
 
+## [1.1.3] — 2026-12-10
+
+### Changed
+- **Zero-Patch Packaging & CLI Version Reporting (`build_native.py`, `install.py`, `resource_guard.py`, `systemd/island-resource-guard.service.in`, `nix/package.nix`):** Added `--python-bin` / `NIX_CFLAGS_COMPILE` / `CXX` / automatic `*.moc` cleanup to `build_native.py`, `--prefix` / `--python-bin` packaging installation + symlink creation + unit rendering (`@ISLAND_RESOURCE_GUARD_CMD@`) to `install.py`, and `--version` support to `island-resource-guard`, allowing the Nix / Nixpkgs derivation to use `qt6.wrapQtAppsHook`, `versionCheckHook` (`doInstallCheck = true`), and upstream build/install scripts without downstream `/usr/bin/python3` patching.
+
 ## [1.1.2] — 2026-12-10
 
 ### Changed
