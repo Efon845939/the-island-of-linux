@@ -21,6 +21,8 @@ public:
     }
 signals:
     void openRequested();
+    void emojiRequested(int cursorX, int cursorY);
 public slots:
     Q_SCRIPTABLE void open() { emit openRequested(); }
+    Q_SCRIPTABLE void openEmoji(int cursorX, int cursorY) { emit emojiRequested(cursorX, cursorY); }
 };

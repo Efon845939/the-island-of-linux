@@ -310,6 +310,14 @@
       <label>Meta ile uygulama araması isteği (dahili, KWin betiği yazar; elle değiştirmeyin)</label>
       <default></default>
     </entry>
+    <entry name="emojiRequest" type="String">
+      <label>Meta+. ile emoji seçici isteği (dahili, KWin betiği yazar; elle değiştirmeyin)</label>
+      <default></default>
+    </entry>
+    <entry name="emojiRecent" type="String">
+      <label>Son kullanılan emojiler (JSON)</label>
+      <default>[]</default>
+    </entry>
     <entry name="gestureRequest" type="String">
       <label>Üç parmak hareket isteği (dahili, yardımcı servis yazar; elle değiştirmeyin)</label>
       <default></default>

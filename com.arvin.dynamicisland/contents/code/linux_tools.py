@@ -892,6 +892,232 @@ def clipboard_action(operation: str, identifier: str) -> dict[str, Any]:
             raise ValueError('Panoya kopyalanamadı.') from None
     raise ValueError('Geçersiz pano kaydı.')
 
+def _emoji_runtime_dir() -> Path:
+    uid = os.getuid()
+    base = Path(os.environ.get('XDG_RUNTIME_DIR') or (Path.home() / '.cache'))
+    target = base / f'efon-island-emoji-{uid}'
+    target.mkdir(parents=True, exist_ok=True)
+    try:
+        os.chmod(target, 0o700)
+    except OSError:
+        pass
+    if target.is_symlink() or not target.is_dir():
+        raise ValueError('Emoji önbellek dizini güvenli değil.')
+    return target
+
+def _gif_lzw_encode(indices: bytes, min_code_size: int = 4) -> bytes:
+    """Encode indexed pixels using valid GIF LZW with periodic clear codes (max 9-bit codes)."""
+    clear_code = 1 << min_code_size
+    eoi_code = clear_code + 1
+    code_size = min_code_size + 1
+    bit_buf = 0
+    bit_count = 0
+    out = bytearray()
+
+    def emit(code: int) -> None:
+        nonlocal bit_buf, bit_count
+        bit_buf |= (code & ((1 << code_size) - 1)) << bit_count
+        bit_count += code_size
+        while bit_count >= 8:
+            out.append(bit_buf & 0xFF)
+            bit_buf >>= 8
+            bit_count -= 8
+
+    emit(clear_code)
+    since_clear = 0
+    max_before_clear = (1 << code_size) - eoi_code - 2
+    for px in indices:
+        emit(px & 0x0F)
+        since_clear += 1
+        if since_clear >= max_before_clear:
+            emit(clear_code)
+            since_clear = 0
+    emit(eoi_code)
+    if bit_count > 0:
+        out.append(bit_buf & 0xFF)
+
+    blocks = bytearray([min_code_size])
+    for i in range(0, len(out), 255):
+        chunk = out[i:i + 255]
+        blocks.append(len(chunk))
+        blocks.extend(chunk)
+    blocks.append(0)
+    return bytes(blocks)
+
+def _encode_gif89a(width: int, height: int, palette: list[tuple[int, int, int]], frames: list[bytes], delay_cs: int = 9) -> bytes:
+    """Build a looping GIF89a binary from 16-color indexed frames."""
+    buf = bytearray(b'GIF89a')
+    buf.extend(width.to_bytes(2, 'little'))
+    buf.extend(height.to_bytes(2, 'little'))
+    buf.append(0xF3)  # global color table, 16 colors (2^(3+1))
+    buf.append(0)
+    buf.append(0)
+    for idx in range(16):
+        r, g, b = palette[idx] if idx < len(palette) else (0, 0, 0)
+        buf.extend((r & 0xFF, g & 0xFF, b & 0xFF))
+    # Netscape 2.0 infinite loop application extension
+    buf.extend(b'\x21\xFF\x0BNETSCAPE2.0\x03\x01\x00\x00\x00')
+    for frame in frames:
+        buf.extend(b'\x21\xF9\x04\x04')
+        buf.extend(delay_cs.to_bytes(2, 'little'))
+        buf.extend(b'\x00\x00')
+        buf.append(0x2C)
+        buf.extend((0).to_bytes(2, 'little'))
+        buf.extend((0).to_bytes(2, 'little'))
+        buf.extend(width.to_bytes(2, 'little'))
+        buf.extend(height.to_bytes(2, 'little'))
+        buf.append(0x00)
+        buf.extend(_gif_lzw_encode(frame, 4))
+    buf.append(0x3B)
+    return bytes(buf)
+
+def _hex_to_rgb(color_hex: str, fallback: tuple[int, int, int] = (240, 195, 109)) -> tuple[int, int, int]:
+    cleaned = color_hex.strip().lstrip('#')
+    if len(cleaned) == 8:
+        cleaned = cleaned[2:]
+    if len(cleaned) != 6:
+        return fallback
+    try:
+        return (int(cleaned[0:2], 16), int(cleaned[2:4], 16), int(cleaned[4:6], 16))
+    except ValueError:
+        return fallback
+
+def _build_reaction_gif(gif_id: str, accent_hex: str) -> bytes:
+    """Generate an 8-frame 72x72 animated reaction GIF89a matching an island reaction."""
+    import math
+    w, h = 72, 72
+    acc = _hex_to_rgb(accent_hex)
+    dim = (max(18, acc[0] // 3), max(18, acc[1] // 3), max(22, acc[2] // 3))
+    glow = (min(255, acc[0] + 45), min(255, acc[1] + 45), min(255, acc[2] + 45))
+    palette = [
+        (10, 12, 16),     # 0: bg outer
+        (18, 21, 28),     # 1: obsidian card
+        (36, 40, 52),     # 2: border
+        acc,              # 3: primary accent
+        glow,             # 4: bright accent
+        dim,              # 5: soft aura
+        (255, 255, 255),  # 6: white highlight
+        (255, 90, 95),    # 7: coral/heart
+        (255, 214, 10),   # 8: gold/star
+        (100, 210, 255),  # 9: cyan
+        (48, 209, 88),    # 10: green
+        (255, 159, 10),   # 11: orange
+    ]
+    frames: list[bytes] = []
+    cx, cy = w / 2.0, h / 2.0
+    for f in range(8):
+        phase = (f / 8.0) * 2.0 * math.pi
+        pulse = 1.0 + 0.14 * math.sin(phase)
+        bob_y = -4.0 * math.sin(phase)
+        px = bytearray(w * h)
+        for y in range(h):
+            for x in range(w):
+                dx, dy = abs(x - cx + 0.5), abs(y - cy + 0.5)
+                # Rounded obsidian badge
+                in_card = dx < 32 and dy < 32 and not (dx > 24 and dy > 24 and (dx - 24) ** 2 + (dy - 24) ** 2 > 64)
+                if not in_card:
+                    continue
+                on_edge = dx > 30.2 or dy > 30.2 or (dx > 24 and dy > 24 and (dx - 24) ** 2 + (dy - 24) ** 2 > 48)
+                col = 2 if on_edge else 1
+                rx = (x - cx) / pulse
+                ry = (y - (cy + bob_y)) / pulse
+                dist = math.hypot(rx, ry)
+                if dist < 24 and col == 1:
+                    if dist > 19:
+                        col = 5
+                if gif_id == 'heart':
+                    hx, hy = rx / 13.0, -(ry - 2.0) / 13.0
+                    if (hx * hx + hy * hy - 1.0) ** 3 - (hx * hx) * (hy ** 3) <= 0.0:
+                        col = 4 if (hx < -0.2 and hy > 0.2) else 7
+                elif gif_id == 'fire':
+                    ny = (y - cy - 10) / 22.0
+                    sway = 3.5 * math.sin(phase + y * 0.15)
+                    fw = max(0.0, 14.0 * (1.0 - max(0.0, -ny)))
+                    if -1.0 <= ny <= 0.45 and abs(x - cx - sway) < fw:
+                        col = 8 if dist < 9 else 11
+                elif gif_id in ('star', 'party'):
+                    ang = math.atan2(ry, rx) + (phase * 0.5 if gif_id == 'star' else 0.0)
+                    rad = 15.0 + 6.0 * math.cos(5.0 * ang)
+                    if dist <= rad * 0.72:
+                        col = 8 if dist < rad * 0.4 else 3
+                    if gif_id == 'party':
+                        for p in range(6):
+                            pa = phase + p * 1.05
+                            px0 = cx + 21.0 * math.cos(pa)
+                            py0 = cy + 21.0 * math.sin(pa)
+                            if math.hypot(x - px0, y - py0) < 2.6:
+                                col = 6 + (p % 5)
+                elif gif_id == 'rocket':
+                    ry_r = y - (cy - 6.0 * ((f % 8) / 4.0 - 1.0))
+                    if abs(x - cx) < 6.0 and -14.0 <= ry_r <= 8.0:
+                        col = 6 if abs(x - cx) < 3.0 else 9
+                    elif -20.0 <= ry_r < -14.0 and abs(x - cx) < (20.0 + ry_r):
+                        col = 7
+                    elif 8.0 < ry_r <= 18.0 and abs(x - cx) < (5.0 + 2.0 * math.sin(phase)):
+                        col = 11 if ry_r < 14.0 else 8
+                elif gif_id == '100':
+                    if abs(ry) < 9 and (-16 <= rx <= -12 or (-8 <= rx <= 2 and (abs(abs(rx + 3) - 3.5) < 1.8 or abs(ry) > 6.5)) or (6 <= rx <= 16 and (abs(abs(rx - 11) - 3.5) < 1.8 or abs(ry) > 6.5))):
+                        col = 7
+                else:
+                    # Smiley / reaction face (lol, wave, clap, think)
+                    if dist < 16.5:
+                        col = 8 if gif_id in ('lol', 'clap') else 3
+                        if abs(rx + 5.5) < 2.2 and abs(ry + 3.5) < 2.2:
+                            col = 1
+                        elif abs(rx - 5.5) < 2.2 and abs(ry + 3.5) < 2.2:
+                            col = 1
+                        elif 2.5 < ry < 9.5 and abs(rx) < 8.0 and dist < 12.0:
+                            col = 6 if gif_id == 'lol' else 1
+                px[y * w + x] = col
+        frames.append(bytes(px))
+    return _encode_gif89a(w, h, palette, frames, delay_cs=9)
+
+def emoji_picker_action(operation: str, raw_payload: str) -> dict[str, Any]:
+    """Handle Emoji Picker clipboard copy (text, PNG sticker, generated animated GIF89a) and runtime dir prep."""
+    try:
+        payload = json.loads(raw_payload) if raw_payload else {}
+    except Exception:
+        payload = {}
+    if not isinstance(payload, dict):
+        payload = {}
+    runtime_dir = _emoji_runtime_dir()
+    if operation == 'prepare_dir':
+        return {'dir': str(runtime_dir)}
+    if operation == 'copy_text':
+        text = str(payload.get('text', ''))
+        if not text or len(text) > 4096:
+            raise ValueError('Geçersiz emoji/metin.')
+        if not _copy_text_to_clipboard(text):
+            raise ValueError('Panoya kopyalanamadı.')
+        return {'message': 'Panoya kopyalandı.'}
+    wl_copy = resolve_bin('/usr/bin/wl-copy')
+    if not available(wl_copy):
+        raise ValueError('wl-copy bulunamadı.')
+    if operation == 'copy_png':
+        raw_path = str(payload.get('path', '')).strip()
+        if not raw_path:
+            raise ValueError('Görsel yolu boş.')
+        target = Path(raw_path)
+        resolved_dir = runtime_dir.resolve()
+        resolved_target = target.resolve()
+        if not resolved_target.is_relative_to(resolved_dir) or target.is_symlink() or not resolved_target.is_file() or resolved_target.suffix.lower() != '.png':
+            raise ValueError('Geçersiz sticker yolu.')
+        with resolved_target.open('rb') as handle:
+            subprocess.Popen([wl_copy, '--type', 'image/png'], stdin=handle, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, start_new_session=True)
+        return {'message': 'Sticker panoya kopyalandı.'}
+    if operation == 'copy_gif':
+        gif_id = re.sub(r'[^a-z0-9_-]', '', str(payload.get('id', 'party')).lower()) or 'party'
+        accent = str(payload.get('accent', '#f0c36d'))
+        gif_bytes = _build_reaction_gif(gif_id, accent)
+        gif_path = runtime_dir / f'reaction_{gif_id}.gif'
+        if gif_path.is_symlink():
+            gif_path.unlink()
+        gif_path.write_bytes(gif_bytes)
+        with gif_path.open('rb') as handle:
+            subprocess.Popen([wl_copy, '--type', 'image/gif'], stdin=handle, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, start_new_session=True)
+        return {'message': 'GIF panoya kopyalandı.'}
+    raise ValueError('Desteklenmeyen emoji işlemi.')
+
 NMCLI = resolve_bin('/usr/bin/nmcli')
 RFKILL = resolve_bin('/usr/bin/rfkill')
 BLUETOOTHCTL = resolve_bin('/usr/bin/bluetoothctl')
@@ -12233,6 +12459,7 @@ def main() -> int:
         elif operation == 'darkmode_toggle' and request.get('kind') == 'display_modes': result = toggle_dark_mode()
         elif operation == 'lock_screen' and request.get('kind') == 'display_modes': result = lock_screen_session()
         elif operation == 'rg_action': result = resource_guard_action(str(request.get('id', '{}')))
+        elif request.get('kind') == 'emoji_picker': result = emoji_picker_action(operation, str(request.get('id', '{}')))
         else: raise ValueError('Desteklenmeyen işlem.')
         print(json.dumps({'kind':request.get('kind',''), **result}, ensure_ascii=False))
         return 0

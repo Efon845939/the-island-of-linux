@@ -103,6 +103,8 @@ QQC2.ScrollView {
     property var cfg_windowContextDefault; property var cfg_contextMediaEnabledDefault; property var cfg_contextGameEnabledDefault
     property var cfg_contextMeetingEnabledDefault; property var cfg_autoBuzzMeetingDefault; property var cfg_autoRecordMeetingDefault; property var cfg_buzzNotesDirDefault; property var cfg_showGameHudDefault; property var cfg_contextStudyEnabledDefault; property var cfg_contextStudyManualDefault
     property string cfg_launcherRequest: ""
+    property string cfg_emojiRequest: ""
+    property string cfg_emojiRecent: "[]"
     property string cfg_fanMode: "auto"
     property string cfg_gestureRequest: ""
     property bool cfg_touchpadGesturesEnabled: true
@@ -169,7 +171,7 @@ QQC2.ScrollView {
     property var cfg_assistantFoldersDefault; property var cfg_assistantModelDefault; property var cfg_assistantServerDefault; property var cfg_assistantServerModelsDefault
     property var cfg_assistantJanKeyDefault; property var cfg_assistantAutonomousDefault
     property var cfg_backgroundImageEnabledDefault; property var cfg_backgroundImageDefault; property var cfg_backgroundOpacityDefault; property var cfg_backgroundSizeDefault
-    property var cfg_backgroundPositionDefault; property var cfg_launcherRequestDefault; property var cfg_gestureRequestDefault; property var cfg_touchpadGesturesEnabledDefault; property var cfg_fanModeDefault; property var cfg_gameHudLayoutsDefault
+    property var cfg_backgroundPositionDefault; property var cfg_launcherRequestDefault; property var cfg_emojiRequestDefault; property var cfg_emojiRecentDefault; property var cfg_gestureRequestDefault; property var cfg_touchpadGesturesEnabledDefault; property var cfg_fanModeDefault; property var cfg_gameHudLayoutsDefault
     property var cfg_waBridgeEnabledDefault; property var cfg_muteWaDefaultSoundDefault; property var cfg_waCustomSoundModeDefault; property var cfg_waCustomSoundPathDefault
     property var cfg_showKeyboardBrightnessControlDefault; property var cfg_perAppBrightnessEnabledDefault; property var cfg_perAppBrightnessSyncScreenDefault
     property var cfg_perAppBrightnessSyncKeyboardDefault; property var cfg_perAppBrightnessRulesDefault

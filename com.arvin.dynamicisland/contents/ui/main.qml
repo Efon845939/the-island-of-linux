@@ -1471,6 +1471,70 @@ PlasmoidItem {
     Native.LauncherBridge {
         id: launcherBridge
         onOpenRequested: root.openLauncher()
+        onEmojiRequested: function(cursorX, cursorY) { root.openEmojiPicker(cursorX, cursorY); }
+    }
+    Native.LinuxTools {
+        id: emojiTools
+        helper: Qt.resolvedUrl("../code/linux_tools.py")
+        onChanged: {
+            if (!busy && !error && data && data.kind === "emoji_picker" && data.dir) {
+                root.emojiRuntimeDir = String(data.dir);
+            }
+        }
+    }
+    property bool emojiPickerOpen: false
+    property int emojiCursorX: -1
+    property int emojiCursorY: -1
+    property string emojiRuntimeDir: ""
+    property var emojiRecentList: {
+        try {
+            var parsed = JSON.parse(String(setting("emojiRecent", "[]") || "[]"));
+            return Array.isArray(parsed) ? parsed : [];
+        } catch (e) { return []; }
+    }
+    property double lastEmojiOpen: 0
+    function openEmojiPicker(cx, cy) {
+        var now = Date.now();
+        if (now - root.lastEmojiOpen < 220) return;
+        root.lastEmojiOpen = now;
+        if (root.emojiPickerOpen) {
+            root.closeEmojiPicker();
+            return;
+        }
+        root.emojiCursorX = (typeof cx === "number" && !isNaN(cx)) ? Math.round(cx) : -1;
+        root.emojiCursorY = (typeof cy === "number" && !isNaN(cy)) ? Math.round(cy) : -1;
+        if (root.emojiRuntimeDir === "" && !emojiTools.busy) {
+            emojiTools.act("emoji_picker", "prepare_dir", "{}");
+        }
+        root.emojiPickerOpen = true;
+    }
+    function closeEmojiPicker() {
+        root.emojiPickerOpen = false;
+    }
+    function _recordRecentEmoji(ch) {
+        var list = root.emojiRecentList ? root.emojiRecentList.slice(0) : [];
+        var idx = list.indexOf(ch);
+        if (idx !== -1) list.splice(idx, 1);
+        list.unshift(ch);
+        if (list.length > 12) list = list.slice(0, 12);
+        root.emojiRecentList = list;
+        try {
+            if (Plasmoid && Plasmoid.configuration && Plasmoid.configuration.hasOwnProperty("emojiRecent")) {
+                Plasmoid.configuration.emojiRecent = JSON.stringify(list);
+            }
+        } catch (e) {}
+    }
+    function copyEmojiText(ch) {
+        if (!ch) return;
+        root._recordRecentEmoji(ch);
+        emojiTools.act("emoji_picker", "copy_text", JSON.stringify({ text: String(ch) }));
+    }
+    function copyEmojiPng(path, title) {
+        if (!path) return;
+        emojiTools.act("emoji_picker", "copy_png", JSON.stringify({ path: String(path), title: String(title || "") }));
+    }
+    function copyEmojiGif(gifId, accent, title) {
+        emojiTools.act("emoji_picker", "copy_gif", JSON.stringify({ id: String(gifId || "party"), accent: String(accent || "#f0c36d"), title: String(title || "") }));
     }
     property string launcherSeed: ""
     property bool launcherEnterPending: false
@@ -1517,6 +1581,18 @@ PlasmoidItem {
         if (!root.launcherRequestArmed || !(stamp > (Number(root.launcherRequestSeen) || 0))) return;
         root.launcherRequestSeen = root.launcherRequest;
         root.openLauncher();
+    }
+    readonly property string emojiRequest: String(setting("emojiRequest", "") || "")
+    property bool emojiRequestArmed: false
+    property string emojiRequestSeen: ""
+    onEmojiRequestChanged: {
+        const raw = root.emojiRequest;
+        if (!root.emojiRequestArmed || !raw || raw === root.emojiRequestSeen) return;
+        root.emojiRequestSeen = raw;
+        const parts = raw.split(":");
+        const cx = parts.length >= 2 ? Number(parts[1]) : -1;
+        const cy = parts.length >= 3 ? Number(parts[2]) : -1;
+        root.openEmojiPicker(cx, cy);
     }
     readonly property string gestureRequest: String(setting("gestureRequest","") || "")
     property bool gestureRequestArmed: false
@@ -1956,6 +2032,13 @@ PlasmoidItem {
     // Indicators (volume, brightness…) slide out under the pill in their own small capsule.
     IndicatorPopup { id: indicatorPopup; rootItem: root }
     CompactOsdPopup { id: compactOsdPopup; rootItem: root }
+    Loader {
+        id: emojiPickerLoader
+        active: root.emojiPickerOpen
+        sourceComponent: Component {
+            EmojiPickerPopup { rootItem: root }
+        }
+    }
     LockIndicatorPopup { id: lockIndicatorPopup; rootItem: root }
     ScreenSharePreview { id: screenSharePreview; rootItem: root }
     onExpandedChanged: function(value) {
@@ -3504,6 +3587,8 @@ PlasmoidItem {
         root.updateClock();
         root.launcherRequestSeen = root.launcherRequest;
         root.launcherRequestArmed = true;
+        root.emojiRequestSeen = root.emojiRequest;
+        root.emojiRequestArmed = true;
         root.gestureRequestSeen = root.gestureRequest;
         root.gestureRequestArmed = true;
         Qt.callLater(function() {
