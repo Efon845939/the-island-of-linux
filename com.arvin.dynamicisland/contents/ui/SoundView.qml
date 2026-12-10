@@ -205,10 +205,8 @@ ColumnLayout {
                 }
             }
             QQC2.ScrollBar.horizontal: QQC2.ScrollBar {
-                policy: streamsScroll.contentWidth > streamsScroll.width + 2 ? QQC2.ScrollBar.AlwaysOn : QQC2.ScrollBar.AlwaysOff
-                implicitHeight: 3
-                interactive: true
-                contentItem: Rectangle { radius: 1.5; color: "#4dffffff" }
+                policy: QQC2.ScrollBar.AlwaysOff
+                interactive: false
             }
             delegate: Item {
                 id: streamSlot

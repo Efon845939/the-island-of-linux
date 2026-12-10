@@ -88,8 +88,44 @@ Item {
         home.customizeMode = false;
         if (home.rootItem && home.rootItem.controlCenterCustomize !== undefined) home.rootItem.controlCenterCustomize = false;
         home.activeGroup = next;
+        home.openMenu = "";
         if (home.rootItem && home.rootItem.controlCenterGroup !== undefined) home.rootItem.controlCenterGroup = next;
         home._triggerPaneTransition();
+    }
+    function navigatePagerEntry(groupId, tabId, stepDir) {
+        const dir = stepDir || 1;
+        home.slideDir = dir;
+        home.openMenu = "";
+        if (home.rootItem && typeof home.rootItem.selectSidebarEntry === "function") {
+            if (home.rootItem.controlCenterStepDir !== undefined) home.rootItem.controlCenterStepDir = dir;
+            home.rootItem.selectSidebarEntry(groupId, tabId);
+            return;
+        }
+        if (home.rootItem && home.rootItem.controlCenterStepDir !== undefined) home.rootItem.controlCenterStepDir = dir;
+        if (tabId >= 0 && home.rootItem) {
+            home.customizeMode = false;
+            if (home.rootItem.controlCenterCustomize !== undefined) home.rootItem.controlCenterCustomize = false;
+            if (home.rootItem.controlCenterGroup !== undefined) home.rootItem.controlCenterGroup = String(groupId || "home");
+            home.rootItem.activeTab = tabId;
+        } else {
+            home.selectControlGroup(groupId);
+        }
+    }
+    function stepPager(stepDir) {
+        if (home.rootItem && typeof home.rootItem.stepControlCenterGroup === "function") {
+            home.rootItem.stepControlCenterGroup(stepDir);
+            return;
+        }
+        const list = home.ccVisibleGroups;
+        if (!list || !list.length) return;
+        const curId = CCCatalog.activeGroupIdFor(home.rootItem ? home.rootItem.activeTab : -1, home.activeGroup);
+        let idx = 0;
+        for (let i = 0; i < list.length; i++) {
+            if (list[i].id === curId) { idx = i; break; }
+        }
+        const dir = stepDir >= 0 ? 1 : -1;
+        const next = list[(idx + dir + list.length) % list.length];
+        home.navigatePagerEntry(next.id, Number(next.tab), dir);
     }
     function toggleCustomizeMode() {
         home.slideDir = home.customizeMode ? -1 : 1;
@@ -1063,7 +1099,21 @@ Item {
             if (!menuHovered) menuClose.restart();
         }
     }
-    onMenuHoveredChanged: { if (menuHovered) menuClose.stop(); else if (!hoveredTile) menuClose.restart(); }
+    onMenuHoveredChanged: { if (menuHovered) menuClose.stop(); else if (!hoveredTile && (!home.ccExpanded || home.displayedGroup === "home")) menuClose.restart(); }
+    function openControlMenu(name) {
+        hoveredTile = "";
+        menuOpen.stop();
+        menuClose.stop();
+        if (openMenu === name) {
+            openMenu = "";
+            return;
+        }
+        readMenu(name);
+        if (name === "brightness" && rootItem && rootItem.appBrightness && typeof rootItem.appBrightness.refreshOpenWindows === "function") {
+            rootItem.appBrightness.refreshOpenWindows();
+        }
+        openMenu = name;
+    }
     onOpenMenuChanged: {
         if (openMenu === "wifi") Qt.callLater(home.maybeAutoSpeedtest);
         else if (openMenu === "brightness" && rootItem && rootItem.appBrightness && typeof rootItem.appBrightness.refreshOpenWindows === "function") {
@@ -1154,9 +1204,9 @@ Item {
                 Layout.alignment: Qt.AlignVCenter
                 spacing: 6
                 Item {
-                    visible: homeCpuRamOverlay.visible
+                    visible: homeCpuRamOverlay.visible || homePagerDots.visible
                     Layout.preferredWidth: 1
-                    Layout.preferredHeight: Math.max(8, homeCpuRamOverlay.height - 6)
+                    Layout.preferredHeight: Math.max(homePagerDots.visible ? 16 : 8, homeCpuRamOverlay.visible ? (homeCpuRamOverlay.height + (homePagerDots.visible ? 10 : -6)) : 16)
                 }
             RowLayout {
                 id: tileRow
@@ -1351,45 +1401,6 @@ Item {
                     font.features: ({ "tnum": 1 })
                 }
             }
-            QQC2.AbstractButton {
-                id: perAppBrightBtn
-                objectName: "brightnessPerAppButton"
-                visible: !!(rootItem && rootItem.appBrightness)
-                readonly property var mgr: visible ? rootItem.appBrightness : null
-                readonly property bool isOn: !!mgr && mgr.enabled === true
-                readonly property bool customNow: isOn && !!mgr && mgr.currentHasAnyCustom
-                readonly property bool menuOpenNow: home.openMenu === "brightness"
-                Layout.alignment: Qt.AlignVCenter
-                implicitWidth: 28; implicitHeight: 28
-                padding: 0
-                hoverEnabled: true
-                Accessible.name: "Per-window screen and keyboard brightness" + (mgr && mgr.currentLabel ? " (" + mgr.currentLabel + ")" : "")
-                onClicked: {
-                    hoveredTile = "";
-                    menuOpen.stop();
-                    menuClose.stop();
-                    if (home.openMenu !== "brightness" && rootItem && rootItem.appBrightness && typeof rootItem.appBrightness.refreshOpenWindows === "function") {
-                        rootItem.appBrightness.refreshOpenWindows();
-                    }
-                    home.openMenu = (home.openMenu === "brightness" ? "" : "brightness");
-                }
-                background: Rectangle {
-                    radius: Style.capsule(height)
-                    color: perAppBrightBtn.menuOpenNow || perAppBrightBtn.customNow
-                        ? (perAppBrightBtn.down || perAppBrightBtn.hovered ? Style.goldFillHover : Style.goldFill)
-                        : (perAppBrightBtn.down ? Style.fillPress : perAppBrightBtn.hovered ? Style.fillHover : Style.fill)
-                    border.width: perAppBrightBtn.visualFocus ? Style.focusWidth : 0
-                    border.color: Style.gold
-                }
-                contentItem: Item {
-                    IslandIcon {
-                        anchors.centerIn: parent
-                        width: 14; height: 14
-                        iconName: "mixer"
-                        tint: (perAppBrightBtn.menuOpenNow || perAppBrightBtn.customNow) ? Style.gold : Style.ink
-                    }
-                }
-            }
         }
         IslandHub { id: hubRow; objectName: "hubRow"; visible: false; Layout.fillWidth: true; Layout.preferredHeight: 0; rootItem: home.rootItem }
         component CcTilePill: QQC2.AbstractButton {
@@ -1546,7 +1557,11 @@ Item {
                     displayModeTools.act("display_modes", "darkmode_toggle", "");
                 } else if (id === "lock_screen") {
                     if (rootItem && typeof rootItem.closeIsland === "function") rootItem.closeIsland();
-                    displayModeTools.act("display_modes", "lock_screen", "");
+                    if (rootItem && rootItem.screenPower && typeof rootItem.screenPower.lockScreen === "function") {
+                        if (!rootItem.screenPower.lockScreen()) displayModeTools.act("display_modes", "lock_screen", "");
+                    } else {
+                        displayModeTools.act("display_modes", "lock_screen", "");
+                    }
                 }
             }
             visible: home.ccExpanded && !home.displayedCustomize && home.displayedGroup === "home" && topActions.length > 0 && rootItem.setting("showQuickControls", true)
@@ -1992,7 +2007,7 @@ Item {
                     visible: (!home.ccExpanded || (!home.displayedCustomize && home.displayedGroup === "home")) && !rootItem.indicatorActive && rootItem.setting("showSystemMeter", true)
                     anchors.right: parent.right
                     anchors.rightMargin: 2
-                    y: header.y + Math.max(0, headerRight.y + tileRow.y - height - 5)
+                    y: header.y + Math.max(homePagerDots.visible ? 16 : 0, headerRight.y + tileRow.y - height - 5)
                     readonly property real availW: Math.max(120, mainArea.width - headerLeft.implicitWidth - 10)
                     readonly property int spacingPx: availW < 205 ? 4 : availW < 240 ? 6 : 9
                     spacing: spacingPx
@@ -2009,8 +2024,38 @@ Item {
                     HeaderMeterLabel { objectName: "homeHeaderGpuText"; px: homeCpuRamOverlay.meterPx; metric: "GPU"; pct: home.gpuUsage }
                     HeaderMeterLabel { objectName: "homeHeaderVramText"; px: homeCpuRamOverlay.meterPx; metric: "VRAM"; pct: home.vramUsage }
                 }
+                // Unified 4-dot sliding page indicator in top-right corner of the main menu.
+                ControlCenterPagerDots {
+                    id: homePagerDots
+                    objectName: "homePagerDots"
+                    visible: (!home.ccExpanded || (!home.displayedCustomize && home.displayedGroup === "home")) && !rootItem.indicatorActive && homePagerDots.pagesModel.length > 1
+                    anchors.top: parent.top
+                    anchors.right: parent.right
+                    z: 8
+                    rootItem: home.rootItem
+                    activeGroup: home.activeGroup
+                    activeTab: -1
+                    groupOrderSetting: home.ccGroupOrder
+                    hiddenGroupsSetting: home.ccHiddenGroups
+                    onEntrySelected: (groupId, tabId, stepDir) => home.navigatePagerEntry(groupId, tabId, stepDir)
+                    onStepRequested: stepDir => home.stepPager(stepDir)
+                }
             }
-            // Over the page, right-aligned under the header tiles. It may run into the panel's bottom margin.
+            // Translucent click-to-dismiss scrim when a connectivity/display submenu opens inside Control Center.
+            Rectangle {
+                anchors.fill: parent
+                z: 9
+                radius: 18
+                color: "#52000000"
+                visible: home.openMenu !== "" && home.ccExpanded && home.displayedGroup !== "home"
+                opacity: visible ? 1 : 0
+                Behavior on opacity { enabled: !rootItem.reduceMotion; NumberAnimation { duration: 150 } }
+                MouseArea {
+                    anchors.fill: parent
+                    onClicked: home.openMenu = ""
+                }
+            }
+            // Over the page, aligned under header tiles or Control Center cards cleanly.
             QuickMenu {
                 availableHeight: home.pageHeight + home.menuExtra - y + 8
                 id: quickMenu
@@ -2038,8 +2083,13 @@ Item {
                 onSetScreenCap: pct => home._writeLowPowerSetting("lowPowerScreenPercent", pct)
                 onSetBundleEnabled: enable => home._writeLowPowerSetting("lowPowerBundleEnabled", enable)
                 radios: home.radios
-                anchors.right: parent.right
-                y: header.y + header.height + 6
+                x: (home.ccExpanded && home.displayedGroup === "connectivity" && home.openMenu === "wifi")
+                    ? 0
+                    : Math.max(0, parent.width - width)
+                y: (home.ccExpanded && home.displayedGroup !== "home")
+                    ? 40
+                    : (header.y + header.height + 6)
+                transformOrigin: (home.ccExpanded && home.displayedGroup === "connectivity" && home.openMenu === "wifi") ? Item.TopLeft : Item.TopRight
                 onSetRadio: (target, enable) => home.rootItem.setRadio(target, enable)
                 onCloseRequested: home.openMenu = ""
             }

@@ -33,9 +33,9 @@ Item {
         }
         return _cw * islandScale;
     }
-    readonly property bool sidebarVisible: !indicatorOnly && !alertOnly && !(scene.shownTab === 9 && rootItem && rootItem.metaOpened === true) && (!rootItem || rootItem.controlCenterExpanded === undefined ? true : rootItem.controlCenterExpanded === true)
-    readonly property real ccSideGap: 10
-    readonly property real ccSideWidth: 62
+    readonly property bool sidebarVisible: false
+    readonly property real ccSideGap: 0
+    readonly property real ccSideWidth: 0
     readonly property real ccSideExtra: 0
     readonly property real expandedWidth: indicatorOnly ? 320 : alertOnly ? (alertWebPreview ? (gameAlertMode ? 404 : 480) : compactGameAlert ? 208 : (gameAlertMode ? 320 : (alertExpanded ? 460 : 370))) : rootItem.expandedWidth
     readonly property real reveal: phase
@@ -52,7 +52,7 @@ Item {
     readonly property int tallestPage: 594 + Math.max(0, openHeightExtra)
     // Added to every page's height in the opened island (settings: "Açık ada yüksekliği").
     readonly property int openHeightExtra: Math.max(-30, Math.min(200, Number(rootItem.setting("openHeightExtra",0)) || 0))
-    function reserveForIsland() { reserveWidth = Math.max(820, rootItem.expandedWidth + (ccSideGap + ccSideWidth + 32) * 2); reserveHeight = Math.max(660, gameHeight, homeHeight + 240, notifHeight, weatherHeight, railMinHeight) + 212 + Math.max(pillInset, openInset); }
+    function reserveForIsland() { reserveWidth = Math.max(760, rootItem.expandedWidth + 40); reserveHeight = Math.max(660, gameHeight, homeHeight + 240, notifHeight, weatherHeight) + 212 + Math.max(pillInset, openInset); }
     function reserveForAlert() {
         const gameSide = !!rootItem && rootItem.gameContextActive === true && Number(rootItem.gestureStage || 0) < 2;
         const outW = (rootItem && rootItem.contextState && rootItem.contextState.outputValid && rootItem.contextState.outputRect.width > 0)
@@ -122,7 +122,7 @@ Item {
     // until the island closes or changes mode (alert/indicator -> full island).
     property bool fullyOpen: false
     onOpenPhaseChanged: if (opened && openPhase >= 0.999 && !fullyOpen) Qt.callLater(function() { if (scene.opened && scene.openPhase >= 0.999) scene.fullyOpen = true; })
-    onOpenedChanged: if (!opened) { fullyOpen = false; pageOut.stop(); pageIn.stop(); page.opacity = 1; pageShift.y = 0; shownTab = wantedTab; }
+    onOpenedChanged: if (!opened) { fullyOpen = false; pageOut.stop(); pageIn.stop(); page.opacity = 1; pageShift.x = 0; pageShift.y = 0; shownTab = wantedTab; }
     onAlertOnlyChanged: { fullyOpen = false; if (!alertOnly) { closeAlertWebPreview(); alertMediaLightbox = false; alertReplyRequested = false; alertReplying = false; alertReplyInput.text = ""; alertScroll.contentY = 0; } }
     onIndicatorOnlyChanged: fullyOpen = false
     readonly property real phase: fullyOpen ? 1 : openPhase
@@ -159,24 +159,10 @@ Item {
     // islandScale: the surface is scaled from its top centre; the window and the blur rect use the scaled size.
     readonly property real islandScale: rootItem.islandScale || 1
     readonly property rect surfaceRect: Qt.rect(surface.x + surface.width * (1 - islandScale) / 2, surface.y, surface.width * islandScale, surface.height * islandScale)
-    readonly property real surfaceVisualRight: surface.x + surface.width * (1 - islandScale) / 2 + surface.width * islandScale
-    readonly property real railRadius: Math.min(ccSideWidth / 2, Math.max(20, Math.round(surfaceRadius * 0.62)))
-    readonly property rect railSurfaceRect: (sideRailSurface.visible && sideRailSurface.width > 1 && sideRailSurface.height > 1)
-        ? Qt.rect(
-            sideRailSurface.x + sideRailSurface.width * (1 - islandScale) / 2,
-            sideRailSurface.y,
-            sideRailSurface.width * islandScale,
-            sideRailSurface.height * islandScale)
-        : Qt.rect(0, 0, 0, 0)
-    // Combined visual bounds covering both the main island and the detached external side capsule (used by preview/tools).
-    readonly property rect combinedVisualRect: (railSurfaceRect.width > 0 && railSurfaceRect.height > 0)
-        ? Qt.rect(
-            Math.min(surfaceRect.x, railSurfaceRect.x),
-            Math.min(surfaceRect.y, railSurfaceRect.y),
-            Math.max(surfaceRect.x + surfaceRect.width, railSurfaceRect.x + railSurfaceRect.width) - Math.min(surfaceRect.x, railSurfaceRect.x),
-            Math.max(surfaceRect.y + surfaceRect.height, railSurfaceRect.y + railSurfaceRect.height) - Math.min(surfaceRect.y, railSurfaceRect.y))
-        : surfaceRect
-    function notifyPointerState() { scene.pointerChanged(mainSurfaceHover.hovered || (sideRailSurface.visible && railHover.hovered)); }
+    readonly property real railRadius: 24
+    readonly property rect railSurfaceRect: Qt.rect(0, 0, 0, 0)
+    readonly property rect combinedVisualRect: surfaceRect
+    function notifyPointerState() { scene.pointerChanged(mainSurfaceHover.hovered); }
     property bool nativeGlass: false
     // The island floats below the screen edge with four equal corners: a capsule at the start of the reveal,
     // growing to the configured radius as it opens. Passive banners keep the pill radius.
@@ -325,7 +311,7 @@ Item {
         return 336 + Math.max(0, -openHeightExtra);
     }
     readonly property real railTopBottomPad: 0
-    readonly property real railMinHeight: scene.sidebarVisible ? Math.ceil(sideRail.minRequiredHeight) : 0
+    readonly property real railMinHeight: 0
     readonly property real rawTabHeight: rootItem.activeTab === -1 ? Math.max(110,homeHeight)
         : rootItem.activeTab === 0 ? 380 : rootItem.activeTab === 1 ? notifHeight
         : rootItem.activeTab === 10 ? gameHeight
@@ -512,8 +498,14 @@ Item {
             DragHandler {
                 target:null
                 onActiveChanged:if(!active && rootItem.setting("headerGestures",true)){
-                    if(translation.x>70)rootItem.activeTab=-1;
-                    else if(translation.x < -70)rootItem.activeTab=6;
+                    if(translation.x>70){
+                        if(rootItem && typeof rootItem.stepControlCenterGroup==="function")rootItem.stepControlCenterGroup(-1);
+                        else rootItem.activeTab=-1;
+                    }
+                    else if(translation.x < -70){
+                        if(rootItem && typeof rootItem.stepControlCenterGroup==="function")rootItem.stepControlCenterGroup(1);
+                        else rootItem.activeTab=6;
+                    }
                     if(translation.y>70 || translation.y < -45)scene.closeRequested();
                 }
             }
@@ -1059,8 +1051,41 @@ Item {
             y: (1 - scene.phase) * -12
             opacity: scene.contentFade
             enabled: scene.opened
-            property string localCcGroup: "home"
+                property string localCcGroup: "home"
             property bool localCcCustomize: false
+            property int localStepDir: 1
+            function applyPagerSelection(groupId, tabId, stepDir) {
+                localStepDir = stepDir || 1;
+                scene.pageSlideDir = localStepDir;
+                localCcCustomize = false;
+                if (rootItem && typeof rootItem.selectSidebarEntry === "function") {
+                    rootItem.selectSidebarEntry(groupId, tabId);
+                    return;
+                }
+                if (rootItem && rootItem.controlCenterStepDir !== undefined) rootItem.controlCenterStepDir = localStepDir;
+                if (rootItem && rootItem.controlCenterCustomize !== undefined) rootItem.controlCenterCustomize = false;
+                if (tabId >= 0) {
+                    localCcGroup = groupId;
+                    if (rootItem && rootItem.controlCenterGroup !== undefined) rootItem.controlCenterGroup = groupId;
+                    rootItem.activeTab = tabId;
+                } else {
+                    localCcGroup = String(groupId || "home");
+                    if (rootItem && rootItem.controlCenterGroup !== undefined) rootItem.controlCenterGroup = String(groupId || "home");
+                    rootItem.activeTab = -1;
+                }
+            }
+            function stepPagerFallback(stepDir) {
+                const list = CCCatalog.visibleGroups(effectiveGroupOrder, effectiveHiddenGroups, rootItem);
+                if (!list || !list.length) return;
+                const curId = CCCatalog.activeGroupIdFor(scene.wantedTab, (rootItem && rootItem.controlCenterGroup !== undefined) ? String(rootItem.controlCenterGroup) : localCcGroup);
+                let idx = 0;
+                for (let i = 0; i < list.length; i++) {
+                    if (list[i].id === curId) { idx = i; break; }
+                }
+                const dir = stepDir >= 0 ? 1 : -1;
+                const next = list[(idx + dir + list.length) % list.length];
+                applyPagerSelection(next.id, Number(next.tab), dir);
+            }
             readonly property int ccRev: (rootItem && rootItem.ccRevision !== undefined) ? Number(rootItem.ccRevision) : 0
             readonly property string effectiveGroupOrder: {
                 void ccRev;
@@ -1110,7 +1135,19 @@ Item {
                             color: Style.textPrimary; font.family: Style.fontText; font.pixelSize: Style.px(Style.sizeTitle, rootItem.setting("fontScale",115)); font.weight: Font.DemiBold
                         }
                         Text { visible: scene.shownTab === -1; text: rootItem.shortTimeString; color: Style.textSecondary; font.family: Style.fontNumbers; font.pixelSize: Style.px(Style.sizeLabel, rootItem.setting("fontScale",115)); font.features: ({ "tnum": 1 }) }
-
+                        ControlCenterPagerDots {
+                            id: scenePagerDots
+                            objectName: "scenePagerDots"
+                            visible: scene.shownTab !== -1 && !rootItem.indicatorActive
+                            Layout.alignment: Qt.AlignVCenter
+                            rootItem: scene.rootItem
+                            activeGroup: (rootItem && rootItem.controlCenterGroup !== undefined) ? String(rootItem.controlCenterGroup) : content.localCcGroup
+                            activeTab: scene.wantedTab
+                            groupOrderSetting: content.effectiveGroupOrder
+                            hiddenGroupsSetting: content.effectiveHiddenGroups
+                            onEntrySelected: (groupId, tabId, stepDir) => content.applyPagerSelection(groupId, tabId, stepDir)
+                            onStepRequested: stepDir => content.stepPagerFallback(stepDir)
+                        }
                     }
                     Loader {
                         id: page
@@ -1137,69 +1174,6 @@ Item {
                 width: rootItem.compactWidth; height: rootItem.compactHeight
                 anchors.horizontalCenter: parent.horizontalCenter
                 y: Math.round(Math.max(0, Math.min(8, (parent.height - height) / 2)))
-            }
-        }
-    }
-    // External detached companion sidebar capsule floating outside beside the main island.
-    GlassSurface {
-        id: sideRailSurface
-        objectName: "ccSideRailCard"
-        visible: scene.sidebarVisible && scene.fullIsland && scene.contentFade > 0.01 && height > 20
-        opacity: scene.sidebarVisible ? scene.contentFade : 0
-        scale: scene.islandScale
-        transformOrigin: Item.Top
-        width: scene.ccSideWidth
-        height: Math.min(Math.max(sideRail.minRequiredHeight, surface.height), Math.max(sideRail.minRequiredHeight, sideRail.idealCardHeight))
-        x: Math.round(scene.surfaceVisualRight + (scene.ccSideGap * scene.contentFade - (1 - scene.contentFade) * 14) * scene.islandScale - width * (1 - scene.islandScale) / 2)
-        y: Math.round(surface.y + Math.max(0, (surface.height - height) / 2) * scene.islandScale)
-        z: surface.z + 2
-        radius: scene.railRadius
-        topCornerRadius: radius
-        bottomCornerRadius: radius
-        solid: surface.solid
-        fillOpacity: surface.fillOpacity
-        outlineEnabled: rootItem.setting("outlineEnabled", true)
-        highlighted: true
-        glassStart: surface.glassStart
-        glassOpenness: surface.glassOpenness
-        clip: false
-
-        HoverHandler { id: railHover; onHoveredChanged: scene.notifyPointerState() }
-
-        ControlCenterSideRail {
-            id: sideRail
-            anchors.fill: parent
-            rootItem: scene.rootItem
-            activeGroup: (rootItem && rootItem.controlCenterGroup !== undefined) ? String(rootItem.controlCenterGroup) : content.localCcGroup
-            activeTab: scene.wantedTab
-            customizeMode: (rootItem && rootItem.controlCenterCustomize !== undefined) ? (rootItem.controlCenterCustomize === true) : content.localCcCustomize
-            groupOrderSetting: content.effectiveGroupOrder
-            hiddenGroupsSetting: content.effectiveHiddenGroups
-            onGroupSelected: (groupId, tabId) => {
-                content.localCcCustomize = false;
-                if (typeof rootItem.selectSidebarEntry === "function") {
-                    rootItem.selectSidebarEntry(groupId, tabId);
-                    return;
-                }
-                if (rootItem && rootItem.controlCenterCustomize !== undefined) rootItem.controlCenterCustomize = false;
-                if (tabId >= 0) {
-                    content.localCcGroup = groupId;
-                    if (rootItem && rootItem.controlCenterGroup !== undefined) rootItem.controlCenterGroup = groupId;
-                    rootItem.activeTab = tabId;
-                } else {
-                    content.localCcGroup = String(groupId || "home");
-                    if (rootItem && rootItem.controlCenterGroup !== undefined) rootItem.controlCenterGroup = String(groupId || "home");
-                    rootItem.activeTab = -1;
-                }
-            }
-            onCustomizeToggled: {
-                if (typeof rootItem.toggleControlCenterCustomize === "function") {
-                    rootItem.toggleControlCenterCustomize();
-                    return;
-                }
-                content.localCcCustomize = !content.localCcCustomize;
-                if (rootItem && rootItem.controlCenterCustomize !== undefined) rootItem.controlCenterCustomize = content.localCcCustomize;
-                if (rootItem.activeTab !== -1) rootItem.activeTab = -1;
             }
         }
     }
@@ -1304,18 +1278,27 @@ Item {
     // Tab change: the surface starts resizing at once, the old page fades out, then the new one fades and rises in.
     property int shownTab: rootItem.activeTab
     readonly property int wantedTab: rootItem.activeTab
+    property int pageSlideDir: 1
     // Going to the app search while another page (maybe with its own text field) is shown: take the keys here
     // until the search page has loaded and focused its field.
-    onWantedTabChanged: { if ((wantedTab === 9 || (wantedTab === -1 && rootItem.metaOpened === true)) && shownTab !== wantedTab && opened) scene.forceActiveFocus(); switchPage(); }
+    onWantedTabChanged: {
+        if (rootItem && rootItem.controlCenterStepDir !== undefined) {
+            pageSlideDir = Number(rootItem.controlCenterStepDir) || 1;
+        }
+        if ((wantedTab === 9 || (wantedTab === -1 && rootItem.metaOpened === true)) && shownTab !== wantedTab && opened) scene.forceActiveFocus();
+        switchPage();
+    }
     function switchPage() {
         if (shownTab === wantedTab && !pageOut.running) return;
         pageIn.stop();
         const fastSearch = wantedTab === 9 && String(rootItem.launcherSeed || "") !== "";
-        if (!opened || rootItem.reduceMotion || fastSearch) { pageOut.stop(); page.opacity = 1; pageShift.y = 0; shownTab = wantedTab; return; }
+        if (!opened || rootItem.reduceMotion || fastSearch) { pageOut.stop(); page.opacity = 1; pageShift.x = 0; pageShift.y = 0; shownTab = wantedTab; return; }
         pageOut.restart();
     }
-    NumberAnimation {
-        id: pageOut; target: page; property: "opacity"; to: 0; duration: 90; easing.type: Easing.OutQuad
+    ParallelAnimation {
+        id: pageOut
+        NumberAnimation { target: page; property: "opacity"; to: 0; duration: 95; easing.type: Easing.OutQuad }
+        NumberAnimation { target: pageShift; property: "x"; to: -14 * scene.pageSlideDir; duration: 95; easing.type: Easing.OutQuad }
         onFinished: {
             // Back on the page already shown (A -> B -> A): no load will follow, so fade it back here.
             if (scene.shownTab === scene.wantedTab) pageIn.restart();
@@ -1324,8 +1307,8 @@ Item {
     }
     ParallelAnimation {
         id: pageIn
-        NumberAnimation { target: page; property: "opacity"; from: 0; to: 1; duration: 200; easing.type: Easing.OutCubic }
-        NumberAnimation { target: pageShift; property: "y"; from: 6; to: 0; duration: 240; easing.type: Easing.OutCubic }
+        NumberAnimation { target: page; property: "opacity"; from: 0; to: 1; duration: 210; easing.type: Easing.OutCubic }
+        NumberAnimation { target: pageShift; property: "x"; from: 16 * scene.pageSlideDir; to: 0; duration: 230; easing.type: Easing.OutCubic }
     }
     Component { id: hub; HomeView { rootItem: scene.rootItem } }
     Component { id: media; MediaView { rootItem: scene.rootItem } }

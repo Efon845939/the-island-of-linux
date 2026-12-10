@@ -134,29 +134,24 @@ Item {
             font.weight: Font.DemiBold
         }
 
-        Row {
+        ControlCenterPagerDots {
             id: dotsRow
-            anchors.right: parent.right; anchors.verticalCenter: parent.verticalCenter
-            spacing: 5
-            Repeater {
-                model: groupHost.inlineGroupsModel
-                delegate: Rectangle {
-                    required property var modelData
-                    readonly property bool cur: modelData.id === groupHost.activeGroup
-                    width: cur ? 16 : 6
-                    height: 6
-                    radius: 3
-                    color: cur ? Style.gold : (dotMouse.containsMouse ? "#77ffffff" : "#2effffff")
-                    Behavior on width { enabled: !(groupHost.rootItem && groupHost.rootItem.reduceMotion); NumberAnimation { duration: 160; easing.type: Easing.OutCubic } }
-                    Behavior on color { enabled: !(groupHost.rootItem && groupHost.rootItem.reduceMotion); ColorAnimation { duration: 130 } }
-                    MouseArea {
-                        id: dotMouse
-                        anchors.fill: parent
-                        anchors.margins: -3
-                        hoverEnabled: true
-                        cursorShape: Qt.PointingHandCursor
-                        onClicked: groupHost.homeView.selectControlGroup(modelData.id)
-                    }
+            objectName: "ccGroupPagerDots"
+            anchors.right: parent.right
+            anchors.verticalCenter: parent.verticalCenter
+            rootItem: groupHost.rootItem
+            activeGroup: groupHost.activeGroup
+            activeTab: -1
+            groupOrderSetting: groupHost.groupOrderSetting
+            hiddenGroupsSetting: groupHost.hiddenGroupsSetting
+            onEntrySelected: (groupId, tabId, stepDir) => {
+                if (groupHost.homeView && typeof groupHost.homeView.navigatePagerEntry === "function") {
+                    groupHost.homeView.navigatePagerEntry(groupId, tabId, stepDir);
+                }
+            }
+            onStepRequested: stepDir => {
+                if (groupHost.homeView && typeof groupHost.homeView.stepPager === "function") {
+                    groupHost.homeView.stepPager(stepDir);
                 }
             }
         }
@@ -187,55 +182,117 @@ Item {
             readonly property real halfW: Math.floor((width - spacing) / 2)
 
             Rectangle {
+                id: wifiMenuCard
+                objectName: "ccWifiMenuCard"
                 width: parent.halfW; height: 68; radius: Style.radiusCard
-                color: (groupHost.homeView.wired || groupHost.homeView.radios.wifi) ? "#19ffffff" : Style.fill
-                border.width: 0.75; border.color: (groupHost.homeView.wired || groupHost.homeView.radios.wifi) ? "#2affffff" : "#16ffffff"
+                readonly property bool wifiActive: !!(groupHost.homeView.wired || groupHost.homeView.radios.wifi)
+                color: wifiMenuMouse.containsMouse ? "#22ffffff" : (wifiActive ? "#19ffffff" : Style.fill)
+                border.width: 0.75; border.color: wifiActive ? "#2affffff" : "#16ffffff"
+                Behavior on color { enabled: !(groupHost.rootItem && groupHost.rootItem.reduceMotion); ColorAnimation { duration: 130 } }
+                MouseArea {
+                    id: wifiMenuMouse
+                    anchors.fill: parent
+                    hoverEnabled: true
+                    cursorShape: Qt.PointingHandCursor
+                    onClicked: {
+                        if (groupHost.homeView && typeof groupHost.homeView.openControlMenu === "function") {
+                            groupHost.homeView.openControlMenu("wifi");
+                        }
+                    }
+                }
                 IslandIcon {
                     id: connWifiIcon
                     anchors.left: parent.left; anchors.leftMargin: 14; anchors.verticalCenter: parent.verticalCenter
                     width: 20; height: 20
                     iconName: groupHost.homeView.wired ? "ethernet" : (groupHost.homeView.radios.wifi ? "wifi" : "wifi-off")
-                    tint: (groupHost.homeView.wired || groupHost.homeView.radios.wifi) ? Style.gold : Style.textSecondary
+                    tint: wifiMenuCard.wifiActive ? Style.gold : Style.textSecondary
                 }
                 Column {
-                    anchors.left: connWifiIcon.right; anchors.leftMargin: 11; anchors.right: wifiStateDot.left; anchors.rightMargin: 8; anchors.verticalCenter: parent.verticalCenter
+                    anchors.left: connWifiIcon.right; anchors.leftMargin: 11; anchors.right: wifiSwitchPill.left; anchors.rightMargin: 8; anchors.verticalCenter: parent.verticalCenter
                     spacing: 2
                     Text { width: parent.width; elide: Text.ElideRight; text: groupHost.homeView.wired ? "Ethernet" : I18n.t(groupHost.rootItem, "home.wifi"); textFormat: Text.PlainText; color: Style.textPrimary; font.family: Style.fontText; font.pixelSize: Style.px(Style.sizeCaption, groupHost.fScale); font.weight: Font.DemiBold }
-                    Text { width: parent.width; elide: Text.ElideRight; text: groupHost.homeView.wired ? String((groupHost.rootItem && groupHost.rootItem.wiredName) || I18n.t(groupHost.rootItem, "cc.net.connected")) : String((groupHost.homeView.radioNames && groupHost.homeView.radioNames.wifi) || (groupHost.homeView.radios.wifi ? I18n.t(groupHost.rootItem, "cc.net.connected") : I18n.t(groupHost.rootItem, "common.off"))); textFormat: Text.PlainText; color: Style.textSecondary; font.family: Style.fontText; font.pixelSize: Style.px(Style.sizeMicro, groupHost.fScale) }
+                    Text { width: parent.width; elide: Text.ElideRight; text: (groupHost.homeView.wired ? String((groupHost.rootItem && groupHost.rootItem.wiredName) || I18n.t(groupHost.rootItem, "cc.net.connected")) : String((groupHost.homeView.radioNames && groupHost.homeView.radioNames.wifi) || (groupHost.homeView.radios.wifi ? I18n.t(groupHost.rootItem, "cc.net.connected") : I18n.t(groupHost.rootItem, "common.off")))) + "  ›"; textFormat: Text.PlainText; color: Style.textSecondary; font.family: Style.fontText; font.pixelSize: Style.px(Style.sizeMicro, groupHost.fScale) }
                 }
                 Rectangle {
-                    id: wifiStateDot
-                    anchors.right: parent.right; anchors.rightMargin: 12; anchors.verticalCenter: parent.verticalCenter
-                    width: 7; height: 7; radius: 3.5
-                    color: (groupHost.homeView.wired || groupHost.homeView.radios.wifi) ? "#30d158" : Style.textTertiary
+                    id: wifiSwitchPill
+                    objectName: "ccWifiRadioSwitch"
+                    anchors.right: parent.right; anchors.rightMargin: 11; anchors.verticalCenter: parent.verticalCenter
+                    z: 2
+                    width: 34; height: 20; radius: 10
+                    readonly property bool onState: groupHost.homeView.radios.wifi === true
+                    color: onState ? "#30d158" : "#26ffffff"
+                    Behavior on color { enabled: !(groupHost.rootItem && groupHost.rootItem.reduceMotion); ColorAnimation { duration: 150 } }
+                    Rectangle {
+                        width: 14; height: 14; radius: 7
+                        anchors.verticalCenter: parent.verticalCenter
+                        x: wifiSwitchPill.onState ? (parent.width - width - 3) : 3
+                        color: "#ffffff"
+                        Behavior on x { enabled: !(groupHost.rootItem && groupHost.rootItem.reduceMotion); NumberAnimation { duration: 150; easing.type: Easing.OutCubic } }
+                    }
+                    MouseArea {
+                        anchors.fill: parent
+                        anchors.margins: -4
+                        cursorShape: Qt.PointingHandCursor
+                        onClicked: groupHost.homeView.toggleRadio("wifi")
+                    }
                 }
-                MouseArea { anchors.fill: parent; cursorShape: Qt.PointingHandCursor; onClicked: groupHost.homeView.toggleRadio("wifi") }
             }
 
             Rectangle {
+                id: btMenuCard
+                objectName: "ccBluetoothMenuCard"
                 width: parent.halfW; height: 68; radius: Style.radiusCard
-                color: groupHost.homeView.radios.bluetooth ? "#19ffffff" : Style.fill
-                border.width: 0.75; border.color: groupHost.homeView.radios.bluetooth ? "#2affffff" : "#16ffffff"
+                readonly property bool btActive: groupHost.homeView.radios.bluetooth === true
+                color: btMenuMouse.containsMouse ? "#22ffffff" : (btActive ? "#19ffffff" : Style.fill)
+                border.width: 0.75; border.color: btActive ? "#2affffff" : "#16ffffff"
+                Behavior on color { enabled: !(groupHost.rootItem && groupHost.rootItem.reduceMotion); ColorAnimation { duration: 130 } }
+                MouseArea {
+                    id: btMenuMouse
+                    anchors.fill: parent
+                    hoverEnabled: true
+                    cursorShape: Qt.PointingHandCursor
+                    onClicked: {
+                        if (groupHost.homeView && typeof groupHost.homeView.openControlMenu === "function") {
+                            groupHost.homeView.openControlMenu("bluetooth");
+                        }
+                    }
+                }
                 IslandIcon {
                     id: connBtIcon
                     anchors.left: parent.left; anchors.leftMargin: 14; anchors.verticalCenter: parent.verticalCenter
                     width: 20; height: 20
-                    iconName: groupHost.homeView.radios.bluetooth ? "bluetooth" : "bluetooth-off"
-                    tint: groupHost.homeView.radios.bluetooth ? Style.gold : Style.textSecondary
+                    iconName: btMenuCard.btActive ? "bluetooth" : "bluetooth-off"
+                    tint: btMenuCard.btActive ? Style.gold : Style.textSecondary
                 }
                 Column {
-                    anchors.left: connBtIcon.right; anchors.leftMargin: 11; anchors.right: btStateDot.left; anchors.rightMargin: 8; anchors.verticalCenter: parent.verticalCenter
+                    anchors.left: connBtIcon.right; anchors.leftMargin: 11; anchors.right: btSwitchPill.left; anchors.rightMargin: 8; anchors.verticalCenter: parent.verticalCenter
                     spacing: 2
                     Text { width: parent.width; elide: Text.ElideRight; text: I18n.t(groupHost.rootItem, "home.bluetooth"); textFormat: Text.PlainText; color: Style.textPrimary; font.family: Style.fontText; font.pixelSize: Style.px(Style.sizeCaption, groupHost.fScale); font.weight: Font.DemiBold }
-                    Text { width: parent.width; elide: Text.ElideRight; text: String((groupHost.homeView.radioNames && groupHost.homeView.radioNames.bluetooth) || (groupHost.homeView.radios.bluetooth ? I18n.t(groupHost.rootItem, "common.on") : I18n.t(groupHost.rootItem, "common.off"))); textFormat: Text.PlainText; color: Style.textSecondary; font.family: Style.fontText; font.pixelSize: Style.px(Style.sizeMicro, groupHost.fScale) }
+                    Text { width: parent.width; elide: Text.ElideRight; text: String((groupHost.homeView.radioNames && groupHost.homeView.radioNames.bluetooth) || (btMenuCard.btActive ? I18n.t(groupHost.rootItem, "common.on") : I18n.t(groupHost.rootItem, "common.off"))) + "  ›"; textFormat: Text.PlainText; color: Style.textSecondary; font.family: Style.fontText; font.pixelSize: Style.px(Style.sizeMicro, groupHost.fScale) }
                 }
                 Rectangle {
-                    id: btStateDot
-                    anchors.right: parent.right; anchors.rightMargin: 12; anchors.verticalCenter: parent.verticalCenter
-                    width: 7; height: 7; radius: 3.5
-                    color: groupHost.homeView.radios.bluetooth ? "#0a84ff" : Style.textTertiary
+                    id: btSwitchPill
+                    objectName: "ccBluetoothRadioSwitch"
+                    anchors.right: parent.right; anchors.rightMargin: 11; anchors.verticalCenter: parent.verticalCenter
+                    z: 2
+                    width: 34; height: 20; radius: 10
+                    readonly property bool onState: groupHost.homeView.radios.bluetooth === true
+                    color: onState ? "#0a84ff" : "#26ffffff"
+                    Behavior on color { enabled: !(groupHost.rootItem && groupHost.rootItem.reduceMotion); ColorAnimation { duration: 150 } }
+                    Rectangle {
+                        width: 14; height: 14; radius: 7
+                        anchors.verticalCenter: parent.verticalCenter
+                        x: btSwitchPill.onState ? (parent.width - width - 3) : 3
+                        color: "#ffffff"
+                        Behavior on x { enabled: !(groupHost.rootItem && groupHost.rootItem.reduceMotion); NumberAnimation { duration: 150; easing.type: Easing.OutCubic } }
+                    }
+                    MouseArea {
+                        anchors.fill: parent
+                        anchors.margins: -4
+                        cursorShape: Qt.PointingHandCursor
+                        onClicked: groupHost.homeView.toggleRadio("bluetooth")
+                    }
                 }
-                MouseArea { anchors.fill: parent; cursorShape: Qt.PointingHandCursor; onClicked: groupHost.homeView.toggleRadio("bluetooth") }
             }
         }
 
@@ -263,12 +320,22 @@ Item {
                         }
                         Text {
                             anchors.verticalCenter: parent.verticalCenter
-                            text: I18n.t(groupHost.rootItem, "home.battery") + (groupHost.homeView.batteryLevel >= 0 ? (" · " + groupHost.homeView.batteryLevel + "%") : "")
+                            text: I18n.t(groupHost.rootItem, "home.battery") + (groupHost.homeView.batteryLevel >= 0 ? (" · " + groupHost.homeView.batteryLevel + "%") : "") + "  ›"
                             textFormat: Text.PlainText; color: Style.textPrimary
                             font.family: Style.fontText; font.pixelSize: Style.px(Style.sizeCaption, groupHost.fScale); font.weight: Font.DemiBold
                         }
                     }
+                    MouseArea {
+                        anchors.left: parent.left; anchors.top: parent.top; anchors.bottom: parent.bottom; anchors.right: lpMenuPill.left; anchors.rightMargin: 8
+                        cursorShape: Qt.PointingHandCursor
+                        onClicked: {
+                            if (groupHost.homeView && typeof groupHost.homeView.openControlMenu === "function") {
+                                groupHost.homeView.openControlMenu("power");
+                            }
+                        }
+                    }
                     QQC2.AbstractButton {
+                        id: lpMenuPill
                         anchors.right: parent.right; anchors.verticalCenter: parent.verticalCenter
                         height: 24; width: lpLbl.implicitWidth + 18; padding: 0; hoverEnabled: true
                         onClicked: groupHost.homeView.toggleSaver()
@@ -419,7 +486,11 @@ Item {
                 onClicked: {
                     if (groupHost.homeView && typeof groupHost.homeView.recordQuickTileTap === "function") groupHost.homeView.recordQuickTileTap("lock_screen");
                     if (groupHost.rootItem && typeof groupHost.rootItem.closeIsland === "function") groupHost.rootItem.closeIsland();
-                    displayTools.act("display_modes", "lock_screen", "");
+                    if (groupHost.rootItem && groupHost.rootItem.screenPower && typeof groupHost.rootItem.screenPower.lockScreen === "function") {
+                        if (!groupHost.rootItem.screenPower.lockScreen()) displayTools.act("display_modes", "lock_screen", "");
+                    } else {
+                        displayTools.act("display_modes", "lock_screen", "");
+                    }
                 }
             }
             DisplayTogglePill {
@@ -593,12 +664,8 @@ Item {
                         activeFill: "#1aff9f0a"
                         activeBorder: "#3aff9f0a"
                         onClicked: {
-                            if (groupHost.homeView && typeof groupHost.homeView.selectControlGroup === "function") {
-                                groupHost.homeView.selectControlGroup("home");
-                                if (groupHost.rootItem && groupHost.rootItem.appBrightness && typeof groupHost.rootItem.appBrightness.refreshOpenWindows === "function") {
-                                    groupHost.rootItem.appBrightness.refreshOpenWindows();
-                                }
-                                groupHost.homeView.openMenu = "brightness";
+                            if (groupHost.homeView && typeof groupHost.homeView.openControlMenu === "function") {
+                                groupHost.homeView.openControlMenu("brightness");
                             }
                         }
                     }
@@ -633,6 +700,20 @@ Item {
                         activeFill: "#14ffffff"
                         activeBorder: "#26ffffff"
                         onClicked: if (groupHost.rootItem && typeof groupHost.rootItem.setSetting === "function") groupHost.rootItem.setSetting("outlineEnabled", !activeState)
+                    }
+                }
+                DisplayTogglePill {
+                    objectName: "ccCustomizeButton"
+                    width: parent.width; height: 30
+                    iconName: "pencil"
+                    labelText: I18n.t(groupHost.rootItem, "cc.customize")
+                    activeState: false
+                    onClicked: {
+                        if (groupHost.rootItem && typeof groupHost.rootItem.toggleControlCenterCustomize === "function") {
+                            groupHost.rootItem.toggleControlCenterCustomize();
+                        } else if (groupHost.homeView && typeof groupHost.homeView.toggleCustomizeMode === "function") {
+                            groupHost.homeView.toggleCustomizeMode();
+                        }
                     }
                 }
             }

@@ -650,6 +650,21 @@ PlasmoidItem {
     function selectSidebarEntry(id, tabId) {
         const entryId = String(id || "home");
         const targetTab = (typeof tabId === "number") ? tabId : CCCatalog.tabForGroup(entryId);
+        const list = CCCatalog.visibleGroups(
+            root.setting("ccGroupOrder", CCCatalog.defaultGroupOrderString),
+            root.setting("ccHiddenGroups", ""),
+            root
+        );
+        const curId = CCCatalog.activeGroupIdFor(root.activeTab, root.controlCenterGroup);
+        let oldIdx = -1;
+        let newIdx = -1;
+        for (let i = 0; i < list.length; i++) {
+            if (list[i].id === curId) oldIdx = i;
+            if (list[i].id === entryId) newIdx = i;
+        }
+        if (oldIdx >= 0 && newIdx >= 0 && oldIdx !== newIdx) {
+            root.controlCenterStepDir = newIdx > oldIdx ? 1 : -1;
+        }
         root.controlCenterCustomize = false;
         root.controlCenterExpanded = true;
         if (targetTab >= 0) {

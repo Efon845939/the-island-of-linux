@@ -257,9 +257,9 @@ Item {
                 radius: 13
                 color: rail.customizeMode
                     ? (customizeBtn.down || customizeBtn.hovered ? "#3cffffff" : "#26ffffff")
-                    : (customizeBtn.down ? Style.fillPress : customizeBtn.hovered ? "#1effffff" : "#10ffffff")
-                border.width: 0.75
-                border.color: rail.customizeMode ? "#46ffffff" : "#18ffffff"
+                    : (customizeBtn.down ? Style.fillPress : customizeBtn.hovered ? "#1affffff" : "transparent")
+                border.width: rail.customizeMode ? 0.75 : 0
+                border.color: "#46ffffff"
             }
             contentItem: Item {
                 IslandIcon {
@@ -286,9 +286,8 @@ Item {
             }
             background: Rectangle {
                 radius: 13
-                color: settingsBtn.down ? Style.fillPress : settingsBtn.hovered ? "#1effffff" : "#10ffffff"
-                border.width: 0.75
-                border.color: "#18ffffff"
+                color: settingsBtn.down ? Style.fillPress : settingsBtn.hovered ? "#1affffff" : "transparent"
+                border.width: 0
             }
             contentItem: Item {
                 IslandIcon {

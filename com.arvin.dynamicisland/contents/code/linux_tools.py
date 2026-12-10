@@ -10199,12 +10199,32 @@ def toggle_dark_mode() -> dict[str, Any]:
 
 
 def lock_screen_session() -> dict[str, Any]:
-    """Lock the active desktop session cleanly via loginctl."""
+    """Lock the active desktop session via ScreenSaver D-Bus or loginctl."""
+    gdbus_bin = shutil.which('gdbus') or '/usr/bin/gdbus'
+    if os.access(gdbus_bin, os.X_OK):
+        res = subprocess.run(
+            [gdbus_bin, 'call', '--session', '--dest', 'org.freedesktop.ScreenSaver',
+             '--object-path', '/ScreenSaver', '--method', 'org.freedesktop.ScreenSaver.Lock'],
+            stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, check=False, timeout=3
+        )
+        if res.returncode == 0:
+            return {'ok': True}
+    qdbus_bin = shutil.which('qdbus6') or shutil.which('qdbus')
+    if qdbus_bin and os.access(qdbus_bin, os.X_OK):
+        res = subprocess.run(
+            [qdbus_bin, 'org.freedesktop.ScreenSaver', '/ScreenSaver', 'Lock'],
+            stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, check=False, timeout=3
+        )
+        if res.returncode == 0:
+            return {'ok': True}
     loginctl_bin = shutil.which('loginctl') or '/usr/bin/loginctl'
     if os.access(loginctl_bin, os.X_OK):
-        subprocess.Popen([loginctl_bin, 'lock-session'], stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, start_new_session=True)
-        return {'ok': True}
-    raise RuntimeError('loginctl bulunamadı.')
+        sid = os.environ.get('XDG_SESSION_ID', '').strip()
+        cmd = [loginctl_bin, 'lock-session', sid] if sid else [loginctl_bin, 'lock-sessions']
+        res = subprocess.run(cmd, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, check=False, timeout=3)
+        if res.returncode == 0:
+            return {'ok': True}
+    raise RuntimeError('Ekran kilitlenemedi.')
 
 
 READERS = {'apps':applications, 'clipboard':clipboard_history,'processes':processes, 'ports':ports, 'packages':packages, 'uninstaller':packages, 'cleaner':cleaner, 'updates':updates, 'system':system_stats, 'downloads':downloads, 'devices':devices, 'power':power, 'network':network_diagnostics,

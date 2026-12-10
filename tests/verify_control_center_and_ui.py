@@ -8,10 +8,11 @@ from pathlib import Path
 
 os.environ.update(QT_QPA_PLATFORM="offscreen", QT_QUICK_BACKEND="software", QT_QUICK_CONTROLS_STYLE="Basic")
 
-from PySide6.QtCore import QEventLoop, QMetaObject, QObject, QTimer, QUrl, qInstallMessageHandler
+from PySide6.QtCore import QEventLoop, QMetaObject, QObject, QPointF, QTimer, QUrl, Qt, qInstallMessageHandler
 from PySide6.QtGui import QGuiApplication
 from PySide6.QtQml import QQmlComponent, QQmlEngine, QQmlProperty
 from PySide6.QtQuick import QQuickItem
+from PySide6.QtTest import QTest
 
 ROOT = Path(__file__).resolve().parents[1]
 PKG = ROOT / "com.arvin.dynamicisland/contents"
@@ -414,33 +415,14 @@ mock_root = scene.property("rootItem")
 scene.reserveForIsland()
 wait_ms(120)
 
-# Check 5a: Always-visible detached external glass SideRail capsule OUTSIDE and beside the Island
-side_rail = find_child(scene, "controlCenterSideRail")
-rail_card = find_child(scene, "ccSideRailCard")
-assert side_rail is not None and side_rail.property("visible") is True, "SideRail must always be visible on open Island"
-assert rail_card is not None and float(rail_card.property("radius")) >= 20.0, "Detached SideRail capsule card missing"
-assert float(scene.property("ccSideExtra")) == 0.0, "SideRail must live outside main island rather than adding inner width"
-surf_rect = scene.property("surfaceRect")
-rail_rect = scene.property("railSurfaceRect")
-assert rail_rect.width() >= 58 and rail_rect.x() >= surf_rect.x() + surf_rect.width() + 8.0, (
-    f"SideRail must sit outside right edge with transparent gap: surf={surf_rect}, rail={rail_rect}"
-)
-assert find_child(side_rail, "controlCenterNavScroll") is not None
-
-# Zero duplicate icons & pure icon-only rail buttons (no permanent Text labels inside rail tabs)
-for g_id in ("home", "connectivity", "display", "media", "sound", "weather", "calendar", "ai", "tools"):
-    tab_btn = find_child(side_rail, f"ccGroupTab_{g_id}")
-    assert tab_btn is not None and tab_btn.property("visible"), f"Missing side tab {g_id}"
-    texts = find_all(tab_btn, "QQuickText")
-    assert not texts, f"Sidebar button {g_id} must be icon-only, found text nodes: {texts}"
-
-cust_rail_btn = find_child(side_rail, "ccCustomizeButton")
-sett_rail_btn = find_child(side_rail, "ccSettingsButton")
-assert cust_rail_btn is not None and sett_rail_btn is not None
-assert float(cust_rail_btn.property("width")) >= 40.0 and float(sett_rail_btn.property("width")) >= 40.0, "Customize/Settings buttons must not be squished!"
-assert float(cust_rail_btn.property("y")) + float(cust_rail_btn.property("height")) <= float(sett_rail_btn.property("y")) + 1.0, (
-    "Customize and Settings buttons must be stacked vertically, not crammed side-by-side"
-)
+# Check 5a: External SideRail removed; unified 4-dot sliding pager present in Home top-right corner
+assert find_child(scene, "ccSideRailCard") is None and scene.property("sidebarVisible") is False
+home_dots = find_child(scene, "homePagerDots")
+assert home_dots is not None and home_dots.property("visible") is True, "Missing homePagerDots on HomeView"
+in_win_dots = [d for d in find_all(home_dots, "QQuickRectangle") if str(d.objectName()).startswith("ccPagerDot_") and bool(d.property("inWindow"))]
+assert len(in_win_dots) <= 4 and len(in_win_dots) == 4, f"Expected 4 sliding dots in Home viewport, got {len(in_win_dots)}"
+home_dot = find_child(home_dots, "ccPagerDot_home")
+assert home_dot is not None and float(home_dot.property("width")) >= 16.0, "Active Home dot must expand to a wide pill/rectangle"
 
 # Check 5b: Max-5 usage-ranked quick dock buttons & borderless record card in HomeView
 quick_row = find_child(scene, "ccQuickPillsRow")
@@ -481,9 +463,8 @@ assert [a["key"] for a in open_apps] == ["org.mozilla.firefox", "code", "kitty"]
 closed_apps = js_val(app_br.property("closedSavedAppsList"))
 assert len(closed_apps) == 1 and closed_apps[0]["key"] == "gimp"
 
-per_app_btn = find_child(scene, "brightnessPerAppButton")
-assert per_app_btn is not None
-QMetaObject.invokeMethod(per_app_btn, "clicked")
+assert find_child(scene, "brightnessPerAppButton") is None
+home_root.setProperty("openMenu", "brightness")
 wait_ms(220)
 open_sec = find_child(scene, "openAppsBrightnessSection")
 assert open_sec is not None and open_sec.property("visible") is True
@@ -562,48 +543,77 @@ assert ranked_top[0] == "night_light" and ranked_top[1] == "dark_mode" and ranke
 )
 assert find_child(scene, "ccNightLightButton") is not None and find_child(scene, "ccDarkModeButton") is not None
 
-# Reset all in Customizer restores default tile order and clears ccTileUsage
-cust_btn = find_child(side_rail, "ccCustomizeButton")
+# Check 5c: 4-dot sliding pager opens Display -> Customizer (reset) -> Weather (tab 3) with window sliding
+home_root.navigatePagerEntry("display", -1, 1)
+wait_ms(260)
+disp_pane = find_child(scene, "ccGroupDisplayPane")
+assert disp_pane is not None and disp_pane.property("visible") is True
+cust_btn = find_child(disp_pane, "ccCustomizeButton")
+assert cust_btn is not None
 QMetaObject.invokeMethod(cust_btn, "clicked")
 wait_ms(220)
 reset_cust = find_child(scene, "ccResetCustomizeBtn")
 assert reset_cust is not None
 QMetaObject.invokeMethod(reset_cust, "clicked")
 wait_ms(120)
-QMetaObject.invokeMethod(cust_btn, "clicked")
-wait_ms(220)
+home_root.navigatePagerEntry("home", -1, -1)
+wait_ms(240)
 assert js_val(quick_row.property("topActions")) == ["dnd", "gamemode", "keep_awake", "mic_mute", "recording"]
 
-# Check 5c: Click Weather directly via sidebar -> must open Weather (tab 3), NEVER close/reopen/bounce Home!
 w_before = float(scene.property("expandedWidth"))
-weather_btn = find_child(side_rail, "ccGroupTab_weather")
-QMetaObject.invokeMethod(weather_btn, "clicked")
+home_root.navigatePagerEntry("weather", 3, 1)
 wait_ms(320)
 
 assert int(mock_root.property("activeTab")) == 3, f"Expected activeTab=3, got {mock_root.property('activeTab')}"
 assert int(scene.property("shownTab")) == 3, f"Expected shownTab=3, got {scene.property('shownTab')}"
 assert scene.property("opened") is True, "Scene closed unexpectedly when opening Weather!"
-assert scene.property("sidebarVisible") is True, "SideRail vanished on Weather view!"
-assert float(scene.property("expandedWidth")) == w_before, "Island width shrank under sidebar cursor!"
-assert float(scene.property("contentHeight")) >= float(scene.property("railMinHeight")), "Island height dropped below SideRail!"
+assert float(scene.property("expandedWidth")) == w_before, "Island width shrank unexpectedly!"
+scene_dots = find_child(scene, "scenePagerDots")
+assert scene_dots is not None and scene_dots.property("visible") is True, "scenePagerDots must be visible on non-Home tabs"
+assert int(scene_dots.property("windowStart")) >= 1, "4-dot window must slide forward when reaching Weather!"
+weather_in_win = [d for d in find_all(scene_dots, "QQuickRectangle") if str(d.objectName()).startswith("ccPagerDot_") and bool(d.property("inWindow"))]
+assert len(weather_in_win) == 4, f"Expected 4 sliding dots on Weather tab, got {len(weather_in_win)}"
 w_city = find_child(scene, "weatherHeroCity")
 assert w_city is not None and str(w_city.property("text")) == "Ankara"
 
-# Check 5d: Navigate Calendar -> Connectivity -> Display (with Dark Mode + Night Shift + Per-App + Reset 100%) -> Media -> Customize -> Home
-cal_btn = find_child(side_rail, "ccGroupTab_calendar")
-QMetaObject.invokeMethod(cal_btn, "clicked")
-wait_ms(260)
+# Check 5d: Navigate Calendar -> Connectivity (Wi-Fi/BT cards open menus, switch toggles) -> Display -> Media -> Home
+home_root_now = find_child(scene, "homePagerDots")
+cal_dot = find_child(scene_dots, "ccPagerDot_calendar")
+assert cal_dot is not None
+QTest.mouseClick(win, Qt.LeftButton, Qt.NoModifier, cal_dot.mapToScene(QPointF(cal_dot.width() / 2, cal_dot.height() / 2)).toPoint())
+wait_ms(280)
 assert int(scene.property("shownTab")) == 4
 
-conn_btn = find_child(side_rail, "ccGroupTab_connectivity")
-QMetaObject.invokeMethod(conn_btn, "clicked")
+if hasattr(mock_root, "setProperty"):
+    mock_root.setProperty("controlCenterGroup", "connectivity")
+    mock_root.setProperty("activeTab", -1)
 wait_ms(320)
 assert int(scene.property("shownTab")) == -1
 assert str(mock_root.property("controlCenterGroup")) == "connectivity"
 conn_pane = find_child(scene, "ccGroupConnectivityPane")
 assert conn_pane is not None and conn_pane.property("visible") is True
+cc_dots = find_child(scene, "ccGroupPagerDots")
+assert cc_dots is not None and cc_dots.property("visible") is True
 assert find_child(conn_pane, "ccSessionBar") is not None
 assert find_child(conn_pane, "ccSessionLockButton") is not None
+
+# Big Wi-Fi & Bluetooth cards open menus rather than toggling radios; dedicated switches toggle radios!
+wifi_card = find_child(conn_pane, "ccWifiMenuCard")
+wifi_sw = find_child(conn_pane, "ccWifiRadioSwitch")
+bt_card = find_child(conn_pane, "ccBluetoothMenuCard")
+assert wifi_card is not None and wifi_sw is not None and bt_card is not None
+hv_now = find_child(scene, "ccGroupHost").property("homeView")
+QTest.mouseClick(win, Qt.LeftButton, Qt.NoModifier, wifi_card.mapToScene(QPointF(40, 34)).toPoint())
+wait_ms(120)
+assert str(hv_now.property("openMenu")) == "wifi", f"Expected Wi-Fi card click to open menu, got {hv_now.property('openMenu')}"
+hv_now.setProperty("openMenu", "")
+wait_ms(80)
+QTest.mouseClick(win, Qt.LeftButton, Qt.NoModifier, bt_card.mapToScene(QPointF(40, 34)).toPoint())
+wait_ms(120)
+assert str(hv_now.property("openMenu")) == "bluetooth", f"Expected BT card click to open menu, got {hv_now.property('openMenu')}"
+hv_now.setProperty("openMenu", "")
+wait_ms(80)
+
 disp_sess_btn = find_child(conn_pane, "ccSessionDisplayButton")
 assert disp_sess_btn is not None and disp_sess_btn.property("visible") is True
 QMetaObject.invokeMethod(disp_sess_btn, "clicked")
@@ -613,19 +623,17 @@ QMetaObject.invokeMethod(disp_sess_btn, "clicked")
 wait_ms(40)
 assert mock_root.property("screenPower").property("off") is False
 
-disp_btn = find_child(side_rail, "ccGroupTab_display")
-QMetaObject.invokeMethod(disp_btn, "clicked")
+hv_now.navigatePagerEntry("display", -1, 1)
 wait_ms(320)
 disp_pane = find_child(scene, "ccGroupDisplayPane")
 assert disp_pane is not None and disp_pane.property("visible") is True
-for dobj in ("ccDisplayDarkModeButton", "ccDisplayNightLightButton", "ccDisplayPerAppButton", "ccDisplayResetAllButton"):
+for dobj in ("ccDisplayDarkModeButton", "ccDisplayNightLightButton", "ccDisplayPerAppButton", "ccDisplayResetAllButton", "ccCustomizeButton"):
     db = find_child(disp_pane, dobj)
     assert db is not None and db.property("visible") is True, f"Missing {dobj} in Display pane"
 
 mock_root.setProperty("isPlaying", True)
 mock_root.setProperty("hasMedia", True)
-media_btn = find_child(side_rail, "ccGroupTab_media")
-QMetaObject.invokeMethod(media_btn, "clicked")
+hv_now.navigatePagerEntry("media", -1, 1)
 wait_ms(320)
 media_pane = find_child(scene, "ccGroupMediaPane")
 assert media_pane is not None and media_pane.property("visible") is True
@@ -634,14 +642,13 @@ assert media_wave is not None and media_wave.parent().property("visible") is Tru
 mock_root.setProperty("isPlaying", False)
 mock_root.setProperty("hasMedia", False)
 
-cust_btn = find_child(side_rail, "ccCustomizeButton")
-QMetaObject.invokeMethod(cust_btn, "clicked")
+cust_btn2 = find_child(scene, "ccCustomizeButton")
+QMetaObject.invokeMethod(cust_btn2, "clicked")
 wait_ms(320)
 cust_pane = find_child(scene, "ccCustomizerPane")
 assert cust_pane is not None and cust_pane.property("visible") is True
 
-home_btn = find_child(side_rail, "ccGroupTab_home")
-QMetaObject.invokeMethod(home_btn, "clicked")
+hv_now.navigatePagerEntry("home", -1, -1)
 wait_ms(320)
 assert int(scene.property("shownTab")) == -1
 assert str(mock_root.property("controlCenterGroup")) == "home"

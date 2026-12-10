@@ -2,7 +2,11 @@
 #pragma once
 #include <QObject>
 #include <QGuiApplication>
+#include <QDBusConnection>
+#include <QDBusConnectionInterface>
+#include <QDBusMessage>
 #include <QPointer>
+#include <QProcess>
 #include <QScreen>
 #include <KScreenDpms/Dpms>
 class ScreenPower : public QObject {
@@ -22,6 +26,20 @@ public:
     bool available()const{return m_dpms && m_dpms->isSupported()&&target();}
     bool off()const{return m_off;}
     Q_INVOKABLE void toggle(){if(available())m_dpms->switchMode(m_off?KScreen::Dpms::On:KScreen::Dpms::Off,{target()});}
+    Q_INVOKABLE bool lockScreen(){
+        auto bus=QDBusConnection::sessionBus();
+        if(bus.isConnected() && bus.interface()){
+            if(bus.interface()->isServiceRegistered(QStringLiteral("org.freedesktop.ScreenSaver"))){
+                return bus.send(QDBusMessage::createMethodCall(QStringLiteral("org.freedesktop.ScreenSaver"),QStringLiteral("/ScreenSaver"),QStringLiteral("org.freedesktop.ScreenSaver"),QStringLiteral("Lock")));
+            }
+            if(bus.interface()->isServiceRegistered(QStringLiteral("org.gnome.ScreenSaver"))){
+                return bus.send(QDBusMessage::createMethodCall(QStringLiteral("org.gnome.ScreenSaver"),QStringLiteral("/org/gnome/ScreenSaver"),QStringLiteral("org.gnome.ScreenSaver"),QStringLiteral("Lock")));
+            }
+        }
+        const QString sid=qEnvironmentVariable("XDG_SESSION_ID").trimmed();
+        if(!sid.isEmpty() && QProcess::startDetached(QStringLiteral("loginctl"),{QStringLiteral("lock-session"),sid}))return true;
+        return QProcess::startDetached(QStringLiteral("loginctl"),{QStringLiteral("lock-sessions")});
+    }
 signals:void stateChanged();
 private:
     QScreen* target()const {
