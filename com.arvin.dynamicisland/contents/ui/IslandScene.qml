@@ -1098,6 +1098,7 @@ Item {
 
             Item {
                 id: mainContentPane
+                clip: true
                 anchors.left: parent.left
                 anchors.leftMargin: 24
                 anchors.right: parent.right
@@ -1111,7 +1112,9 @@ Item {
                     anchors.fill: parent
                     spacing: 12
                     RowLayout {
+                        id: tabHeaderRow
                         visible: scene.shownTab !== -1
+                        opacity: scene._headerFadingWithPage ? page.opacity : 1
                         Layout.fillWidth: true
                         z: 5
                         IslandButton {
@@ -1151,10 +1154,23 @@ Item {
                     }
                     Loader {
                         id: page
+                        clip: true
                         Layout.fillWidth: true; Layout.fillHeight: true
                         transform: Translate { id: pageShift }
-                        // A new page only arrives after the old one has faded (see switchPage).
-                        onLoaded: if (scene.opened && !rootItem.reduceMotion) pageIn.restart(); else page.opacity = 1
+                        // Wait one frame after instantiation so layouts settle before sliding/fading in.
+                        onLoaded: {
+                            if (scene.opened && !rootItem.reduceMotion) {
+                                page.opacity = 0;
+                                pageShift.x = 14 * scene.pageSlideDir;
+                                Qt.callLater(function() {
+                                    if (scene.opened && !pageOut.running) pageIn.restart();
+                                });
+                            } else {
+                                scene._headerFadingWithPage = false;
+                                page.opacity = 1;
+                                pageShift.x = 0;
+                            }
+                        }
                         sourceComponent: scene.shownTab === -1 ? hub : [media, notices, mixer, weather, calendar, ai, tools, mediaDetails, clipboard, launcher, gameView][scene.shownTab]
                     }
                 }
@@ -1275,31 +1291,48 @@ Item {
         }
     }
     Component { id: gameView; GameView { rootItem: scene.rootItem } }
-    // Tab change: the surface starts resizing at once, the old page fades out, then the new one fades and rises in.
+    // Tab change: the surface starts resizing at once, the old page fades out cleanly, then the new one fades and slides in.
     property int shownTab: rootItem.activeTab
     readonly property int wantedTab: rootItem.activeTab
     property int pageSlideDir: 1
+    property bool _headerFadingWithPage: false
     // Going to the app search while another page (maybe with its own text field) is shown: take the keys here
     // until the search page has loaded and focused its field.
     onWantedTabChanged: {
         if (rootItem && rootItem.controlCenterStepDir !== undefined) {
             pageSlideDir = Number(rootItem.controlCenterStepDir) || 1;
+        } else if (shownTab !== -1 && wantedTab === -1) {
+            pageSlideDir = -1;
+        } else if (shownTab === -1 && wantedTab >= 0) {
+            pageSlideDir = 1;
         }
         if ((wantedTab === 9 || (wantedTab === -1 && rootItem.metaOpened === true)) && shownTab !== wantedTab && opened) scene.forceActiveFocus();
         switchPage();
     }
     function switchPage() {
         if (shownTab === wantedTab && !pageOut.running) return;
+        scene._headerFadingWithPage = (shownTab === -1 && wantedTab >= 0) || (shownTab >= 0 && wantedTab === -1);
         pageIn.stop();
         const fastSearch = wantedTab === 9 && String(rootItem.launcherSeed || "") !== "";
-        if (!opened || rootItem.reduceMotion || fastSearch) { pageOut.stop(); page.opacity = 1; pageShift.x = 0; pageShift.y = 0; shownTab = wantedTab; return; }
+        if (!opened || rootItem.reduceMotion || fastSearch) {
+            pageOut.stop();
+            scene._headerFadingWithPage = false;
+            page.opacity = 1;
+            pageShift.x = 0;
+            pageShift.y = 0;
+            shownTab = wantedTab;
+            return;
+        }
+        if (pageOut.running) return;
         pageOut.restart();
     }
     ParallelAnimation {
         id: pageOut
-        NumberAnimation { target: page; property: "opacity"; to: 0; duration: 95; easing.type: Easing.OutQuad }
-        NumberAnimation { target: pageShift; property: "x"; to: -14 * scene.pageSlideDir; duration: 95; easing.type: Easing.OutQuad }
+        NumberAnimation { target: page; property: "opacity"; to: 0; duration: 75; easing.type: Easing.InCubic }
+        NumberAnimation { target: pageShift; property: "x"; to: -12 * scene.pageSlideDir; duration: 75; easing.type: Easing.InCubic }
         onFinished: {
+            page.opacity = 0;
+            pageShift.x = 14 * scene.pageSlideDir;
             // Back on the page already shown (A -> B -> A): no load will follow, so fade it back here.
             if (scene.shownTab === scene.wantedTab) pageIn.restart();
             else scene.shownTab = scene.wantedTab;
@@ -1307,8 +1340,9 @@ Item {
     }
     ParallelAnimation {
         id: pageIn
-        NumberAnimation { target: page; property: "opacity"; from: 0; to: 1; duration: 210; easing.type: Easing.OutCubic }
-        NumberAnimation { target: pageShift; property: "x"; from: 16 * scene.pageSlideDir; to: 0; duration: 230; easing.type: Easing.OutCubic }
+        NumberAnimation { target: page; property: "opacity"; from: 0; to: 1; duration: 180; easing.type: Easing.OutCubic }
+        NumberAnimation { target: pageShift; property: "x"; from: 14 * scene.pageSlideDir; to: 0; duration: 185; easing.type: Easing.OutCubic }
+        onFinished: scene._headerFadingWithPage = false
     }
     Component { id: hub; HomeView { rootItem: scene.rootItem } }
     Component { id: media; MediaView { rootItem: scene.rootItem } }

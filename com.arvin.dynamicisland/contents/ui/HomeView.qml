@@ -63,7 +63,14 @@ Item {
         return CCCatalog.isTileVisible(home.ccHiddenTiles, id);
     }
     function _triggerPaneTransition() {
-        if (home.displayedGroup === home.activeGroup && home.displayedCustomize === home.customizeMode) return;
+        if (home.displayedGroup === home.activeGroup && home.displayedCustomize === home.customizeMode) {
+            if (paneOut.running) {
+                paneOut.stop();
+                paneStage.opacity = 1;
+                paneSlide.x = 0;
+            }
+            return;
+        }
         paneIn.stop();
         if (!home.visible || !home.ccExpanded || (rootItem && rootItem.reduceMotion === true)) {
             paneOut.stop();
@@ -73,6 +80,7 @@ Item {
             paneSlide.x = 0;
             return;
         }
+        if (paneOut.running) return;
         paneOut.restart();
     }
     function selectControlGroup(id) {
@@ -137,6 +145,7 @@ Item {
         target: home.rootItem
         ignoreUnknownSignals: true
         function onControlCenterGroupChanged() {
+            if (home.rootItem && home.rootItem.activeTab !== undefined && Number(home.rootItem.activeTab) !== -1) return;
             const rawExt = String((home.rootItem && home.rootItem.controlCenterGroup) || "home");
             const ext = home._normalizeInlineGroup(rawExt);
             const extCust = !!(home.rootItem && home.rootItem.controlCenterCustomize === true);
@@ -149,6 +158,7 @@ Item {
             home._triggerPaneTransition();
         }
         function onControlCenterCustomizeChanged() {
+            if (home.rootItem && home.rootItem.activeTab !== undefined && Number(home.rootItem.activeTab) !== -1) return;
             const extCust = !!(home.rootItem && home.rootItem.controlCenterCustomize === true);
             if (extCust === home.customizeMode) return;
             home.slideDir = extCust ? 1 : -1;
@@ -176,29 +186,37 @@ Item {
     }
     ParallelAnimation {
         id: paneOut
-        NumberAnimation { target: paneStage; property: "opacity"; to: 0; duration: 70; easing.type: Easing.OutQuad }
-        NumberAnimation { target: paneSlide; property: "x"; to: -10 * home.slideDir; duration: 70; easing.type: Easing.OutQuad }
+        NumberAnimation { target: paneStage; property: "opacity"; to: 0; duration: 65; easing.type: Easing.InCubic }
+        NumberAnimation { target: paneSlide; property: "x"; to: -12 * home.slideDir; duration: 65; easing.type: Easing.InCubic }
         onFinished: {
             home.displayedGroup = home.activeGroup;
             home.displayedCustomize = home.customizeMode;
-            if (home.visible && home.ccExpanded) paneIn.restart();
-            else { paneStage.opacity = 1; paneSlide.x = 0; }
+            if (home.visible && home.ccExpanded) {
+                paneStage.opacity = 0;
+                paneSlide.x = 14 * home.slideDir;
+                Qt.callLater(function() {
+                    if (home.visible && home.ccExpanded && !paneOut.running) paneIn.restart();
+                });
+            } else {
+                paneStage.opacity = 1;
+                paneSlide.x = 0;
+            }
         }
     }
     ParallelAnimation {
         id: paneIn
-        NumberAnimation { target: paneStage; property: "opacity"; from: 0; to: 1; duration: 185; easing.type: Easing.OutCubic }
-        NumberAnimation { target: paneSlide; property: "x"; from: 14 * home.slideDir; to: 0; duration: 210; easing.type: Easing.OutCubic }
+        NumberAnimation { target: paneStage; property: "opacity"; from: 0; to: 1; duration: 175; easing.type: Easing.OutCubic }
+        NumberAnimation { target: paneSlide; property: "x"; from: 14 * home.slideDir; to: 0; duration: 175; easing.type: Easing.OutCubic }
     }
     Timer {
         interval: 1000; repeat: true; running: rootItem.isPlaying && rootItem.islandVisible
         onTriggered: if(rootItem.currentPlayer)rootItem.currentPlayer.updatePosition()
     }
     // Radio state lives on the root (main.qml); the fixture used by verify.py has none, so read defensively.
-    // Compact header tiles (28 px max, 16 px icons) with tight 6 px gaps so the header row stays light and proportional.
-    readonly property int tileGap: Math.max(4, Math.min(6, Math.floor((mainArea.width - headerLeft.implicitWidth - 16 - 116) / 3)))
-    readonly property int tileSize: Math.max(24, Math.min(28, Math.floor((mainArea.width - headerLeft.implicitWidth - 16 - 3 * home.tileGap) / 4)))
-    readonly property int tileIcon: Math.round(home.tileSize * 0.58)
+    // Balanced 32 px header tiles (20 px icons, 7 px gaps) between 28 px (too small) and 35 px (too large).
+    readonly property int tileGap: Math.max(4, Math.min(7, Math.floor((mainArea.width - headerLeft.implicitWidth - 16 - 132) / 3)))
+    readonly property int tileSize: Math.max(28, Math.min(32, Math.floor((mainArea.width - headerLeft.implicitWidth - 16 - 3 * home.tileGap) / 4)))
+    readonly property int tileIcon: Math.round(home.tileSize * 0.625)
     readonly property var radios: rootItem.radioState || ({})
     readonly property var radioQueue: rootItem.radioQueue || ({})
     readonly property var radioErrors: rootItem.radioErrors || ({})
@@ -1161,6 +1179,7 @@ Item {
         anchors.fill: parent
         Item {
             id: mainArea
+            clip: true
             anchors.fill: parent
             anchors.top: parent.top
             anchors.bottom: parent.bottom
@@ -1265,13 +1284,13 @@ Item {
                     readonly property string mode: home.activeProfile !== "" ? home.activeProfile : home.platformProfile
                     visible: !!quickMenu.profileIcon(mode)
                     anchors.right: parent.right; anchors.bottom: parent.bottom; anchors.margins: -1
-                    width: 13; height: 13; radius: 6.5
+                    width: 14; height: 14; radius: 7
                     color: "#141418"
                     border.width: 1.5; border.color: "#09090b"
                     IslandIcon {
                         objectName: "powerTileProfileIcon"
                         anchors.centerIn: parent
-                        width: 8; height: 8
+                        width: 9; height: 9
                         iconName: quickMenu.profileIcon(parent.mode) || "leaf"; tint: Style.gold
                     }
                 }

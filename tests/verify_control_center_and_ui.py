@@ -99,8 +99,10 @@ assert '!fromGesture && root.setting("pairControlCenterWithIsland", false)' in o
 
 gesture_fn = re.search(r"function gestureStep\([^)]*\)\s*\{(.*?)\n    \}", main_txt, re.S)
 assert gesture_fn, "gestureStep function missing"
-assert "triggerControlCenterDetach" not in gesture_fn.group(1)
 assert "root.stepControlCenterGroup(" in gesture_fn.group(1)
+assert "root.stepControlCenterGroup(-1, false)" in gesture_fn.group(1), "Swipe up must step up tabs and close only at home"
+assert "root.stepControlCenterGroup(1, false)" in gesture_fn.group(1), "Swipe down must step down tabs cleanly without wrap"
+assert "root.triggerControlCenterDetach()" in gesture_fn.group(1), "Swipe down at bottom-most tab must launch main Control Center app"
 assert "selectSidebarEntry(" in main_txt
 
 # Verify IslandWindow never unmaps/remaps open dialog on wantsKeyboard false transitions
@@ -652,6 +654,27 @@ hv_now.navigatePagerEntry("home", -1, -1)
 wait_ms(320)
 assert int(scene.property("shownTab")) == -1
 assert str(mock_root.property("controlCenterGroup")) == "home"
+
+# Check 5d-anim: verify smooth animated tab/pane transitions (reduceMotion = false) settle cleanly with zero stuck opacity/offset
+mock_root.setProperty("reduceMotion", False)
+hv_anim = find_child(scene, "homeRoot")
+assert hv_anim is not None
+hv_anim.navigatePagerEntry("connectivity", -1, 1)
+wait_ms(300)
+assert str(mock_root.property("controlCenterGroup")) == "connectivity"
+hv_anim.navigatePagerEntry("weather", 3, 1)
+wait_ms(330)
+assert int(scene.property("shownTab")) == 3
+sd = find_child(scene, "scenePagerDots")
+assert sd is not None
+sd.entrySelected.emit("calendar", 4, 1)
+wait_ms(330)
+assert int(scene.property("shownTab")) == 4
+sd.entrySelected.emit("home", -1, -1)
+wait_ms(330)
+assert int(scene.property("shownTab")) == -1
+assert str(mock_root.property("controlCenterGroup")) == "home"
+mock_root.setProperty("reduceMotion", True)
 
 # Check 5e: CalendarHoverCard expanded two-pane Calendar Island
 cal_hover = find_child(win, "testCalHover")

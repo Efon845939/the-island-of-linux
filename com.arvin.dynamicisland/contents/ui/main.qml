@@ -668,8 +668,8 @@ PlasmoidItem {
         root.controlCenterCustomize = false;
         root.controlCenterExpanded = true;
         if (targetTab >= 0) {
-            root.controlCenterGroup = entryId;
             root.activeTab = targetTab;
+            root.controlCenterGroup = entryId;
         } else {
             root.controlCenterGroup = entryId;
             if (root.activeTab !== -1) root.activeTab = -1;
@@ -684,7 +684,7 @@ PlasmoidItem {
             root.controlCenterCustomize = !root.controlCenterCustomize;
         }
     }
-    function stepControlCenterGroup(delta) {
+    function stepControlCenterGroup(delta, allowWrap) {
         const list = CCCatalog.visibleGroups(
             root.setting("ccGroupOrder", CCCatalog.defaultGroupOrderString),
             root.setting("ccHiddenGroups", ""),
@@ -697,7 +697,12 @@ PlasmoidItem {
             if (list[i].id === curId) { idx = i; break; }
         }
         const step = delta >= 0 ? 1 : -1;
-        const next = list[(idx + step + list.length) % list.length];
+        let nextIdx = idx + step;
+        if (nextIdx < 0 || nextIdx >= list.length) {
+            if (allowWrap === false) return false;
+            nextIdx = (nextIdx + list.length) % list.length;
+        }
+        const next = list[nextIdx];
         root.controlCenterStepDir = step;
         root.selectSidebarEntry(next.id, next.tab);
         return true;
@@ -1596,6 +1601,13 @@ PlasmoidItem {
                 root.controlCenterCustomize = false;
                 return true;
             }
+            if (islandWindow.visible && !islandWindow.passive && islandWindow.islandOpen) {
+                const atHome = root.activeTab === -1 && root.controlCenterGroup === "home";
+                if (atHome || !root.stepControlCenterGroup(-1, false)) {
+                    root.closeIsland();
+                }
+                return true;
+            }
             if (islandWindow.visible && !islandWindow.passive) {
                 root.closeIsland();
                 return true;
@@ -1617,10 +1629,16 @@ PlasmoidItem {
             }
             return false;
         }
-        // When open, swipe down cycles cleanly to the next Control Center tab/group.
+        // When open, swipe down steps through tabs; only at the bottom-most tab does it launch the main Control Center app.
         if (islandWindow.visible && !islandWindow.passive && islandWindow.islandOpen) {
             root.controlCenterExpanded = true;
-            root.stepControlCenterGroup(1);
+            if (root.controlCenterCustomize === true) {
+                root.controlCenterCustomize = false;
+                return true;
+            }
+            if (!root.stepControlCenterGroup(1, false)) {
+                root.triggerControlCenterDetach();
+            }
             return true;
         }
         // dir === "down"
