@@ -4,7 +4,7 @@ import QtQuick.Controls as C
 import "IslandStyle.js" as Style
 import "I18n.js" as I18n
 import "native" as Native
-ColumnLayout {
+RowLayout {
     id:chat
     required property var rootItem
     readonly property var assistant:rootItem.assistant
@@ -13,6 +13,31 @@ ColumnLayout {
     property bool historyOpen:false
     // Chat whose delete button was pressed once; a second press within 3 s deletes it.
     property string armedChat:""
+    property bool _localTerminalOpen:false
+    readonly property bool terminalOpen:(rootItem && "assistantTerminalOpen" in rootItem)?(rootItem.assistantTerminalOpen===true):_localTerminalOpen
+    function toggleInlineTerminal(){
+        if(rootItem && "assistantTerminalOpen" in rootItem){
+            rootItem.assistantTerminalOpen=!(rootItem.assistantTerminalOpen===true);
+        }else{
+            _localTerminalOpen=!_localTerminalOpen;
+        }
+    }
+    onTerminalOpenChanged:{
+        if(terminalOpen){
+            const rootDir=(assistant && assistant.fileRoots && assistant.fileRoots.length)?String(assistant.fileRoots[0]):"";
+            if(!inlineTerm.running)inlineTerm.start(rootDir);
+            Qt.callLater(function(){if(chat.terminalOpen && termInput.visible)termInput.forceActiveFocus();});
+        }else{
+            inlineTerm.stop();
+        }
+    }
+    Component.onDestruction:inlineTerm.stop()
+    Native.IslandTerminal {
+        id:inlineTerm
+        onOutputTextChanged:Qt.callLater(function(){
+            if(termScroll.contentHeight>termScroll.height)termScroll.contentY=termScroll.contentHeight-termScroll.height;
+        })
+    }
     Timer {interval:3000;running:chat.armedChat!=="";onTriggered:chat.armedChat=""}
     readonly property var trMonths:["Oca","Şub","Mar","Nis","May","Haz","Tem","Ağu","Eyl","Eki","Kas","Ara"]
     function when(ms){
@@ -37,7 +62,7 @@ ColumnLayout {
     readonly property color muted:Style.textTertiary
     // Red only for real errors (Style.danger); everything else stays black and white.
     readonly property color alert:Style.danger
-    spacing:10
+    spacing:chat.terminalOpen?12:0
 
     // Icon-only control. Inline components cannot see this file's ids, so colours come from Style here.
     component IconTap: C.AbstractButton {
@@ -73,6 +98,10 @@ ColumnLayout {
 
     Binding {target:chat.assistant;property:"composing";value:entry.activeFocus || entry.text.length>0}
 
+    ColumnLayout {
+        id:chatColumn
+        Layout.fillWidth:true;Layout.fillHeight:true;Layout.minimumWidth:320;spacing:10
+
     RowLayout {
         Layout.fillWidth:true;spacing:10
         AiLogoMark {
@@ -97,8 +126,8 @@ ColumnLayout {
         }
         IconTap {
             objectName:"assistantTerminalBtn"
-            text:I18n.t(rootItem,"ai.open_terminal");iconName:"terminal";reducedMotion:rootItem.reduceMotion
-            onClicked:assistant.openTerminal()
+            text:I18n.t(rootItem,"ai.open_terminal");iconName:"terminal";active:chat.terminalOpen;reducedMotion:rootItem.reduceMotion
+            onClicked:chat.toggleInlineTerminal()
         }
         IconTap {
             visible:!chat.cleanArmed && aiCleaner.data.available===true
@@ -489,6 +518,130 @@ ColumnLayout {
                 reducedMotion:rootItem.reduceMotion
                 enabled:!assistant.repairing && !assistant.capturing && (assistant.busy || (!!assistant.model && !!entry.text.trim()))
                 onClicked:{if(assistant.busy)assistant.cancel();else chat.submit();}
+            }
+        }
+    }
+    }
+
+    Rectangle {
+        visible:chat.terminalOpen
+        Layout.preferredWidth:1;Layout.fillHeight:true
+        color:chat.edge
+    }
+
+    // Embedded interactive PTY terminal side-by-side beside the Local AI chat (0 MB idle RAM when closed).
+    Rectangle {
+        id:inlineTermPane
+        objectName:"aiInlineTerminalPane"
+        visible:chat.terminalOpen
+        Layout.preferredWidth:Math.max(290,Math.round(chat.width*0.42))
+        Layout.fillHeight:true
+        radius:Style.radiusCard
+        color:"#0e0e12"
+        border.width:1;border.color:termInput.activeFocus?chat.gold:chat.edge
+        property var cmdHistory:[]
+        property int histIndex:-1
+
+        ColumnLayout {
+            anchors.fill:parent;anchors.margins:8;spacing:6
+            RowLayout {
+                Layout.fillWidth:true;spacing:6
+                IslandIcon {Layout.preferredWidth:14;Layout.preferredHeight:14;iconName:"terminal";tint:chat.gold}
+                Text {
+                    Layout.fillWidth:true;elide:Text.ElideMiddle;textFormat:Text.PlainText
+                    text:I18n.t(rootItem,"ai.terminal_title")+(inlineTerm.cwd?(" · "+inlineTerm.cwd.split("/").pop()):"")
+                    color:chat.ink;font.pixelSize:chat.fs(11);font.weight:Font.DemiBold
+                }
+                IconTap {
+                    implicitWidth:24;implicitHeight:24
+                    text:I18n.t(rootItem,"ai.terminal_interrupt");iconName:"close";reducedMotion:rootItem.reduceMotion
+                    enabled:inlineTerm.running
+                    onClicked:{inlineTerm.sendInterrupt();termInput.forceActiveFocus();}
+                }
+                IconTap {
+                    implicitWidth:24;implicitHeight:24
+                    text:I18n.t(rootItem,"ai.terminal_clear");iconName:"trash";reducedMotion:rootItem.reduceMotion
+                    onClicked:{inlineTerm.clear();termInput.forceActiveFocus();}
+                }
+                IconTap {
+                    objectName:"aiInlineTerminalCloseBtn"
+                    implicitWidth:24;implicitHeight:24
+                    text:I18n.t(rootItem,"common.close");iconName:"go-previous";reducedMotion:rootItem.reduceMotion
+                    onClicked:{if(chat.terminalOpen)chat.toggleInlineTerminal();entry.forceActiveFocus();}
+                }
+            }
+
+            Flickable {
+                id:termScroll
+                Layout.fillWidth:true;Layout.fillHeight:true
+                clip:true;contentWidth:width;contentHeight:termOutText.implicitHeight
+                boundsBehavior:Flickable.StopAtBounds;flickableDirection:Flickable.VerticalFlick
+                TextEdit {
+                    id:termOutText
+                    objectName:"aiInlineTerminalOutput"
+                    width:termScroll.width
+                    readOnly:true;selectByMouse:true;wrapMode:TextEdit.WrapAnywhere
+                    text:inlineTerm.outputText
+                    textFormat:TextEdit.PlainText
+                    color:"#d9dde4"
+                    selectionColor:Style.fillPress;selectedTextColor:chat.ink
+                    font.family:Style.fontMono;font.pixelSize:chat.fs(10.5)
+                }
+            }
+
+            Rectangle {
+                Layout.fillWidth:true;Layout.preferredHeight:32;radius:8
+                color:chat.panel;border.width:1;border.color:termInput.activeFocus?chat.gold:chat.edge
+                RowLayout {
+                    anchors.fill:parent;anchors.leftMargin:8;anchors.rightMargin:6;spacing:4
+                    Text {text:"$";color:chat.gold;font.family:Style.fontMono;font.pixelSize:chat.fs(11);font.weight:Font.DemiBold}
+                    C.TextField {
+                        id:termInput
+                        objectName:"aiInlineTerminalInput"
+                        Layout.fillWidth:true
+                        placeholderText:I18n.t(rootItem,"ai.terminal_placeholder");placeholderTextColor:chat.muted
+                        color:chat.ink;selectionColor:Style.fillPress;selectedTextColor:chat.ink
+                        font.family:Style.fontMono;font.pixelSize:chat.fs(11);background:Item{}
+                        selectByMouse:true
+                        onAccepted:{
+                            const c=termInput.text;
+                            if(c.trim()){
+                                const nxt=inlineTermPane.cmdHistory.slice(-40);
+                                if(!nxt.length || nxt[nxt.length-1]!==c)nxt.push(c);
+                                inlineTermPane.cmdHistory=nxt;
+                            }
+                            inlineTermPane.histIndex=-1;
+                            if(!inlineTerm.running){
+                                const rdir=(assistant && assistant.fileRoots && assistant.fileRoots.length)?String(assistant.fileRoots[0]):"";
+                                inlineTerm.start(rdir);
+                            }
+                            inlineTerm.sendCommand(c);
+                            termInput.clear();
+                        }
+                        Keys.onPressed:function(ev){
+                            if((ev.modifiers & Qt.ControlModifier) && ev.key===Qt.Key_C){inlineTerm.sendInterrupt();ev.accepted=true;return;}
+                            if((ev.modifiers & Qt.ControlModifier) && ev.key===Qt.Key_L){inlineTerm.clear();ev.accepted=true;return;}
+                            if(ev.key===Qt.Key_Up && inlineTermPane.cmdHistory.length>0){
+                                const nextIdx=inlineTermPane.histIndex<0?inlineTermPane.cmdHistory.length-1:Math.max(0,inlineTermPane.histIndex-1);
+                                inlineTermPane.histIndex=nextIdx;
+                                termInput.text=inlineTermPane.cmdHistory[nextIdx]||"";
+                                termInput.cursorPosition=termInput.length;
+                                ev.accepted=true;
+                            }else if(ev.key===Qt.Key_Down && inlineTermPane.histIndex>=0){
+                                const nextIdx=inlineTermPane.histIndex+1;
+                                if(nextIdx>=inlineTermPane.cmdHistory.length){
+                                    inlineTermPane.histIndex=-1;
+                                    termInput.clear();
+                                }else{
+                                    inlineTermPane.histIndex=nextIdx;
+                                    termInput.text=inlineTermPane.cmdHistory[nextIdx]||"";
+                                    termInput.cursorPosition=termInput.length;
+                                }
+                                ev.accepted=true;
+                            }
+                        }
+                    }
+                }
             }
         }
     }

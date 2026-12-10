@@ -204,6 +204,23 @@ Window {{
         property bool meetingRecordingActive: false
         property bool dnd: false
         property bool manualGameMode: false
+        property bool aiSessionPinned: false
+        property string reopenLastGroupId: ""
+        property int reopenLastTabId: -1
+        property bool assistantTerminalOpen: false
+        property bool gameReplayActive: false
+        property var gameReplayBackend: QtObject {{
+            property bool armed: false
+            property bool buffering: false
+            property bool saving: false
+            property int bufferedSec: 0
+            property int bufferMb: 0
+            property string lastSavedPath: ""
+            property string statusNote: ""
+            function toggleArmed() {{ armed = !armed; }}
+            function saveLastMinute() {{}}
+            function openFolder() {{}}
+        }}
         property string shortTimeString: "14:25"
         property string shortDateString: "Tue, Dec 8"
         property string secondString: "08"
@@ -238,6 +255,43 @@ Window {{
             property var models: ["qwen3.5:4b"]
             property var pendingRepair: null
             property var pendingEdit: null
+            property bool repairing: false
+            property bool filesOpen: true
+            property var fileRoots: []
+            property bool autonomousMode: false
+            property bool waitingFirst: false
+            property bool loadingModel: false
+            property bool warming: false
+            property bool detecting: false
+            property bool capturing: false
+            property var attachment: null
+            property string status: ""
+            property string response: ""
+            property string note: ""
+            property string error: ""
+            property string chatId: "c1"
+            property var chats: []
+            property string serverId: "ollama"
+            property string serverName: "Ollama"
+            property var servers: [{{ id: "ollama", name: "Ollama", port: 11434, up: true, models: ["qwen3.5:4b"] }}]
+            property bool modelSeesImages: false
+            function selectServer() {{}}
+            function detectServers() {{}}
+            function pickModelByUser() {{}}
+            function refresh() {{}}
+            function send() {{}}
+            function cancel() {{}}
+            function clear() {{}}
+            function toggleAutonomous() {{}}
+            function openTerminal() {{}}
+            function newChat() {{}}
+            function openChat() {{}}
+            function deleteChat() {{}}
+            function quickEnableFoldersRequested() {{}}
+            function approveRepair() {{}}
+            function approveEdit() {{}}
+            function captureScreen() {{}}
+            function dropShot() {{}}
         }}
         property var tools: Native.LinuxTools {{}}
         property var timer: QtObject {{ property bool running: false; property int remaining: 0 }}
@@ -676,6 +730,72 @@ assert int(scene.property("shownTab")) == -1
 assert str(mock_root.property("controlCenterGroup")) == "home"
 mock_root.setProperty("reduceMotion", True)
 
+# Check 5e-new: Ongoing AI session pins AI at front of dots + Last-Used shortcut chip + Hover-expand reveals ALL tabs + Inline AI Terminal + Game Replay
+mock_root.setProperty("aiSessionPinned", True)
+mock_root.setProperty("reopenLastGroupId", "weather")
+mock_root.setProperty("reopenLastTabId", 3)
+mock_root.setProperty("ccRevision", int(mock_root.property("ccRevision")) + 1)
+wait_ms(80)
+home_dots_pinned = find_child(scene, "homePagerDots")
+assert home_dots_pinned is not None
+pinned_models = js_val(home_dots_pinned.property("pagesModel"))
+assert len(pinned_models) >= 2 and pinned_models[0]["id"] == "home" and pinned_models[1]["id"] == "ai", f"Expected AI pinned at index 1 when ongoing, got {[m['id'] for m in pinned_models[:4]]}"
+assert bool(pinned_models[1].get("ongoing")) is True
+last_chip = find_child(home_dots_pinned, "ccLastUsedTabButton")
+assert last_chip is not None and bool(last_chip.property("visible")) is True, "Last-used shortcut chip must appear beside dots after reopen"
+QTest.mouseClick(win, Qt.LeftButton, Qt.NoModifier, last_chip.mapToScene(QPointF(last_chip.width() / 2, last_chip.height() / 2)).toPoint())
+wait_ms(180)
+assert int(scene.property("shownTab")) == 3, f"Expected clicking last-used shortcut to jump to Weather (3), got {scene.property('shownTab')}"
+
+# Hover-expand all dots -> direct click straight to AI (tab 5) without swiping
+sd2 = find_child(scene, "scenePagerDots")
+assert sd2 is not None
+sd2.setProperty("hoverExpanded", True)
+wait_ms(120)
+expanded_dots = [d for d in find_all(sd2, "QQuickRectangle") if str(d.objectName()).startswith("ccPagerDot_") and bool(d.property("inWindow"))]
+assert len(expanded_dots) == len(js_val(sd2.property("pagesModel"))), f"Hovering dots must expose ALL tabs: {len(expanded_dots)}"
+ai_dot = find_child(sd2, "ccPagerDot_ai")
+assert ai_dot is not None
+QTest.mouseClick(win, Qt.LeftButton, Qt.NoModifier, ai_dot.mapToScene(QPointF(ai_dot.width() / 2, ai_dot.height() / 2)).toPoint())
+wait_ms(180)
+sd2.setProperty("hoverExpanded", False)
+assert int(scene.property("shownTab")) == 5, f"Expected direct AI dot click to open tab 5, got {scene.property('shownTab')}"
+
+# Inline Terminal inside Local AI side-by-side
+base_ai_w = float(scene.property("expandedWidth"))
+term_btn = find_child(scene, "assistantTerminalBtn")
+assert term_btn is not None and term_btn.property("visible") is True
+QMetaObject.invokeMethod(term_btn, "clicked")
+wait_ms(180)
+assert bool(mock_root.property("assistantTerminalOpen")) is True
+assert float(scene.property("expandedWidth")) > base_ai_w + 200, "Scene must widen side-by-side when inline terminal opens"
+term_pane = find_child(scene, "aiInlineTerminalPane")
+term_inp = find_child(scene, "aiInlineTerminalInput")
+term_out = find_child(scene, "aiInlineTerminalOutput")
+assert term_pane is not None and bool(term_pane.property("visible")) is True
+assert term_inp is not None and term_out is not None
+term_inp.setProperty("text", "echo hello_inline")
+QMetaObject.invokeMethod(term_inp, "accepted")
+wait_ms(80)
+assert "hello_inline" in str(term_out.property("text"))
+QMetaObject.invokeMethod(term_btn, "clicked")
+wait_ms(120)
+assert bool(mock_root.property("assistantTerminalOpen")) is False
+
+# Game Mode replay strip visibility + backend FFmpeg stitching unit test
+find_child(scene, "scenePagerDots").entrySelected.emit("game", 10, 1)
+wait_ms(180)
+assert int(scene.property("shownTab")) == 10
+assert find_child(scene, "gameReplayRow") is not None
+assert find_child(scene, "gameReplayToggleBtn") is not None
+assert find_child(scene, "gameReplaySaveBtn") is not None
+
+# Return cleanly to Home
+mock_root.setProperty("aiSessionPinned", False)
+mock_root.setProperty("reopenLastGroupId", "")
+find_child(scene, "scenePagerDots").entrySelected.emit("home", -1, -1)
+wait_ms(180)
+
 # Check 5e: CalendarHoverCard expanded two-pane Calendar Island
 cal_hover = find_child(win, "testCalHover")
 assert cal_hover is not None and int(cal_hover.property("cardWidth")) == 484
@@ -703,6 +823,35 @@ assert isinstance(modes, dict) and "nightLightAvailable" in modes and "darkMode"
 resolved_sh = linux_tools.resolve_bin("/nonexistent-fhs/bin/sh")
 assert resolved_sh == shutil.which("sh"), f"resolve_bin fallback failed: {resolved_sh}"
 assert touchpad_gestures.resolve_bin("/nonexistent-fhs/bin/sh") == shutil.which("sh")
+
+# Test Game Mode 1-minute H.264 rolling replay prepare/save/cleanup with real ffmpeg if installed
+import tempfile as _tf
+import subprocess as _sp
+ffmpeg_bin = linux_tools.resolve_bin("/usr/bin/ffmpeg")
+if ffmpeg_bin and os.access(ffmpeg_bin, os.X_OK):
+    with _tf.TemporaryDirectory() as rtmp:
+        rtmp_p = Path(rtmp)
+        fake_runtime = rtmp_p / "runtime"
+        fake_runtime.mkdir(mode=0o700)
+        old_home, old_xdg = linux_tools.HOME, os.environ.get("XDG_RUNTIME_DIR")
+        linux_tools.HOME = rtmp_p
+        os.environ["XDG_RUNTIME_DIR"] = str(fake_runtime)
+        try:
+            prep1 = linux_tools.replay_prepare()
+            seg1 = Path(prep1["nextPath"])
+            gen1 = _sp.run([ffmpeg_bin, "-nostdin", "-y", "-f", "lavfi", "-i", "color=c=black:s=320x180:d=1", "-c:v", "libx264", "-pix_fmt", "yuv420p", str(seg1)], stdin=_sp.DEVNULL, stdout=_sp.DEVNULL, stderr=_sp.DEVNULL)
+            if gen1.returncode == 0:
+                prep2 = linux_tools.replay_prepare()
+                seg2 = Path(prep2["nextPath"])
+                _sp.run([ffmpeg_bin, "-nostdin", "-y", "-f", "lavfi", "-i", "color=c=gray:s=320x180:d=1", "-c:v", "libx264", "-pix_fmt", "yuv420p", str(seg2)], check=True, stdin=_sp.DEVNULL, stdout=_sp.DEVNULL, stderr=_sp.DEVNULL)
+                saved = linux_tools.replay_save(json.dumps({"activePath": ""}))
+                assert Path(saved["savedPath"]).is_file() and Path(saved["savedPath"]).stat().st_size > 2048, saved
+            linux_tools.replay_cleanup()
+            assert not seg1.exists()
+        finally:
+            linux_tools.HOME = old_home
+            if old_xdg is None: os.environ.pop("XDG_RUNTIME_DIR", None)
+            else: os.environ["XDG_RUNTIME_DIR"] = old_xdg
 
 # Verify SettingsPage ComboBox choice commits uiLanguage cleanly when activated
 cfg_comp = QQmlComponent(engine, QUrl.fromLocalFile(str(UI / "configLayout.qml")))

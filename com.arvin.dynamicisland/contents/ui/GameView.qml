@@ -34,7 +34,7 @@ ColumnLayout {
         return row.Layout.preferredHeight > 0 ? row.Layout.preferredHeight : row.implicitHeight;
     }
     readonly property real naturalHeight: {
-        const rows = [gameHeaderRow, gameTelemetryCardsRow, gameRamStrip, gamePowerRow, gameQuickRow, gameHudLayoutRow, gameMeetingLoader, gameMiniMediaLoader];
+        const rows = [gameHeaderRow, gameTelemetryCardsRow, gameRamStrip, gamePowerRow, gameQuickRow, gameReplayRow, gameHudLayoutRow, gameMeetingLoader, gameMiniMediaLoader];
         let total = 0;
         let visibleCount = 0;
         for (let i = 0; i < rows.length; i++) {
@@ -540,6 +540,162 @@ ColumnLayout {
         }
     }
 
+    // Instant Replay row: arm low-RAM rolling H.264 buffer (~90 MB GPU ring) + Save Last 1 Minute button
+    Rectangle {
+        id: gameReplayRow
+        objectName: "gameReplayRow"
+        Layout.fillWidth: true
+        Layout.preferredHeight: 36
+        radius: Style.capsule(height)
+        color: Style.fill
+        readonly property var replay: (rootItem && rootItem.gameReplayBackend !== undefined) ? rootItem.gameReplayBackend : null
+        readonly property bool armed: !!(replay && replay.armed === true)
+        readonly property bool buffering: !!(replay && replay.buffering === true)
+        readonly property bool saving: !!(replay && replay.saving === true)
+        readonly property int bufferedSec: replay ? Number(replay.bufferedSec || 0) : 0
+        readonly property int bufferMb: replay ? Number(replay.bufferMb || 0) : 0
+        readonly property string savedPath: replay ? String(replay.lastSavedPath || "") : ""
+        readonly property string statusNote: replay ? String(replay.statusNote || "") : ""
+
+        RowLayout {
+            anchors.fill: parent
+            anchors.leftMargin: 6
+            anchors.rightMargin: 6
+            spacing: 6
+
+            QQC2.AbstractButton {
+                id: replayArmBtn
+                objectName: "gameReplayToggleBtn"
+                Layout.fillHeight: true
+                Layout.topMargin: 3
+                Layout.bottomMargin: 3
+                implicitWidth: armRow.implicitWidth + 14
+                padding: 0
+                hoverEnabled: true
+                Accessible.name: I18n.t(rootItem, "game.replay.arm")
+                onClicked: {
+                    if (rootItem && typeof rootItem.toggleGameReplay === "function") rootItem.toggleGameReplay();
+                    else if (gameReplayRow.replay && typeof gameReplayRow.replay.toggleArmed === "function") gameReplayRow.replay.toggleArmed();
+                }
+                background: Rectangle {
+                    radius: Style.capsule(height)
+                    color: gameReplayRow.armed
+                        ? "#2230d158"
+                        : (replayArmBtn.down ? Style.fillPress : replayArmBtn.hovered ? Style.fillHover : "transparent")
+                }
+                contentItem: Item {
+                    Row {
+                        id: armRow
+                        anchors.centerIn: parent
+                        spacing: 5
+                        Rectangle {
+                            anchors.verticalCenter: parent.verticalCenter
+                            width: 6; height: 6; radius: 3
+                            color: gameReplayRow.armed ? (gameReplayRow.buffering ? "#30d158" : Style.gold) : "#44ffffff"
+                        }
+                        Text {
+                            anchors.verticalCenter: parent.verticalCenter
+                            text: gameReplayRow.armed
+                                ? (gameReplayRow.bufferedSec > 0 ? (gameReplayRow.bufferedSec + "s" + (gameReplayRow.bufferMb > 0 ? (" · " + gameReplayRow.bufferMb + "M") : "")) : I18n.t(rootItem, "game.replay.armed"))
+                                : I18n.t(rootItem, "game.replay.arm")
+                            textFormat: Text.PlainText
+                            color: gameReplayRow.armed ? "#8ae5a6" : Style.textSecondary
+                            font.family: Style.fontNumbers
+                            font.pixelSize: Style.px(Style.sizeCaption, view.textScale)
+                            font.weight: Font.Medium
+                            font.features: ({ "tnum": 1 })
+                        }
+                    }
+                }
+            }
+
+            Text {
+                Layout.fillWidth: true
+                Layout.minimumWidth: 0
+                elide: Text.ElideRight
+                text: gameReplayRow.statusNote !== "" ? gameReplayRow.statusNote : I18n.t(rootItem, "game.replay.hint")
+                textFormat: Text.PlainText
+                color: gameReplayRow.statusNote !== "" ? Style.textPrimary : Style.textTertiary
+                font.family: Style.fontText
+                font.pixelSize: Style.px(Style.sizeMicro, view.textScale)
+            }
+
+            QQC2.AbstractButton {
+                id: replayDirBtn
+                objectName: "gameReplayOpenDirBtn"
+                visible: gameReplayRow.savedPath !== "" && !gameReplayRow.saving
+                Layout.fillHeight: true
+                Layout.topMargin: 4
+                Layout.bottomMargin: 4
+                implicitWidth: Math.max(46, replayDirTxt.implicitWidth + 12)
+                padding: 0
+                hoverEnabled: true
+                onClicked: if (gameReplayRow.replay && typeof gameReplayRow.replay.openFolder === "function") gameReplayRow.replay.openFolder()
+                background: Rectangle {
+                    radius: Style.capsule(height)
+                    color: replayDirBtn.down ? Style.fillPress : replayDirBtn.hovered ? Style.fillHover : "#1830d158"
+                }
+                contentItem: Item {
+                    Text {
+                        id: replayDirTxt
+                        anchors.centerIn: parent
+                        text: I18n.t(rootItem, "game.recordings")
+                        textFormat: Text.PlainText
+                        color: "#30d158"
+                        font.family: Style.fontText
+                        font.pixelSize: Style.px(Style.sizeMicro, view.textScale)
+                        font.weight: Font.Medium
+                    }
+                }
+            }
+
+            QQC2.AbstractButton {
+                id: replaySaveBtn
+                objectName: "gameReplaySaveBtn"
+                Layout.fillHeight: true
+                Layout.topMargin: 3
+                Layout.bottomMargin: 3
+                implicitWidth: Math.max(96, replaySaveRow.implicitWidth + 16)
+                padding: 0
+                hoverEnabled: true
+                enabled: !gameReplayRow.saving
+                Accessible.name: I18n.t(rootItem, "game.replay.save")
+                onClicked: {
+                    if (rootItem && typeof rootItem.saveGameReplayLastMinute === "function") rootItem.saveGameReplayLastMinute();
+                    else if (gameReplayRow.replay && typeof gameReplayRow.replay.saveLastMinute === "function") gameReplayRow.replay.saveLastMinute();
+                }
+                background: Rectangle {
+                    radius: Style.capsule(height)
+                    color: gameReplayRow.saving ? Style.goldFillHover
+                        : gameReplayRow.armed ? (replaySaveBtn.down ? Style.fillPress : replaySaveBtn.hovered ? Style.goldFillHover : Style.goldFill)
+                        : (replaySaveBtn.down ? Style.fillPress : replaySaveBtn.hovered ? Style.fillHover : "#18ffffff")
+                }
+                contentItem: Item {
+                    Row {
+                        id: replaySaveRow
+                        anchors.centerIn: parent
+                        spacing: 5
+                        IslandIcon {
+                            anchors.verticalCenter: parent.verticalCenter
+                            width: 12; height: 12
+                            iconName: "record"
+                            tint: gameReplayRow.armed ? Style.gold : Style.textPrimary
+                        }
+                        Text {
+                            anchors.verticalCenter: parent.verticalCenter
+                            text: gameReplayRow.saving ? I18n.t(rootItem, "game.replay.saving") : I18n.t(rootItem, "game.replay.save")
+                            textFormat: Text.PlainText
+                            color: gameReplayRow.armed ? Style.gold : Style.textPrimary
+                            font.family: Style.fontText
+                            font.pixelSize: Style.px(Style.sizeCaption, view.textScale)
+                            font.weight: Font.DemiBold
+                        }
+                    }
+                }
+            }
+        }
+    }
+
     // Per-game top-edge HUD layout selector (saved per activeGameKey)
     Rectangle {
         id: gameHudLayoutRow
@@ -798,14 +954,15 @@ ColumnLayout {
                     Item {
                         Layout.preferredWidth: 34; Layout.preferredHeight: 34
                         Rectangle { anchors.fill: parent; radius: 8; color: Style.solidHigh }
-                        Rectangle { id: miniMask; anchors.fill: parent; radius: 8; color: "black"; layer.enabled: true; visible: false }
+                        Rectangle { id: miniMask; anchors.fill: parent; radius: 8; color: "black"; layer.enabled: miniArt.status === Image.Ready && miniArt.visible; visible: false }
                         Image {
                             id: miniArt
                             anchors.fill: parent
                             source: rootItem.effectiveArtUrl !== undefined ? rootItem.effectiveArtUrl : (rootItem.currentPlayer ? rootItem.currentPlayer.artUrl : "")
+                            sourceSize: Qt.size(96, 96)
                             fillMode: Image.PreserveAspectCrop; asynchronous: true
                             visible: status === Image.Ready
-                            layer.enabled: true
+                            layer.enabled: status === Image.Ready && visible
                             layer.effect: MultiEffect { maskEnabled: true; maskSource: miniMask; maskThresholdMin: 0.5; maskSpreadAtMin: 1.0 }
                         }
                         IslandIcon { anchors.centerIn: parent; width: 16; height: 16; iconName: "music"; visible: miniArt.status !== Image.Ready; tint: Style.gold }

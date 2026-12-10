@@ -133,9 +133,24 @@ function isModuleEnabled(base, ctx) {
     return ctx.setting(base.settingKey, true) !== false;
 }
 
+function ongoingMap(ctx) {
+    var map = {};
+    if (!ctx) return map;
+    if ((ctx.assistant && (ctx.assistant.busy === true || ctx.assistant.repairing === true))
+        || ctx.aiSessionPinned === true
+        || ctx.externalAiActive === true) {
+        map.ai = true;
+    }
+    if (ctx.gameReplayActive === true || (ctx.gameContextActive === true && ctx.screenRecording === true)) {
+        map.game = true;
+    }
+    return map;
+}
+
 function allGroups(orderValue, hiddenValue, ctx) {
     var order = normalizeGroupOrder(orderValue);
     var hidden = parseSet(hiddenValue);
+    var ongoing = ongoingMap(ctx);
     var out = [];
     for (var i = 0; i < order.length; i++) {
         var id = order[i];
@@ -146,10 +161,21 @@ function allGroups(orderValue, hiddenValue, ctx) {
             title: ctx ? I18n.t(ctx, base.titleKey) : base.fallback,
             icon: base.icon,
             settingKey: base.settingKey || "",
+            ongoing: ongoing[id] === true,
             hidden: hidden[id] === true || !isModuleEnabled(base, ctx)
         });
     }
-    return out;
+    // Pin ongoing non-Home activities (e.g. an active AI conversation or screen replay/recording) right to the start after Home.
+    var pinnedHome = [];
+    var pinnedActive = [];
+    var regular = [];
+    for (var j = 0; j < out.length; j++) {
+        var row = out[j];
+        if (row.id === "home") pinnedHome.push(row);
+        else if (!row.hidden && row.ongoing) pinnedActive.push(row);
+        else regular.push(row);
+    }
+    return pinnedHome.concat(pinnedActive).concat(regular);
 }
 
 function visibleGroups(orderValue, hiddenValue, ctx) {

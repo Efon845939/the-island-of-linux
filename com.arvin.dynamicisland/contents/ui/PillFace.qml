@@ -732,6 +732,7 @@ Item {
                     Image {
                         id: meetingMediaThumb
                         anchors.fill: parent; fillMode: Image.PreserveAspectCrop; asynchronous: true
+                        sourceSize: Qt.size(64, 64)
                         source: face.meetingWithMedia && rootItem.setting("showThumbnails", true)
                             ? (rootItem.effectiveArtUrl !== undefined ? rootItem.effectiveArtUrl : (rootItem.currentPlayer ? rootItem.currentPlayer.artUrl : ""))
                             : ""
@@ -858,6 +859,7 @@ Item {
                 Image {
                     id: gameCompactThumb
                     anchors.fill: parent; fillMode: Image.PreserveAspectCrop; asynchronous: true
+                    sourceSize: Qt.size(64, 64)
                     source: face.mode === "gameMedia" && rootItem.setting("showThumbnails", true) ? (rootItem.effectiveArtUrl !== undefined ? rootItem.effectiveArtUrl : (rootItem.currentPlayer ? rootItem.currentPlayer.artUrl : "")) : ""
                     visible: status === Image.Ready
                 }
@@ -923,7 +925,7 @@ Item {
             Item {
                 Layout.preferredWidth: Math.max(20, rootItem.compactHeight - 8); Layout.preferredHeight: Layout.preferredWidth
                 Rectangle {
-                    id: thumbnailMask; anchors.fill: parent; visible: false; layer.enabled: true
+                    id: thumbnailMask; anchors.fill: parent; visible: false; layer.enabled: thumbnail.status === Image.Ready && thumbnail.visible
                     radius: Math.max(7, Math.round(parent.width * 0.27)); color: "black"; antialiasing: true
                 }
                 Rectangle {
@@ -934,9 +936,10 @@ Item {
                 }
                 Image {
                     id: thumbnail; anchors.fill: parent; fillMode: Image.PreserveAspectCrop; asynchronous: true
+                    sourceSize: Qt.size(96, 96)
                     source: face.mode === "media" && rootItem.setting("showThumbnails",true) ? (rootItem.effectiveArtUrl !== undefined ? rootItem.effectiveArtUrl : (rootItem.currentPlayer ? rootItem.currentPlayer.artUrl : "")) : ""
                     visible: status === Image.Ready
-                    layer.enabled: true
+                    layer.enabled: status === Image.Ready && visible
                     layer.effect: MultiEffect {
                         maskEnabled: true; maskSource: thumbnailMask
                         maskThresholdMin: 0.5; maskSpreadAtMin: 1.0

@@ -647,6 +647,49 @@ PlasmoidItem {
     property int controlCenterStepDir: 1
     property bool controlCenterCustomize: false
     property int ccRevision: 0
+    property bool aiSessionPinned: false
+    property string lastVisitedGroupId: ""
+    property int lastVisitedTabId: -1
+    property string reopenLastGroupId: ""
+    property int reopenLastTabId: -1
+    property bool assistantTerminalOpen: false
+    Loader {
+        id: gameReplayLoader
+        active: false
+        sourceComponent: Component { GameReplayRecorder { rootItem: root } }
+    }
+    readonly property var gameReplayBackend: gameReplayLoader.item
+    readonly property bool gameReplayActive: !!(gameReplayLoader.item && gameReplayLoader.item.armed === true)
+    onGameReplayActiveChanged: ccRevision += 1
+    function toggleGameReplay() {
+        if (!gameReplayLoader.active) {
+            gameReplayLoader.active = true;
+            Qt.callLater(function() { if (gameReplayLoader.item) gameReplayLoader.item.toggleArmed(); });
+            return;
+        }
+        if (gameReplayLoader.item) gameReplayLoader.item.toggleArmed();
+    }
+    function saveGameReplayLastMinute() {
+        if (!gameReplayLoader.active) {
+            gameReplayLoader.active = true;
+            Qt.callLater(function() { if (gameReplayLoader.item) gameReplayLoader.item.saveLastMinute(); });
+            return;
+        }
+        if (gameReplayLoader.item) gameReplayLoader.item.saveLastMinute();
+    }
+    function _trackActiveTabVisit() {
+        if (!(typeof islandWindow !== "undefined" && islandWindow && islandWindow.visible && !islandWindow.passive)) return;
+        if (root.controlCenterCustomize === true) return;
+        const gid = CCCatalog.activeGroupIdFor(root.activeTab, root.controlCenterGroup);
+        if (gid !== "home") {
+            root.lastVisitedGroupId = gid;
+            root.lastVisitedTabId = root.activeTab;
+            if (gid === "ai" && root.assistant && (root.assistant.busy === true || (root.assistant.messages && root.assistant.messages.length > 0))) {
+                root.aiSessionPinned = true;
+            }
+        }
+    }
+    onControlCenterGroupChanged: _trackActiveTabVisit()
     function selectSidebarEntry(id, tabId) {
         const entryId = String(id || "home");
         const targetTab = (typeof tabId === "number") ? tabId : CCCatalog.tabForGroup(entryId);
@@ -1323,8 +1366,7 @@ PlasmoidItem {
         }
     }
     Timer {
-        id: meetingPollTimer
-        interval: 2200; repeat: true; triggeredOnStart: true
+        interval: root.meetingDetected ? 1800 : 3200; repeat: true; triggeredOnStart: true
         running: root.setting("contextMeetingEnabled", true)
         onTriggered: if (!meetingTools.busy) meetingTools.refresh("meeting")
     }
@@ -1353,9 +1395,22 @@ PlasmoidItem {
     function toggleIsland() { islandWindow.toggle(); }
     function closeIsland() {
         if (notifWebPreviewUrl !== "") clearNotifWebPreview();
+        const curGid = CCCatalog.activeGroupIdFor(root.activeTab, root.controlCenterGroup);
+        const curTab = root.activeTab;
+        const aiActiveNow = !!(root.assistant && (root.assistant.busy === true || root.assistant.repairing === true || (curGid === "ai" && root.assistant.messages && root.assistant.messages.length > 0)));
+        root.aiSessionPinned = aiActiveNow;
+        if (curGid !== "home") {
+            root.reopenLastGroupId = curGid;
+            root.reopenLastTabId = curTab;
+        } else if (root.lastVisitedGroupId !== "" && root.lastVisitedGroupId !== "home") {
+            root.reopenLastGroupId = root.lastVisitedGroupId;
+            root.reopenLastTabId = root.lastVisitedTabId;
+        }
+        root.assistantTerminalOpen = false;
         controlCenterCustomize = false;
         controlCenterExpanded = true;
         controlCenterGroup = "home";
+        root.ccRevision += 1;
         islandWindow.closeIsland();
     }
     // Super+V opens the island on the Pano tab; pressing it again while Pano is open closes the island.
@@ -1497,7 +1552,7 @@ PlasmoidItem {
         } catch (e) { console.warn("Island anchor measurement:", e); }
     }
     property var pillTopMeasureTimer: Timer {
-        interval: 100; repeat: true; running: typeof contextBackend !== "undefined" && contextBackend && !contextBackend.fullscreen && !root.islandVisible
+        interval: 250; repeat: true; running: typeof contextBackend !== "undefined" && contextBackend && !contextBackend.fullscreen && !root.islandVisible
         triggeredOnStart: true
         onTriggered: root.measurePillTop()
     }
@@ -1814,7 +1869,7 @@ PlasmoidItem {
     }
     onRadioStateChanged: refreshConnectivityMenus()
     Timer {
-        interval: 25000
+        interval: root.islandVisible ? 25000 : 60000
         repeat: true
         running: true
         onTriggered: root.refreshConnectivityMenus()
@@ -2114,7 +2169,7 @@ PlasmoidItem {
     }
     Timer {
         id: aiPollTimer
-        interval: 900; repeat: true; triggeredOnStart: true
+        interval: root.externalAiActive ? 950 : 2800; repeat: true; triggeredOnStart: true
         running: true
         onTriggered: if (!aiStatusTools.busy) aiStatusTools.refresh("ai_status")
     }
@@ -2257,7 +2312,25 @@ PlasmoidItem {
     property int activeTab: -1
     onActiveTabChanged: {
         if (activeTab !== -1) metaOpened = false;
+        if (activeTab !== 5 && assistantTerminalOpen) assistantTerminalOpen = false;
         if (activeTab !== 1 && notifWebPreviewUrl !== "") clearNotifWebPreview();
+        _trackActiveTabVisit();
+    }
+    Connections {
+        target: assistantBackend
+        ignoreUnknownSignals: true
+        function onBusyChanged() {
+            if (assistantBackend.busy) {
+                root.aiSessionPinned = true;
+                root.ccRevision += 1;
+            }
+        }
+        function onMessagesChanged() {
+            if (!assistantBackend.busy && (!assistantBackend.messages || assistantBackend.messages.length === 0) && root.aiSessionPinned) {
+                root.aiSessionPinned = false;
+                root.ccRevision += 1;
+            }
+        }
     }
     property string toolsSection: ""
     readonly property var notifications: notifModel
@@ -2876,7 +2949,7 @@ PlasmoidItem {
     })
     Timer {
         id: rgPollTimer
-        interval: 3000
+        interval: (root.alertCustomReplyKind === "resource_guard" || root.islandVisible) ? 2500 : 5000
         repeat: true
         running: root.setting("resourceGuardEnabled", true)
         onTriggered: if (!rgTools.busy) rgTools.refresh("resource_guard")

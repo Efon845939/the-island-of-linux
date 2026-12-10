@@ -111,6 +111,7 @@ Item {
     // Top group icon + title + inline group indicator dots
     Item {
         id: headerRow
+        z: 20
         anchors.left: parent.left; anchors.right: parent.right; anchors.top: parent.top
         height: 28
 
@@ -748,12 +749,14 @@ Item {
                 anchors.left: parent.left; anchors.leftMargin: 12; anchors.verticalCenter: parent.verticalCenter
                 width: 66; height: 66
                 Rectangle { anchors.fill: parent; radius: Style.radiusArt; color: Style.solidHigh }
-                Rectangle { id: ccArtMask; anchors.fill: parent; radius: Style.radiusArt; color: "black"; layer.enabled: true; visible: false }
+                Rectangle { id: ccArtMask; anchors.fill: parent; radius: Style.radiusArt; color: "black"; layer.enabled: ccArtImg.status === Image.Ready && ccArtImg.visible; visible: false }
                 Image {
+                    id: ccArtImg
                     anchors.fill: parent
                     source: groupHost.rootItem && groupHost.rootItem.effectiveArtUrl ? groupHost.rootItem.effectiveArtUrl : ""
+                    sourceSize: Qt.size(160, 160)
                     fillMode: Image.PreserveAspectCrop; asynchronous: true; visible: status === Image.Ready
-                    layer.enabled: true
+                    layer.enabled: status === Image.Ready && visible
                     layer.effect: MultiEffect { maskEnabled: true; maskSource: ccArtMask; maskThresholdMin: 0.5; maskSpreadAtMin: 1.0 }
                 }
                 IslandIcon { anchors.centerIn: parent; width: 24; height: 24; iconName: "music"; visible: !groupHost.rootItem || !groupHost.rootItem.effectiveArtUrl; tint: Style.gold }

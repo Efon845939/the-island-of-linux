@@ -16,6 +16,7 @@
 #include <algorithm>
 #include "indicators.h"
 #include "launcher.h"
+#include "terminal.h"
 #include "tools.h"
 #include "webpreview.h"
 #include <algorithm>
@@ -260,7 +261,7 @@ class IslandGlassPlugin final : public QQmlExtensionPlugin {
     Q_OBJECT
     Q_PLUGIN_METADATA(IID QQmlExtensionInterface_iid)
 public:
-    void registerTypes(const char* uri) override { qmlRegisterType<WindowMaterial>(uri, 1, 0, "WindowMaterial"); qmlRegisterType<IslandData>(uri, 1, 0, "IslandData"); qmlRegisterType<ScreenPower>(uri, 1, 0, "ScreenPower"); qmlRegisterType<SystemIndicators>(uri, 1, 0, "SystemIndicators"); qmlRegisterType<LauncherBridge>(uri, 1, 0, "LauncherBridge"); qmlRegisterType<LinuxTools>(uri, 1, 0, "LinuxTools"); qmlRegisterType<WebPreviewBridge>(uri, 1, 0, "WebPreviewBridge"); }
+    void registerTypes(const char* uri) override { qmlRegisterType<WindowMaterial>(uri, 1, 0, "WindowMaterial"); qmlRegisterType<IslandData>(uri, 1, 0, "IslandData"); qmlRegisterType<ScreenPower>(uri, 1, 0, "ScreenPower"); qmlRegisterType<SystemIndicators>(uri, 1, 0, "SystemIndicators"); qmlRegisterType<LauncherBridge>(uri, 1, 0, "LauncherBridge"); qmlRegisterType<IslandTerminal>(uri, 1, 0, "IslandTerminal"); qmlRegisterType<LinuxTools>(uri, 1, 0, "LinuxTools"); qmlRegisterType<WebPreviewBridge>(uri, 1, 0, "WebPreviewBridge"); }
 };
 #include "plugin.moc"
 #include "archive.moc"
@@ -268,6 +269,7 @@ public:
 #include "power.moc"
 #include "indicators.moc"
 #include "launcher.moc"
+#include "terminal.moc"
 
 #include "tools.moc"
 #include "webpreview.moc"

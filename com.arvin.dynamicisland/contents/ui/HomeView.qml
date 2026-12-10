@@ -1842,15 +1842,16 @@ Item {
                         visible: rootItem.setting("showThumbnails",true)
                         Layout.preferredWidth: 64; Layout.preferredHeight: 64
                         Rectangle { anchors.fill: parent; radius: Style.radiusArt; color: Style.solidHigh }
-                        Rectangle { id: homeArtMask; anchors.fill: parent; radius: Style.radiusArt; color: "black"; layer.enabled: true; visible: false }
+                        Rectangle { id: homeArtMask; anchors.fill: parent; radius: Style.radiusArt; color: "black"; layer.enabled: homeArt.status === Image.Ready && homeArt.visible; visible: false }
                         Image {
                             id: homeArt
                             anchors.fill: parent
                             source: rootItem.effectiveArtUrl !== undefined ? rootItem.effectiveArtUrl : (rootItem.currentPlayer ? rootItem.currentPlayer.artUrl : "")
+                            sourceSize: Qt.size(160, 160)
                             fillMode: Image.PreserveAspectCrop
                             asynchronous: true
                             visible: status === Image.Ready
-                            layer.enabled: true
+                            layer.enabled: status === Image.Ready && visible
                             layer.effect: MultiEffect {
                                 maskEnabled: true; maskSource: homeArtMask
                                 maskThresholdMin: 0.5; maskSpreadAtMin: 1.0
@@ -2047,7 +2048,7 @@ Item {
                     visible: (!home.ccExpanded || (!home.displayedCustomize && home.displayedGroup === "home")) && !rootItem.indicatorActive && homePagerDots.pagesModel.length > 1
                     anchors.top: parent.top
                     anchors.right: parent.right
-                    z: 8
+                    z: homePagerDots.hoverExpanded ? 25 : 8
                     rootItem: home.rootItem
                     activeGroup: home.activeGroup
                     activeTab: -1

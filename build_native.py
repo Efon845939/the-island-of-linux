@@ -113,10 +113,10 @@ lib_flags = [
 ]
 python_bin = (args.python_bin or os.environ.get('ISLAND_PYTHON_BIN', '')).strip()
 compile_defs = [f'-DISLAND_PYTHON_BIN={json.dumps(python_bin)}'] if python_bin else []
-moc_outputs = [native / 'plugin.moc', *(native / f'{h}.moc' for h in ['archive', 'power', 'indicators', 'launcher', 'tools', 'webpreview'])]
+moc_outputs = [native / 'plugin.moc', *(native / f'{h}.moc' for h in ['archive', 'power', 'indicators', 'launcher', 'terminal', 'tools', 'webpreview'])]
 try:
     subprocess.run([str(moc), *moc_flags, str(native / 'plugin.cpp'), '-o', str(native / 'plugin.moc')], check=True)
-    for header in ['archive', 'power', 'indicators', 'launcher', 'tools', 'webpreview']:
+    for header in ['archive', 'power', 'indicators', 'launcher', 'terminal', 'tools', 'webpreview']:
         subprocess.run([str(moc), *moc_flags, str(native / f'{header}.h'), '-o', str(native / f'{header}.moc')], check=True)
     subprocess.run([compiler, *compiler_args, '-x', 'c++', '-std=c++20', '-fPIC', '-shared', '-O2', '-Wall', '-Wextra', '-Werror=return-type',
                     *compile_defs, *flags, str(native / 'plugin.cpp'), '-o', str(native / 'libislandglass.so'),

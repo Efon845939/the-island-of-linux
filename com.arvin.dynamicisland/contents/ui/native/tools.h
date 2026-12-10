@@ -53,6 +53,10 @@ public:
             else if (result.contains("items")) m_data = result.toVariantMap();
             else if (wasChanging) m_message = result.value("message").toString(QStringLiteral("Tamamlandı."));
             else m_data = result.toVariantMap();
+            m_output.clear();
+            m_output.squeeze();
+            m_stderr.clear();
+            m_stderr.squeeze();
             emit changed();
             if (wasChanging && m_error.isEmpty() && !result.contains("confirmation") && !result.contains("items")) QTimer::singleShot(0, this, [this]{ refresh(m_kind); });
         });

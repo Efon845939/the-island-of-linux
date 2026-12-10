@@ -7516,7 +7516,7 @@ def audio_peaks_worker() -> int:
                         self_tr['smooth'] = [0.0, 0.0, 0.0, 0.0]
                         self_tr['smooth6'] = [0.0] * 6
 
-            if all(tr['silent'] > 900 for _pr, tr in mon_streams.values()) and cur_play_idx is None and cur_rec_source is None:
+            if all(tr['silent'] > 300 for _pr, tr in mon_streams.values()) and cur_play_idx is None and cur_rec_source is None:
                 break
     finally:
         for pr in [pr for pr, _tr in mon_streams.values()] + [peer_proc, self_proc]:
@@ -8338,7 +8338,7 @@ def ensure_wnp_bridge() -> None:
         )
 
 
-def wnp_bridge_worker(port: int = WNP_DEFAULT_PORT, max_idle_s: float = 180.0) -> int:
+def wnp_bridge_worker(port: int = WNP_DEFAULT_PORT, max_idle_s: float = 60.0) -> int:
     """Lightweight RFC 6455 localhost WebSocket adapter for browser WebNowPlaying extension."""
     import selectors
     import socket
@@ -9878,6 +9878,115 @@ def capture_action(op: str) -> dict[str, Any]:
     subprocess.Popen(args, start_new_session=True, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
     msg = 'Ekran görüntüsü alınıyor.' if op == 'screenshot' else ('Pencere kaydı için Spectacle açılıyor.' if op == 'record_window' else 'Ekran kaydı başlatılıyor.')
     return {'message': msg}
+
+
+def _replay_buffer_dir() -> Path:
+    runtime = os.environ.get('XDG_RUNTIME_DIR', '').strip() or f'/run/user/{os.getuid()}'
+    rdir = Path(runtime) / f'efon-island-replay-{os.getuid()}'
+    if rdir.is_symlink():
+        raise ValueError('Geçersiz replay dizini.')
+    rdir.mkdir(parents=True, exist_ok=True, mode=0o700)
+    os.chmod(rdir, 0o700)
+    return rdir
+
+
+def _replay_videos_dir() -> Path:
+    videos = HOME / 'Videos' / 'Game Replays'
+    if not videos.is_symlink():
+        videos.mkdir(parents=True, exist_ok=True)
+    return videos
+
+
+def replay_prepare() -> dict[str, Any]:
+    """Rotate rolling compressed replay segments (max 5 chunks ~= 60-75s) and return next path."""
+    rdir = _replay_buffer_dir()
+    segs = sorted(
+        (p for p in rdir.glob('seg_*.mp4') if p.is_file() and not p.is_symlink()),
+        key=lambda p: p.name,
+    )
+    while len(segs) > 4:
+        old = segs.pop(0)
+        with contextlib.suppress(OSError):
+            old.unlink()
+    total_bytes = 0
+    for p in segs:
+        with contextlib.suppress(OSError):
+            total_bytes += p.stat().st_size
+    next_path = rdir / f'seg_{int(time.time() * 1000)}.mp4'
+    return {
+        'nextPath': str(next_path),
+        'segmentCount': len(segs),
+        'totalMb': round(total_bytes / (1024.0 * 1024.0), 1),
+    }
+
+
+def replay_cleanup() -> dict[str, Any]:
+    """Delete all rolling replay buffer segments immediately to free tmpfs RAM."""
+    with contextlib.suppress(Exception):
+        rdir = _replay_buffer_dir()
+        for f in rdir.iterdir():
+            if f.is_file() or f.is_symlink():
+                with contextlib.suppress(OSError):
+                    f.unlink()
+    return {'cleaned': True}
+
+
+def replay_open_dir() -> dict[str, Any]:
+    vdir = _replay_videos_dir()
+    opener = resolve_bin('/usr/bin/xdg-open')
+    if opener and os.access(opener, os.X_OK):
+        subprocess.Popen([opener, str(vdir)], stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, start_new_session=True)
+    return {'opened': True, 'dir': str(vdir)}
+
+
+def replay_save(raw_id: str = '') -> dict[str, Any]:
+    """Stitch up to the last 60s of finalized compressed H.264 buffer chunks losslessly into Videos/Game Replays."""
+    ffmpeg = resolve_bin('/usr/bin/ffmpeg')
+    if not ffmpeg or not os.access(ffmpeg, os.X_OK):
+        raise ValueError('ffmpeg bulunamadı; 1 dakikalık klip birleştirilemiyor.')
+    active_path = ''
+    if raw_id:
+        with contextlib.suppress(ValueError, TypeError):
+            req = json.loads(raw_id)
+            if isinstance(req, dict):
+                active_path = str(req.get('activePath') or '')
+    rdir = _replay_buffer_dir()
+    segs = sorted(
+        (
+            p for p in rdir.glob('seg_*.mp4')
+            if p.is_file() and not p.is_symlink() and str(p) != active_path and p.stat().st_size > 4096
+        ),
+        key=lambda p: p.name,
+    )
+    if not segs:
+        raise ValueError('Henüz kaydedilecek tampon segmenti oluşmadı; birkaç saniye bekleyip tekrar dene.')
+    segs = segs[-5:]
+    out_dir = _replay_videos_dir()
+    out_file = out_dir / datetime.now().strftime('Replay_%Y-%m-%d_%H-%M-%S.mp4')
+    if len(segs) == 1:
+        cmd = [ffmpeg, '-y', '-sseof', '-60', '-i', str(segs[0]), '-c', 'copy', '-movflags', '+faststart', str(out_file)]
+        res = subprocess.run(cmd, capture_output=True, text=True, timeout=15, stdin=subprocess.DEVNULL)
+        if res.returncode != 0 or not out_file.is_file() or out_file.stat().st_size < 2048:
+            fallback_cmd = [ffmpeg, '-y', '-i', str(segs[0]), '-c', 'copy', '-movflags', '+faststart', str(out_file)]
+            res = subprocess.run(fallback_cmd, capture_output=True, text=True, timeout=15, stdin=subprocess.DEVNULL)
+    else:
+        list_file = rdir / 'concat_list.txt'
+        escaped_lines = [f"file '{str(p).replace(chr(39), chr(39) + chr(92) + chr(39) + chr(39))}'\n" for p in segs]
+        list_file.write_text(''.join(escaped_lines), encoding='utf-8')
+        cmd = [ffmpeg, '-y', '-f', 'concat', '-safe', '0', '-i', str(list_file), '-sseof', '-60', '-c', 'copy', '-movflags', '+faststart', str(out_file)]
+        res = subprocess.run(cmd, capture_output=True, text=True, timeout=20, stdin=subprocess.DEVNULL)
+        if res.returncode != 0 or not out_file.is_file() or out_file.stat().st_size < 2048:
+            fallback_cmd = [ffmpeg, '-y', '-f', 'concat', '-safe', '0', '-i', str(list_file), '-c', 'copy', '-movflags', '+faststart', str(out_file)]
+            res = subprocess.run(fallback_cmd, capture_output=True, text=True, timeout=20, stdin=subprocess.DEVNULL)
+    if res.returncode != 0 or not out_file.is_file() or out_file.stat().st_size < 2048:
+        raise ValueError('Replay klibi kaydedilemedi: ' + (res.stderr or '')[-240:])
+    size_mb = round(out_file.stat().st_size / (1024.0 * 1024.0), 1)
+    return {
+        'savedPath': str(out_file),
+        'fileName': out_file.name,
+        'sizeMb': size_mb,
+        'message': f'Son 1 dk kaydedildi ({out_file.name}, {size_mb} MB).',
+    }
 
 # Live football (read-only): ESPN's public scoreboard JSON for the UEFA Champions League, the UEFA Europa League
 # and the Turkish Süper Lig. Only this fixed host is contacted; the league list comes from an allowlist, nothing
@@ -12091,6 +12200,10 @@ def main() -> int:
         elif operation == 'discard' and request.get('kind') == 'screenshot_capture': result = screenshot_discard()
         elif operation == 'stop' and request.get('kind') == 'recording': result = stop_screen_recording()
         elif operation in ('screenshot', 'record', 'record_window') and request.get('kind') == 'capture': result = capture_action(operation)
+        elif operation == 'replay_prepare' and request.get('kind') == 'capture': result = replay_prepare()
+        elif operation == 'replay_save' and request.get('kind') == 'capture': result = replay_save(str(request.get('id', '')))
+        elif operation == 'replay_cleanup' and request.get('kind') == 'capture': result = replay_cleanup()
+        elif operation == 'replay_open_dir' and request.get('kind') == 'capture': result = replay_open_dir()
         elif operation == 'sync' and request.get('kind') == 'calendar': result = calendar_sync()
         elif operation == 'login' and request.get('kind') == 'calendar': result = calendar_login()
         elif operation == 'toggle_camera' and request.get('kind') == 'meeting': result = toggle_meeting_camera()

@@ -34,15 +34,16 @@ RowLayout {
             visible: rootItem.setting("showThumbnails",true)
             Layout.preferredWidth: 160; Layout.preferredHeight: 160
             Rectangle { anchors.fill: parent; radius: 28; color: Style.solidHigh }
-            Rectangle { id: coverMask; anchors.fill: parent; radius: 28; color: "black"; layer.enabled: true; visible: false }
+            Rectangle { id: coverMask; anchors.fill: parent; radius: 28; color: "black"; layer.enabled: cover.status === Image.Ready && cover.visible; visible: false }
             Image {
                 id: cover
                 anchors.fill: parent
                 source: media.player ? media.player.artUrl : ""
+                sourceSize: Qt.size(320, 320)
                 fillMode: Image.PreserveAspectCrop
                 asynchronous: true
                 visible: status === Image.Ready
-                layer.enabled: true
+                layer.enabled: status === Image.Ready && visible
                 layer.effect: MultiEffect {
                     maskEnabled: true; maskSource: coverMask
                     maskThresholdMin: 0.5; maskSpreadAtMin: 1.0

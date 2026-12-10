@@ -14,7 +14,7 @@ Item {
         anchors.fill: parent
         radius: rounded.radius
         color: "black"
-        layer.enabled: true
+        layer.enabled: image.status === Image.Ready && image.visible
         visible: false
     }
 
@@ -26,7 +26,7 @@ Item {
         fillMode: rounded.fillMode
         asynchronous: true
         visible: status === Image.Ready
-        layer.enabled: true
+        layer.enabled: status === Image.Ready && visible
         layer.effect: MultiEffect {
             maskEnabled: true
             maskSource: mask
