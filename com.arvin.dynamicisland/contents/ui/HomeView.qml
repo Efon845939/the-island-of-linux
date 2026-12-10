@@ -195,13 +195,10 @@ Item {
         onTriggered: if(rootItem.currentPlayer)rootItem.currentPlayer.updatePosition()
     }
     // Radio state lives on the root (main.qml); the fixture used by verify.py has none, so read defensively.
-    // Header tiles: a little larger than the component defaults (32 px, 22 px icon), icons centred.
-    // 36 px tiles with 9 px gaps where the header has room; the width left of the clock column is the limit
-    // (narrow island at a large font scale), so the tiles shrink toward the old 32 px before anything overlaps.
-    // 9 px between header tiles; tighter (down to 4 px) only when the clock block is wide (480 px at 135 % text).
-    readonly property int tileGap: Math.max(4, Math.min(8, Math.floor((mainArea.width - headerLeft.implicitWidth - 16 - 140) / 3)))
-    readonly property int tileSize: Math.max(28, Math.min(35, Math.floor((mainArea.width - headerLeft.implicitWidth - 16 - 3 * home.tileGap) / 4)))
-    readonly property int tileIcon: Math.round(home.tileSize * 0.64)
+    // Compact header tiles (28 px max, 16 px icons) with tight 6 px gaps so the header row stays light and proportional.
+    readonly property int tileGap: Math.max(4, Math.min(6, Math.floor((mainArea.width - headerLeft.implicitWidth - 16 - 116) / 3)))
+    readonly property int tileSize: Math.max(24, Math.min(28, Math.floor((mainArea.width - headerLeft.implicitWidth - 16 - 3 * home.tileGap) / 4)))
+    readonly property int tileIcon: Math.round(home.tileSize * 0.58)
     readonly property var radios: rootItem.radioState || ({})
     readonly property var radioQueue: rootItem.radioQueue || ({})
     readonly property var radioErrors: rootItem.radioErrors || ({})
@@ -1268,13 +1265,13 @@ Item {
                     readonly property string mode: home.activeProfile !== "" ? home.activeProfile : home.platformProfile
                     visible: !!quickMenu.profileIcon(mode)
                     anchors.right: parent.right; anchors.bottom: parent.bottom; anchors.margins: -1
-                    width: 15; height: 15; radius: 7.5
+                    width: 13; height: 13; radius: 6.5
                     color: "#141418"
                     border.width: 1.5; border.color: "#09090b"
                     IslandIcon {
                         objectName: "powerTileProfileIcon"
                         anchors.centerIn: parent
-                        width: 9; height: 9
+                        width: 8; height: 8
                         iconName: quickMenu.profileIcon(parent.mode) || "leaf"; tint: Style.gold
                     }
                 }

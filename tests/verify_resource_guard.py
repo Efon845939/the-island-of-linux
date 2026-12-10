@@ -324,4 +324,108 @@ win.close()
 delete(comp); delete(win); engine.collectGarbage(); app.processEvents(); delete(engine); app.processEvents()
 if _tmp_ui_ctx is not None:
     _tmp_ui_ctx.cleanup()
-print('PASS: ResourceGuardian prediction/SIGSTOP/resume/thermal/kill + IslandScene Quick-Kill popup (0 errors)')
+
+
+def _run_no_cascade_or_false_swap_regressions() -> None:
+    def _proc(pid: int, name: str, rss_mb: float, stopped: bool = False) -> dict:
+        return {
+            'pid': pid,
+            'ppid': 1,
+            'startTicks': 100 + pid,
+            'comm': name,
+            'rawComm': name,
+            'cmd': name,
+            'rssMb': rss_mb,
+            'cpuTicks': 100,
+            'stopped': stopped,
+            'protected': False,
+        }
+
+    with tempfile.TemporaryDirectory() as reg_dir:
+        reg_path = Path(reg_dir)
+        cfg = {
+            'enabled': True,
+            'autoFreeze': True,
+            'warnAvailMb': 2500.0,
+            'critAvailMb': 1024.0,
+            'maxTempC': 98.0,
+            'warnTempC': 95.0,
+            'emergencyTempC': 100.5,
+        }
+        cur_mem = {'memTotalMb': 32000.0, 'memAvailMb': 8900.0, 'memUsedPct': 72.2, 'swapUsedMb': 5200.0}
+        stopped_pids: set[int] = set()
+        sigstop_calls: list[int] = []
+        base_procs = [
+            _proc(201, 'WebEngine', 2000.0),
+            _proc(202, 'ChatGPT', 1200.0),
+            _proc(203, 'codex', 700.0),
+        ]
+
+        def _fake_procs(_uid: int, _self_pid: int) -> list[dict]:
+            return [{**p, 'stopped': p['pid'] in stopped_pids} for p in base_procs]
+
+        def _fake_sig(pid: int, _ticks: int, sig: int) -> bool:
+            if sig == signal.SIGSTOP:
+                sigstop_calls.append(pid)
+                stopped_pids.add(pid)
+            elif sig == signal.SIGCONT:
+                stopped_pids.discard(pid)
+            return True
+
+        with py_mock.patch.multiple(
+            rg,
+            STATE_PATH=reg_path / 'rg.json',
+            SNOOZE_PATH=reg_path / 'snooze.json',
+            CONFIG_PATH=reg_path / 'cfg.json',
+            read_config=lambda: cfg,
+            read_meminfo=lambda: dict(cur_mem),
+            read_temps=lambda: (55.0, 58.0),
+            read_vram_and_gpu=lambda: {
+                'vramUsedMb': 1600.0,
+                'vramTotalMb': 8192.0,
+                'vramPct': 20.0,
+                'gttUsedMb': 200.0,
+                'gttTotalMb': 8192.0,
+                'gttPct': 2.5,
+                'gpuBusyPct': 15.0,
+            },
+            read_loadavg=lambda: 1.5,
+            scan_user_processes=_fake_procs,
+            signal_process=_fake_sig,
+            emergency_checkpoint=lambda: None,
+        ):
+            guardian = rg.ResourceGuardian()
+
+            # 1. 8.7 GB RAM free + 5.2 GB zram swap must NEVER warn, treat as critical, or SIGSTOP anything.
+            for idx in range(5):
+                res = guardian.step(now_ts=1000.0 + idx * 1.5, write_state=False)
+                assert res['level'] == 'ok', res
+                assert res['alert'] is False, res
+                assert sigstop_calls == [], sigstop_calls
+
+            # 2. Genuine critical RAM (~800 MB free): freezes TOP offender ONLY, no SIGSTOP cascade over 30s.
+            cur_mem = {'memTotalMb': 32000.0, 'memAvailMb': 800.0, 'memUsedPct': 97.5, 'swapUsedMb': 5200.0}
+            res1 = guardian.step(now_ts=2000.0, write_state=False)
+            assert res1['level'] == 'ram', res1
+            assert sigstop_calls == [201], sigstop_calls
+
+            cur_mem = {'memTotalMb': 32000.0, 'memAvailMb': 760.0, 'memUsedPct': 97.6, 'swapUsedMb': 5200.0}
+            for tick in (2001.5, 2003.0, 2004.5, 2015.0, 2030.0):
+                res_k = guardian.step(now_ts=tick, write_state=False)
+                assert res_k['level'] == 'ram', res_k
+                assert sigstop_calls == [201], f'Unexpected cascade SIGSTOP at t={tick}: {sigstop_calls}'
+
+            # 3. Only if RAM drops >= 250 MB more after 25s cooldown can a 2nd offender freeze, capped at 2 total.
+            cur_mem = {'memTotalMb': 32000.0, 'memAvailMb': 500.0, 'memUsedPct': 98.4, 'swapUsedMb': 5200.0}
+            res2 = guardian.step(now_ts=2036.0, write_state=False)
+            assert res2['level'] == 'ram', res2
+            assert sigstop_calls == [201, 202], sigstop_calls
+
+            cur_mem = {'memTotalMb': 32000.0, 'memAvailMb': 200.0, 'memUsedPct': 99.4, 'swapUsedMb': 5200.0}
+            res3 = guardian.step(now_ts=2070.0, write_state=False)
+            assert res3['level'] == 'ram', res3
+            assert sigstop_calls == [201, 202], f'Exceeded max RAM auto-pause cap: {sigstop_calls}'
+
+
+_run_no_cascade_or_false_swap_regressions()
+print('PASS: ResourceGuardian prediction/SIGSTOP/resume/thermal/kill + no-cascade/swap regression + IslandScene Quick-Kill popup (0 errors)')

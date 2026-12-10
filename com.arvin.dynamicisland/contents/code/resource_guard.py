@@ -31,6 +31,11 @@ MEM_AVAIL_DROP_6S_MB = 80.0
 MEM_AVAIL_CRIT_MB = 1024.0
 MEM_USED_CRIT_PCT = 96.7
 SWAP_CRIT_MB = 4096.0
+RAM_FREEZE_COOLDOWN_SEC = 25.0
+RAM_FREEZE_FURTHER_DROP_MB = 250.0
+FREEZE_COOLDOWN_SEC = 15.0
+MAX_AUTO_PAUSED_RAM = 2
+MAX_AUTO_PAUSED_PER_KIND = 2
 TEMP_WARN_C = 95.5
 TEMP_FREEZE_C = 98.5
 TEMP_EMERGENCY_C = 101.0
@@ -429,6 +434,8 @@ class ResourceGuardian:
         self.seq = int(read_json(STATE_PATH).get('seq') or 0)
         self.last_alert_sig = ''
         self.last_alert_ts = 0.0
+        self.last_freeze_ts: dict[str, float] = {}
+        self.last_ram_freeze_avail = 0.0
 
     def step(self, now_ts: float | None = None, write_state: bool = True) -> dict[str, Any]:
         ts = float(time.monotonic() if now_ts is None else now_ts)
@@ -567,35 +574,67 @@ class ResourceGuardian:
         max_recent_avail = max((v for _, v in self.mem_avail_history), default=mem['memAvailMb'])
         avail_drop_6s = max(0.0, max_recent_avail - mem['memAvailMb'])
 
+        has_avail = mem['memAvailMb'] > 0
         crit_mem = (
-            (mem['memAvailMb'] > 0 and mem['memAvailMb'] <= cfg['critAvailMb'])
-            or mem['memUsedPct'] >= MEM_USED_CRIT_PCT
-            or mem['swapUsedMb'] >= SWAP_CRIT_MB
+            mem['memAvailMb'] <= cfg['critAvailMb']
+            if has_avail
+            else mem['memUsedPct'] >= MEM_USED_CRIT_PCT
         )
         warn_mem = (
-            (mem['memAvailMb'] > 0 and mem['memAvailMb'] <= cfg['warnAvailMb'])
-            or mem['memUsedPct'] >= MEM_WARN_PCT
-        ) and (avail_drop_6s >= MEM_AVAIL_DROP_6S_MB or mem['memUsedPct'] >= 94.0 or mem['swapUsedMb'] >= 2048.0)
+            (
+                mem['memAvailMb'] <= cfg['warnAvailMb']
+                if has_avail
+                else mem['memUsedPct'] >= MEM_WARN_PCT
+            )
+            and (
+                avail_drop_6s >= MEM_AVAIL_DROP_6S_MB
+                or (has_avail and mem['memAvailMb'] <= min(cfg['warnAvailMb'], cfg['critAvailMb'] * 1.5))
+                or (not has_avail and mem['memUsedPct'] >= 94.0)
+            )
+        )
 
         trigger_level = 'ok'
         trigger_reason = ''
         culprit: dict[str, Any] | None = None
+
+        live_stopped_ids = {x['id'] for x in enriched if x['stopped']}
+        active_ram_paused = [
+            p for pid, p in self.paused_by_guard.items()
+            if pid in live_stopped_ids and p.get('reasonKind') == 'ram'
+        ]
 
         candidates = [
             x for x in enriched
             if not x['protected'] and not x['stopped'] and x['id'] not in snoozed_pids
         ]
 
-        # 1. Critical RAM pressure (<= 1 GB free / ~31 GB used): freeze highest-RAM process
+        # 1. Critical RAM pressure (<= critAvailMb free, ~1 GB): freeze at most one culprit unless RAM drops much further
         if crit_mem:
             heavy = [x for x in candidates if x['rssMb'] >= 400.0]
-            if heavy:
+            can_freeze_ram = len(active_ram_paused) == 0
+            if not can_freeze_ram and len(active_ram_paused) < MAX_AUTO_PAUSED_RAM:
+                cooldown_ok = (ts - self.last_freeze_ts.get('ram', 0.0)) >= RAM_FREEZE_COOLDOWN_SEC
+                worsened_significantly = (
+                    has_avail
+                    and self.last_ram_freeze_avail > 0
+                    and mem['memAvailMb'] <= (self.last_ram_freeze_avail - RAM_FREEZE_FURTHER_DROP_MB)
+                )
+                can_freeze_ram = cooldown_ok and worsened_significantly
+
+            if heavy and can_freeze_ram:
                 heavy.sort(key=lambda x: x['rssMb'], reverse=True)
                 culprit = heavy[0]
                 trigger_level = 'ram'
                 trigger_reason = (
                     f"RAM kritik ({mem['memAvailMb'] / 1024.0:.1f} GB boş) · "
                     f"en çok yiyen {culprit['comm']} ({culprit['rssMb'] / 1024.0:.1f} GB) donduruldu"
+                )
+            elif active_ram_paused:
+                trigger_level = 'ram'
+                names = ', '.join(p['name'] for p in active_ram_paused[:2])
+                trigger_reason = (
+                    f"RAM kritik ({mem['memAvailMb'] / 1024.0:.1f} GB boş) · "
+                    f"{names} dondurulmuş (yeni dondurma durduruldu)"
                 )
             else:
                 trigger_level = 'ram'
@@ -673,10 +712,26 @@ class ResourceGuardian:
                 emergency_checkpoint()
             self.last_checkpoint_ts = wall
 
+        if culprit is not None and trigger_level != 'ram':
+            active_kind_paused = [
+                p for pid, p in self.paused_by_guard.items()
+                if pid in live_stopped_ids and p.get('reasonKind') == trigger_level
+            ]
+            if active_kind_paused:
+                kind_cooldown_ok = (
+                    len(active_kind_paused) < MAX_AUTO_PAUSED_PER_KIND
+                    and (ts - self.last_freeze_ts.get(trigger_level, 0.0)) >= FREEZE_COOLDOWN_SEC
+                )
+                if not kind_cooldown_ok:
+                    culprit = None
+
         if culprit is not None and cfg['autoFreeze']:
             if signal_process(culprit['pid'], culprit['startTicks'], signal.SIGSTOP):
                 culprit['stopped'] = True
                 culprit['pausedByGuard'] = True
+                self.last_freeze_ts[trigger_level] = ts
+                if trigger_level == 'ram':
+                    self.last_ram_freeze_avail = mem['memAvailMb']
                 self.paused_by_guard[culprit['id']] = {
                     'id': culprit['id'],
                     'pid': culprit['pid'],
@@ -686,6 +741,7 @@ class ResourceGuardian:
                     'rssMb': culprit['rssMb'],
                     'vramMb': culprit['vramMb'],
                     'cpuPct': culprit['cpuPct'],
+                    'reasonKind': trigger_level,
                     'reason': trigger_reason,
                     'pausedAtMs': int(wall * 1000),
                 }
