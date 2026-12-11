@@ -11,10 +11,10 @@ var gold = "#f4f4f4";            // accent, focus ring, "on" state: white
 var green = "#ffffff";           // unread / positive
 var danger = "#e0524a";          // >= 90 % meters, today's event mark
 var warn = "#d9d9d9";            // volume over 100 %
-var textPrimary = "#f5f5f5";     // titles, numbers
-var textBody = "#dedede";        // body copy
-var textSecondary = "#a3a3a3";   // labels, dates
-var textTertiary = "#8a8a8a";    // captions, timestamps, clock seconds
+var textPrimary = "#ffffff";     // titles, numbers (high contrast over liquid glass)
+var textBody = "#ececf0";        // body copy
+var textSecondary = "#c8c8ce";   // labels, dates (readable over bright windows)
+var textTertiary = "#b0b0b8";    // captions, timestamps, clock seconds
 var textDisabled = "#5c5c5c";
 var ink = "#ededed";             // icon tint on a neutral tile
 var inkOnAccent = "#0a0a0a";     // text on a white accent fill

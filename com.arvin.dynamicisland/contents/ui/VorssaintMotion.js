@@ -62,7 +62,8 @@ function glassOpenness(height, targetHeight) {
     return Math.max(0, Math.min(1, (height - (targetHeight - range)) / range));
 }
 // start: where the glass begins, from the top (0 = the whole panel, 1 = none of it).
+// Keep at least ~50% smoked-dark scrim even at the bottom edge so white text stays legible over white windows.
 function glassShade(depth, openness, start) {
     if (start >= 1 || depth <= start) return 1;
-    return 1 - openness * 0.75 * Math.pow((depth - start) / (1 - start), 1.6);
+    return 1 - openness * 0.50 * Math.pow((depth - start) / (1 - start), 1.45);
 }

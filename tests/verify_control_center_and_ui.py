@@ -865,5 +865,7 @@ icon_txt = (PKG / "ui/IslandIcon.qml").read_text()
 assert "stroke-opacity=" in icon_txt and "svgHexColor" in icon_txt, "IslandIcon must emit 6-digit hex + stroke-opacity"
 pager_txt = (PKG / "ui/ControlCenterPagerDots.qml").read_text()
 assert 'color: "transparent"' in pager_txt and "anchors.right: outerRow.left" in pager_txt
+motion_txt = (PKG / "ui/VorssaintMotion.js").read_text()
+assert "0.50 * Math.pow" in motion_txt, "Liquid glass floor must protect white text readability over bright windows"
 
 print("Compact Home Snugness, Open-Window Brightness + Reset 100%, Live I18n Switching, Display Night Shift/Dark Mode, Quick Toggles, SideRail, and Calendar/Sun checks PASSED.")
