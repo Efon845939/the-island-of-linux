@@ -1424,9 +1424,9 @@ Item {
             property string iconName: ""
             property bool activeState: false
             property color activeTint: Style.gold
-            property color activeFillColor: "#14ffffff"
-            property color activeHoverColor: "#1effffff"
-            property color activeBorderColor: "#1effffff"
+            property color activeFillColor: "#0effffff"
+            property color activeHoverColor: "#16ffffff"
+            property color activeBorderColor: "#18ffffff"
             property string mutedIconColor: "#d0d0d6"
             Layout.fillWidth: true; Layout.preferredWidth: 0; Layout.preferredHeight: 40
             padding: 0; hoverEnabled: true
@@ -1436,10 +1436,10 @@ Item {
                 radius: 14
                 color: tilePill.activeState
                     ? (tilePill.down || tilePill.hovered ? tilePill.activeHoverColor : tilePill.activeFillColor)
-                    : (tilePill.down ? Style.fillPress : tilePill.hovered ? "#12ffffff" : "#06ffffff")
-                border.width: tilePill.visualFocus ? Style.focusWidth : 0.75
+                    : (tilePill.down ? Style.fillPress : tilePill.hovered ? "#0effffff" : "transparent")
+                border.width: tilePill.visualFocus ? Style.focusWidth : ((tilePill.hovered || tilePill.activeState) ? 0.75 : 0)
                 border.color: tilePill.visualFocus ? Style.gold
-                    : (tilePill.activeState ? tilePill.activeBorderColor : (tilePill.hovered ? "#18ffffff" : "#0bffffff"))
+                    : (tilePill.activeState ? tilePill.activeBorderColor : "#12ffffff")
                 Behavior on color { enabled: !rootItem.reduceMotion; ColorAnimation { duration: 130 } }
             }
             contentItem: Item {
@@ -1628,9 +1628,9 @@ Item {
                     Rectangle {
                         anchors.fill: parent
                         radius: Style.radiusCard
-                        color: Style.fill
+                        color: "#04ffffff"
                         border.width: 0.75
-                        border.color: "#16ffffff"
+                        border.color: "#0bffffff"
                     }
                     ColumnLayout {
                         id: meetingCol
@@ -1833,7 +1833,7 @@ Item {
               // Media card: flat solid tile with rounded album art.
               Item {
                 implicitHeight: mediaRow.implicitHeight + 20
-                Rectangle { anchors.fill: parent; radius: Style.radiusCard; color: Style.fill; border.width: 0.75; border.color: "#16ffffff" }
+                Rectangle { anchors.fill: parent; radius: Style.radiusCard; color: "#04ffffff"; border.width: 0.75; border.color: "#0bffffff" }
                 RowLayout {
                     id: mediaRow
                     anchors.fill: parent; anchors.margins: 10
@@ -1841,7 +1841,7 @@ Item {
                     Item {
                         visible: rootItem.setting("showThumbnails",true)
                         Layout.preferredWidth: 64; Layout.preferredHeight: 64
-                        Rectangle { anchors.fill: parent; radius: Style.radiusArt; color: Style.solidHigh }
+                        Rectangle { anchors.fill: parent; radius: Style.radiusArt; color: "#09ffffff" }
                         Rectangle { id: homeArtMask; anchors.fill: parent; radius: Style.radiusArt; color: "black"; layer.enabled: homeArt.status === Image.Ready && homeArt.visible; visible: false }
                         Image {
                             id: homeArt

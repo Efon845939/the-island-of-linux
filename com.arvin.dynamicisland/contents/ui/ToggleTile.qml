@@ -38,10 +38,10 @@ QQC2.AbstractButton {
     background: Rectangle {
         radius: Style.capsule(height)
         // Subtle specular rim + dark frosted pill fill; icon carries semantic active state cleanly.
-        color: tile.down ? Style.fillPress : tile.hovered ? Style.fillHover : Style.fill
+        color: tile.down ? Style.fillPress : tile.hovered ? Style.fillHover : "transparent"
         Behavior on color { enabled: !tile.reducedMotion; ColorAnimation { duration: 120 } }
-        border.width: tile.visualFocus ? Style.focusWidth : 0.75
-        border.color: tile.visualFocus ? Style.gold : ((tile.known && tile.isOn) ? "#30ffffff" : "#18ffffff")
+        border.width: tile.visualFocus ? Style.focusWidth : (tile.hovered ? 0.75 : ((tile.known && tile.isOn) ? 0.6 : 0))
+        border.color: tile.visualFocus ? Style.gold : ((tile.known && tile.isOn) ? "#22ffffff" : "#14ffffff")
     }
     contentItem: Item {
         IslandIcon {

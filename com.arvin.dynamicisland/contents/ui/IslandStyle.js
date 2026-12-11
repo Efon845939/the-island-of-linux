@@ -31,16 +31,16 @@ var edgeHover = "#25ffffff";
 
 // Controls and cards: a flat, semi-transparent white over the panel (no outline, no sheen), so the glass
 // and what is behind it show through. A border appears only as the keyboard focus ring.
-var fill = "#08ffffff";          // ~3 % ultra-sheer glass tint
-var fillHover = "#12ffffff";     // ~7 %
-var fillPress = "#1cffffff";     // ~11 %
+var fill = "#05ffffff";          // ~2 % ultra-sheer glass tint
+var fillHover = "#0effffff";     // ~5.5 %
+var fillPress = "#16ffffff";     // ~8.6 %
 var stroke = "#00000000";
 var strokeHover = "#00000000";
-var goldFill = "#16ffffff";
-var goldFillHover = "#20ffffff";
+var goldFill = "#12ffffff";
+var goldFillHover = "#1affffff";
 var goldStroke = "#00000000";
-var greenFill = "#14ffffff";
-var greenFillHover = "#1effffff";
+var greenFill = "#10ffffff";
+var greenFillHover = "#18ffffff";
 var greenStroke = "#00000000";
 var focusWidth = 1.5;
 var disabledOpacity = 0.4;       // NotchButtonStyle: disabled controls at 40 %

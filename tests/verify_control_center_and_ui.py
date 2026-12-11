@@ -860,4 +860,10 @@ cfg_obj = cfg_comp.create()
 assert cfg_obj is not None and int(cfg_obj.property("cfg_uiLanguage")) == 1
 assert "onActivated: (idx) => settingsPage.setValue(settingRow.modelData.key, idx)" in (PKG / "ui/SettingsPage.qml").read_text()
 
+# Verify IslandIcon renders #AARRGGBB tints using stroke-opacity (not rgba() which QtSvg drops) and pager dots stay transparent
+icon_txt = (PKG / "ui/IslandIcon.qml").read_text()
+assert "stroke-opacity=" in icon_txt and "svgHexColor" in icon_txt, "IslandIcon must emit 6-digit hex + stroke-opacity"
+pager_txt = (PKG / "ui/ControlCenterPagerDots.qml").read_text()
+assert 'color: "transparent"' in pager_txt and "anchors.right: outerRow.left" in pager_txt
+
 print("Compact Home Snugness, Open-Window Brightness + Reset 100%, Live I18n Switching, Display Night Shift/Dark Mode, Quick Toggles, SideRail, and Calendar/Sun checks PASSED.")

@@ -361,15 +361,15 @@ Item {
         }
     }
 
-    // Floating caption badge directly under the dots when hovering a specific tab icon or the last-used shortcut.
+    // Floating caption label beside the dots bar so it never overlaps the CPU/RAM meters below.
     Rectangle {
         id: hoverCaptionPill
         objectName: "ccPagerHoverCaption"
         visible: pager.hoveredTitle !== "" && (pager.hoverExpanded || lastMouse.containsMouse)
-        anchors.top: outerRow.bottom
-        anchors.topMargin: 4
-        anchors.right: outerRow.right
-        implicitWidth: hoverCaptionText.implicitWidth + 12
+        anchors.verticalCenter: outerRow.verticalCenter
+        anchors.right: outerRow.left
+        anchors.rightMargin: 8
+        implicitWidth: hoverCaptionText.implicitWidth + 4
         implicitHeight: 18
         radius: 9
         color: "transparent"

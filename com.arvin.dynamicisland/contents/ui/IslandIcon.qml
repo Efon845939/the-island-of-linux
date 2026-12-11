@@ -111,31 +111,34 @@ Image {
         "check-circle": '<circle cx="12" cy="12" r="9"/><path d="m8.2 12.4 2.6 2.6 5.2-5.4"/>',
         "control-center": '<rect x="3" y="4" width="18" height="7" rx="3.5"/><circle cx="15.5" cy="7.5" r="1.6" fill="CURRENT" stroke="none"/><rect x="3" y="13" width="18" height="7" rx="3.5"/><circle cx="8.5" cy="16.5" r="1.6" fill="CURRENT" stroke="none"/>'
     })
-    readonly property string svgTint: {
+    readonly property string svgHexColor: {
         const s = String(tint || "#ededed");
         if (s.length === 9 && s.charAt(0) === "#") {
-            const a = Math.round((parseInt(s.slice(1, 3), 16) / 255) * 1000) / 1000;
-            const r = parseInt(s.slice(3, 5), 16);
-            const g = parseInt(s.slice(5, 7), 16);
-            const b = parseInt(s.slice(7, 9), 16);
-            return "rgba(" + r + "," + g + "," + b + "," + a + ")";
+            return "#" + s.slice(3, 9);
         }
         return s;
     }
+    readonly property real svgAlpha: {
+        const s = String(tint || "#ededed");
+        if (s.length === 9 && s.charAt(0) === "#") {
+            return Math.max(0.0, Math.min(1.0, Math.round((parseInt(s.slice(1, 3), 16) / 255) * 1000) / 1000));
+        }
+        return 1.0;
+    }
     readonly property string svgBody: {
-        let base = String(paths[iconName] || paths.sparkles).split("CURRENT").join(svgTint);
+        let base = String(paths[iconName] || paths.sparkles).split("CURRENT").join(svgHexColor);
         if (iconName === "battery" && batteryLevel >= 0) {
             const pct = Math.max(0, Math.min(100, batteryLevel));
             if (pct > 0) {
                 const fillW = Math.max(1.8, Math.round(12.8 * pct / 100 * 10) / 10);
-                const fillCol = pct <= 20 ? "#ff453a" : svgTint;
+                const fillCol = pct <= 20 ? "#ff453a" : svgHexColor;
                 base += '<rect x="4.1" y="9.1" width="' + fillW + '" height="5.8" rx="1" fill="' + fillCol + '" stroke="none"/>';
             }
         }
         return base;
     }
-    // Convert any 8-digit #AARRGGBB hex safely to CSS rgba(...) so Qt SVG always parses strokes.
-    source: "data:image/svg+xml," + encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="' + svgTint + '" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">' + svgBody + '</svg>')
+    // Always use 6-digit #RRGGBB + stroke-opacity so QtSvg never drops rgba() strokes.
+    source: "data:image/svg+xml," + encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="' + svgHexColor + '" stroke-opacity="' + svgAlpha + '" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">' + svgBody + '</svg>')
     sourceSize.width: Math.max(48, Math.round(width * 3))
     sourceSize.height: Math.max(48, Math.round(height * 3))
     fillMode: Image.PreserveAspectFit
