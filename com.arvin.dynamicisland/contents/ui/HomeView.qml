@@ -1426,7 +1426,7 @@ Item {
             property color activeTint: Style.gold
             property color activeFillColor: Style.goldFill
             property color activeHoverColor: Style.goldFillHover
-            property color activeBorderColor: "#42ffffff"
+            property color activeBorderColor: "#28ffffff"
             property string mutedIconColor: "#d0d0d6"
             Layout.fillWidth: true; Layout.preferredWidth: 0; Layout.preferredHeight: 40
             padding: 0; hoverEnabled: true
@@ -1436,10 +1436,10 @@ Item {
                 radius: 14
                 color: tilePill.activeState
                     ? (tilePill.down || tilePill.hovered ? tilePill.activeHoverColor : tilePill.activeFillColor)
-                    : (tilePill.down ? Style.fillPress : tilePill.hovered ? "#1effffff" : "#11ffffff")
+                    : (tilePill.down ? Style.fillPress : tilePill.hovered ? "#18ffffff" : "#0bffffff")
                 border.width: tilePill.visualFocus ? Style.focusWidth : 0.75
                 border.color: tilePill.visualFocus ? Style.gold
-                    : (tilePill.activeState ? tilePill.activeBorderColor : (tilePill.hovered ? "#2cffffff" : "#16ffffff"))
+                    : (tilePill.activeState ? tilePill.activeBorderColor : (tilePill.hovered ? "#20ffffff" : "#10ffffff"))
                 Behavior on color { enabled: !rootItem.reduceMotion; ColorAnimation { duration: 130 } }
             }
             contentItem: Item {

@@ -26,8 +26,8 @@ Item {
     readonly property real activeDotWidth: 18
     readonly property real dotSpacing: 5
     readonly property real dotPitch: dotSize + dotSpacing
-    readonly property real expandedItemSize: 16
-    readonly property real expandedSpacing: 2
+    readonly property real expandedItemSize: 20
+    readonly property real expandedSpacing: 4
     readonly property bool reducedMotion: !!(rootItem && rootItem.reduceMotion === true)
 
     property bool hoverExpanded: false
@@ -73,7 +73,7 @@ Item {
     readonly property real expandedViewportWidth: pagesModel.length > 0
         ? (pagesModel.length * expandedItemSize + Math.max(0, pagesModel.length - 1) * expandedSpacing)
         : expandedItemSize
-    readonly property real activeCapsuleWidth: hoverExpanded ? (expandedViewportWidth + 8) : compactViewportWidth
+    readonly property real activeCapsuleWidth: hoverExpanded ? (expandedViewportWidth + 4) : compactViewportWidth
 
     property int windowStart: 0
     function syncWindowStart() {
@@ -143,13 +143,13 @@ Item {
             objectName: "ccPagerDotsCapsule"
             anchors.verticalCenter: parent.verticalCenter
             implicitWidth: pager.activeCapsuleWidth
-            implicitHeight: pager.hoverExpanded ? 22 : 16
+            implicitHeight: pager.hoverExpanded ? 24 : 16
             width: implicitWidth
             height: implicitHeight
             radius: height / 2
-            color: pager.hoverExpanded ? "#eb121216" : "transparent"
-            border.width: pager.hoverExpanded ? 0.75 : 0
-            border.color: pager.hoverExpanded ? "#34ffffff" : "transparent"
+            color: "transparent"
+            border.width: 0
+            border.color: "transparent"
             clip: true
 
             Behavior on implicitWidth {
@@ -196,7 +196,7 @@ Item {
                 id: dotsStrip
                 objectName: "ccPagerDotsStrip"
                 anchors.verticalCenter: parent.verticalCenter
-                x: pager.hoverExpanded ? 4 : (-pager.windowStart * pager.dotPitch)
+                x: pager.hoverExpanded ? 2 : (-pager.windowStart * pager.dotPitch)
                 spacing: pager.hoverExpanded ? pager.expandedSpacing : pager.dotSpacing
 
                 Behavior on x {
@@ -231,13 +231,13 @@ Item {
                         radius: height / 2
                         scale: (!pager.hoverExpanded && !inWindow)
                             ? 0.45
-                            : (pager.hoverExpanded && dotMouse.containsMouse ? 1.12 : ((isLeadingPeek || isTrailingPeek) ? 0.72 : 1.0))
+                            : (pager.hoverExpanded ? (dotMouse.containsMouse ? 1.22 : (isCurrent ? 1.08 : 1.0)) : ((isLeadingPeek || isTrailingPeek) ? 0.72 : 1.0))
                         opacity: !inWindow ? 0.0 : ((isLeadingPeek || isTrailingPeek) ? 0.56 : 1.0)
                         color: pager.hoverExpanded
-                            ? (isCurrent ? Style.goldFill : (dotMouse.containsMouse ? "#2effffff" : (isOngoing ? "#2630d158" : "transparent")))
+                            ? "transparent"
                             : (isCurrent ? Style.gold : (isOngoing ? "#c8f0c36d" : (dotMouse.containsMouse ? "#90ffffff" : "#3cffffff")))
-                        border.width: pager.hoverExpanded ? (isCurrent ? 1 : (isOngoing ? 0.75 : 0)) : 0
-                        border.color: isCurrent ? Style.gold : (isOngoing ? "#7730d158" : "transparent")
+                        border.width: 0
+                        border.color: "transparent"
 
                         Behavior on width {
                             enabled: !pager.reducedMotion
@@ -262,12 +262,22 @@ Item {
 
                         IslandIcon {
                             anchors.centerIn: parent
-                            width: 10
-                            height: 10
+                            width: 13
+                            height: 13
                             visible: pager.hoverExpanded
                             opacity: pager.hoverExpanded ? 1.0 : 0.0
                             iconName: String(dotPill.modelData.icon || "sparkles")
-                            tint: dotPill.isCurrent ? Style.gold : (dotMouse.containsMouse ? Style.textPrimary : (dotPill.isOngoing ? "#8ae5a6" : Style.textSecondary))
+                            tint: dotPill.isCurrent ? "#ffffff" : (dotMouse.containsMouse ? Style.gold : (dotPill.isOngoing ? "#8ae5a6" : "#b8ffffff"))
+                        }
+
+                        Rectangle {
+                            visible: pager.hoverExpanded && dotPill.isCurrent
+                            anchors.horizontalCenter: parent.horizontalCenter
+                            anchors.bottom: parent.bottom
+                            width: 8
+                            height: 2
+                            radius: 1
+                            color: Style.gold
                         }
 
                         MouseArea {
@@ -305,10 +315,10 @@ Item {
             width: implicitWidth
             height: implicitHeight
             radius: 8
-            color: lastMouse.containsMouse ? "#2cffffff" : "#18ffffff"
-            border.width: 0.75
-            border.color: lastMouse.containsMouse ? "#52ffffff" : "#26ffffff"
-            scale: lastMouse.containsMouse ? 1.08 : 1.0
+            color: "transparent"
+            border.width: 0
+            border.color: "transparent"
+            scale: lastMouse.containsMouse ? 1.16 : 1.0
 
             Behavior on scale {
                 enabled: !pager.reducedMotion
@@ -321,10 +331,10 @@ Item {
 
             IslandIcon {
                 anchors.centerIn: parent
-                width: 10
-                height: 10
+                width: 12
+                height: 12
                 iconName: pager.lastEntry ? String(pager.lastEntry.icon || "sparkles") : "sparkles"
-                tint: lastMouse.containsMouse ? Style.gold : Style.textPrimary
+                tint: lastMouse.containsMouse ? Style.gold : "#ccffffff"
             }
 
             MouseArea {
@@ -351,9 +361,9 @@ Item {
         implicitWidth: hoverCaptionText.implicitWidth + 12
         implicitHeight: 18
         radius: 9
-        color: "#f0121216"
-        border.width: 0.75
-        border.color: "#36ffffff"
+        color: "transparent"
+        border.width: 0
+        border.color: "transparent"
         z: 40
 
         Text {
@@ -361,10 +371,10 @@ Item {
             anchors.centerIn: parent
             text: pager.hoveredTitle
             textFormat: Text.PlainText
-            color: Style.textPrimary
+            color: "#e6ffffff"
             font.family: Style.fontText
-            font.pixelSize: 10
-            font.weight: Font.Medium
+            font.pixelSize: 11
+            font.weight: Font.DemiBold
         }
     }
 }
