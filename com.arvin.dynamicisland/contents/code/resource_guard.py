@@ -113,7 +113,7 @@ def read_config() -> dict[str, Any]:
         'warnAvailMb': warn_avail,
         'critAvailMb': crit_avail,
         'maxTempC': max_temp,
-        'warnTempC': max(75.0, max_temp - 3.0),
+        'warnTempC': max(75.0, min(max_temp - 1.5, max(TEMP_WARN_C, max_temp - 2.0))),
         'emergencyTempC': min(106.0, max_temp + 2.5),
     }
 
