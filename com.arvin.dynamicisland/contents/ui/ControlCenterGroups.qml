@@ -30,7 +30,7 @@ Item {
         property string labelText: ""
         property string accentHex: "#ffffff"
         property string activeFill: "#12ffffff"
-        property string activeBorder: "#1cffffff"
+        property string activeBorder: "#38ffffff"
         property bool badgeStyle: false
         property bool statusDotMode: false
         padding: 0; hoverEnabled: true
@@ -38,9 +38,9 @@ Item {
         Behavior on scale { enabled: !(groupHost.rootItem && groupHost.rootItem.reduceMotion); SpringAnimation { spring: 5.5; damping: 0.8 } }
         background: Rectangle {
             radius: dpBtn.badgeStyle ? 13 : 10
-            color: dpBtn.activeState ? dpBtn.activeFill : (dpBtn.hovered ? "#11ffffff" : "#06ffffff")
-            border.width: 0.75
-            border.color: dpBtn.activeState ? dpBtn.activeBorder : (dpBtn.hovered ? "#18ffffff" : "#0bffffff")
+            color: dpBtn.activeState ? dpBtn.activeFill : (dpBtn.hovered ? "#10ffffff" : "#05ffffff")
+            border.width: 0.9
+            border.color: dpBtn.activeState ? dpBtn.activeBorder : (dpBtn.hovered ? "#2cffffff" : "#1cffffff")
             Behavior on color { enabled: !(groupHost.rootItem && groupHost.rootItem.reduceMotion); ColorAnimation { duration: 130 } }
         }
         contentItem: Item {

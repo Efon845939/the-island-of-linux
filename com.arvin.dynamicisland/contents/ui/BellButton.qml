@@ -30,9 +30,9 @@ QQC2.AbstractButton {
         radius: Style.capsule(height)
         // Closed pill: a black circle with a white outline around the unread number. Home header: flat tile.
         color: bell.countOnly ? (bell.down ? Style.fillPress : bell.hovered ? Style.fillHover : "#000000")
-            : bell.down ? Style.fillPress : bell.hovered ? Style.fillHover : "transparent"
-        border.width: bell.countOnly ? 1.5 : bell.visualFocus ? Style.focusWidth : 0
-        border.color: Style.gold
+            : bell.down ? Style.fillPress : bell.hovered ? Style.fillHover : "#05ffffff"
+        border.width: bell.countOnly ? 1.5 : bell.visualFocus ? Style.focusWidth : 0.9
+        border.color: bell.countOnly || bell.visualFocus ? Style.gold : (bell.lit ? "#38ffffff" : (bell.hovered ? "#2cffffff" : "#1cffffff"))
     }
     contentItem: Item {
         Text {
