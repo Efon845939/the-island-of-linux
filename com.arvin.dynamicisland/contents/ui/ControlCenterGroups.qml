@@ -29,8 +29,8 @@ Item {
         property string iconName: ""
         property string labelText: ""
         property string accentHex: "#ffffff"
-        property string activeFill: "#18ffffff"
-        property string activeBorder: "#28ffffff"
+        property string activeFill: "#12ffffff"
+        property string activeBorder: "#1cffffff"
         property bool badgeStyle: false
         property bool statusDotMode: false
         padding: 0; hoverEnabled: true
@@ -38,9 +38,9 @@ Item {
         Behavior on scale { enabled: !(groupHost.rootItem && groupHost.rootItem.reduceMotion); SpringAnimation { spring: 5.5; damping: 0.8 } }
         background: Rectangle {
             radius: dpBtn.badgeStyle ? 13 : 10
-            color: dpBtn.activeState ? dpBtn.activeFill : (dpBtn.hovered ? "#16ffffff" : "#0affffff")
+            color: dpBtn.activeState ? dpBtn.activeFill : (dpBtn.hovered ? "#11ffffff" : "#06ffffff")
             border.width: 0.75
-            border.color: dpBtn.activeState ? dpBtn.activeBorder : (dpBtn.hovered ? "#20ffffff" : "#10ffffff")
+            border.color: dpBtn.activeState ? dpBtn.activeBorder : (dpBtn.hovered ? "#18ffffff" : "#0bffffff")
             Behavior on color { enabled: !(groupHost.rootItem && groupHost.rootItem.reduceMotion); ColorAnimation { duration: 130 } }
         }
         contentItem: Item {
@@ -187,8 +187,8 @@ Item {
                 objectName: "ccWifiMenuCard"
                 width: parent.halfW; height: 68; radius: Style.radiusCard
                 readonly property bool wifiActive: !!(groupHost.homeView.wired || groupHost.homeView.radios.wifi)
-                color: wifiMenuMouse.containsMouse ? "#1effffff" : (wifiActive ? "#15ffffff" : Style.fill)
-                border.width: 0.75; border.color: wifiActive ? "#20ffffff" : "#10ffffff"
+                color: wifiMenuMouse.containsMouse ? "#16ffffff" : (wifiActive ? "#10ffffff" : Style.fill)
+                border.width: 0.75; border.color: wifiActive ? "#18ffffff" : "#0bffffff"
                 Behavior on color { enabled: !(groupHost.rootItem && groupHost.rootItem.reduceMotion); ColorAnimation { duration: 130 } }
                 MouseArea {
                     id: wifiMenuMouse
@@ -244,8 +244,8 @@ Item {
                 objectName: "ccBluetoothMenuCard"
                 width: parent.halfW; height: 68; radius: Style.radiusCard
                 readonly property bool btActive: groupHost.homeView.radios.bluetooth === true
-                color: btMenuMouse.containsMouse ? "#1effffff" : (btActive ? "#15ffffff" : Style.fill)
-                border.width: 0.75; border.color: btActive ? "#20ffffff" : "#10ffffff"
+                color: btMenuMouse.containsMouse ? "#16ffffff" : (btActive ? "#10ffffff" : Style.fill)
+                border.width: 0.75; border.color: btActive ? "#18ffffff" : "#0bffffff"
                 Behavior on color { enabled: !(groupHost.rootItem && groupHost.rootItem.reduceMotion); ColorAnimation { duration: 130 } }
                 MouseArea {
                     id: btMenuMouse

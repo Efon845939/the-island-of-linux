@@ -101,10 +101,10 @@ Item {
 
     Timer {
         id: collapseDelay
-        interval: 170
+        interval: 240
         repeat: false
         onTriggered: {
-            if (!capsuleHover.hovered) {
+            if (!capsuleHover.hovered && pager.hoveredTitle === "") {
                 pager.hoverExpanded = false;
                 pager.hoveredTitle = "";
             }
@@ -231,11 +231,11 @@ Item {
                         radius: height / 2
                         scale: (!pager.hoverExpanded && !inWindow)
                             ? 0.45
-                            : (pager.hoverExpanded ? (dotMouse.containsMouse ? 1.22 : (isCurrent ? 1.08 : 1.0)) : ((isLeadingPeek || isTrailingPeek) ? 0.72 : 1.0))
+                            : (pager.hoverExpanded ? (dotHover.hovered ? 1.24 : (isCurrent ? 1.08 : 1.0)) : ((isLeadingPeek || isTrailingPeek) ? 0.72 : 1.0))
                         opacity: !inWindow ? 0.0 : ((isLeadingPeek || isTrailingPeek) ? 0.56 : 1.0)
                         color: pager.hoverExpanded
                             ? "transparent"
-                            : (isCurrent ? Style.gold : (isOngoing ? "#c8f0c36d" : (dotMouse.containsMouse ? "#90ffffff" : "#3cffffff")))
+                            : (isCurrent ? Style.gold : (isOngoing ? "#c8f0c36d" : (dotHover.hovered ? "#90ffffff" : "#44ffffff")))
                         border.width: 0
                         border.color: "transparent"
 
@@ -262,34 +262,45 @@ Item {
 
                         IslandIcon {
                             anchors.centerIn: parent
-                            width: 13
-                            height: 13
+                            width: 14
+                            height: 14
                             visible: pager.hoverExpanded
                             opacity: pager.hoverExpanded ? 1.0 : 0.0
                             iconName: String(dotPill.modelData.icon || "sparkles")
-                            tint: dotPill.isCurrent ? "#ffffff" : (dotMouse.containsMouse ? Style.gold : (dotPill.isOngoing ? "#8ae5a6" : "#b8ffffff"))
+                            tint: dotPill.isCurrent ? "#ffffff" : (dotHover.hovered ? Style.gold : (dotPill.isOngoing ? "#8ae5a6" : "#d8ffffff"))
                         }
 
                         Rectangle {
                             visible: pager.hoverExpanded && dotPill.isCurrent
                             anchors.horizontalCenter: parent.horizontalCenter
                             anchors.bottom: parent.bottom
-                            width: 8
+                            width: 10
                             height: 2
                             radius: 1
                             color: Style.gold
                         }
 
-                        MouseArea {
-                            id: dotMouse
-                            anchors.fill: parent
-                            anchors.margins: pager.hoverExpanded ? -1 : -3
+                        HoverHandler {
+                            id: dotHover
                             enabled: dotPill.inWindow
-                            hoverEnabled: true
                             cursorShape: Qt.PointingHandCursor
-                            onEntered: pager.hoveredTitle = String(dotPill.modelData.title || "")
-                            onExited: if (pager.hoveredTitle === String(dotPill.modelData.title || "")) pager.hoveredTitle = ""
-                            onClicked: pager.navigateToEntry(dotPill.modelData, dotPill.index)
+                            onHoveredChanged: {
+                                if (hovered) {
+                                    collapseDelay.stop();
+                                    pager.hoverExpanded = true;
+                                    pager.hoveredTitle = String(dotPill.modelData.title || "");
+                                } else {
+                                    if (pager.hoveredTitle === String(dotPill.modelData.title || "")) {
+                                        pager.hoveredTitle = "";
+                                    }
+                                    collapseDelay.restart();
+                                }
+                            }
+                        }
+
+                        TapHandler {
+                            enabled: dotPill.inWindow
+                            onTapped: pager.navigateToEntry(dotPill.modelData, dotPill.index)
                         }
                     }
                 }
