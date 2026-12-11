@@ -103,8 +103,14 @@ with tempfile.TemporaryDirectory(prefix='rg-test-') as tmp:
             p_state_after = Path(f'/proc/{victim.pid}/stat').read_text().rsplit(')', 1)[1].split()[0]
             assert p_state_after != 'T', f'Victim must resume after SIGCONT, got {p_state_after}'
 
-            # Thermal overheat test: 5 consecutive ticks >= 96C triggers warning, >=99C + high CPU triggers SIGSTOP
+            # Thermal overheat test: 5 consecutive ticks >= 97C triggers warning (95-96C stays normal), >=99C + high CPU triggers SIGSTOP
             guardian2 = rg.ResourceGuardian()
+            for tick in range(5):
+                with py_mock.patch.object(rg, 'read_meminfo', return_value=mem_ok), \
+                     py_mock.patch.object(rg, 'read_temps', return_value=(96.0, 80.0)), \
+                     py_mock.patch.object(rg, 'scan_user_processes', return_value=[]):
+                    cool_therm = guardian2.step(now_ts=190.0 + tick * 1.5, write_state=True)
+            assert cool_therm['alert'] is False, f'96C must stay normal, got {cool_therm}'
             for tick in range(5):
                 fake_hot = [
                     {'pid': victim.pid, 'ppid': os.getpid(), 'startTicks': ticks, 'comm': 'spinner.py',
@@ -112,7 +118,7 @@ with tempfile.TemporaryDirectory(prefix='rg-test-') as tmp:
                      'stopped': False, 'protected': False},
                 ]
                 with py_mock.patch.object(rg, 'read_meminfo', return_value=mem_ok), \
-                     py_mock.patch.object(rg, 'read_temps', return_value=(96.5, 80.0)), \
+                     py_mock.patch.object(rg, 'read_temps', return_value=(97.5, 80.0)), \
                      py_mock.patch.object(rg, 'scan_user_processes', return_value=fake_hot):
                     therm = guardian2.step(now_ts=200.0 + tick * 1.5, write_state=True)
             assert therm['alert'] is True and therm['level'] == 'thermal', therm
