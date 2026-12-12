@@ -2997,6 +2997,7 @@ PlasmoidItem {
     property int _lastRgSeq: 0
     readonly property var resourceGuardState: rgTools.data || ({})
     readonly property var resourceGuardProcesses: (resourceGuardState && Array.isArray(resourceGuardState.topProcesses)) ? resourceGuardState.topProcesses : []
+    readonly property var resourceGuardPausedPids: (resourceGuardState && Array.isArray(resourceGuardState.pausedPids)) ? resourceGuardState.pausedPids : []
     Native.LinuxTools {
         id: rgTools
         helper: Qt.resolvedUrl("../code/linux_tools.py")
@@ -3056,7 +3057,7 @@ PlasmoidItem {
         if (st.alert === true && seq > root._lastRgSeq) {
             root._lastRgSeq = seq;
             triggerResourceGuardAlert(st);
-        } else if (root.hasAlert && root.alertCustomReplyKind === "resource_guard" && st.alert !== true) {
+        } else if (root.hasAlert && root.alertCustomReplyKind === "resource_guard" && st.alert !== true && !(Array.isArray(st.pausedPids) && st.pausedPids.length > 0)) {
             dismissAlert();
         }
     }

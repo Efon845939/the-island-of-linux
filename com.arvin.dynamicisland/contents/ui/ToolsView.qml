@@ -218,6 +218,43 @@ ColumnLayout {
             }
         }
     }
+    ColumnLayout {
+        visible: view.section === "processes" && !view.pending && rootItem && rootItem.resourceGuardPausedPids && rootItem.resourceGuardPausedPids.length > 0
+        Layout.fillWidth: true
+        spacing: 6
+        Repeater {
+            model: (rootItem && rootItem.resourceGuardPausedPids) ? rootItem.resourceGuardPausedPids : []
+            delegate: Rectangle {
+                required property var modelData
+                Layout.fillWidth: true
+                Layout.preferredHeight: 36
+                radius: Style.radiusField
+                color: Style.goldFill
+                border.width: 1
+                border.color: "#55f0c36d"
+                RowLayout {
+                    anchors.fill: parent
+                    anchors.leftMargin: 10
+                    anchors.rightMargin: 8
+                    spacing: 8
+                    Text {
+                        Layout.fillWidth: true
+                        text: "❄ " + String(modelData.comm || modelData.name || "Process")
+                        color: Style.gold
+                        font.family: Style.fontText
+                        font.pixelSize: Style.px(Style.sizeCaption, rootItem.setting("fontScale", 115))
+                        font.weight: Font.DemiBold
+                        elide: Text.ElideRight
+                    }
+                    NotchPillButton {
+                        textScale: rootItem.setting("fontScale", 115)
+                        text: I18n.t(rootItem, "rg.resume")
+                        onClicked: if (rootItem && typeof rootItem.runResourceGuardAction === "function") rootItem.runResourceGuardAction("resume", String(modelData.id || ""))
+                    }
+                }
+            }
+        }
+    }
     ListView {
         id: list
         objectName: "toolsList"
