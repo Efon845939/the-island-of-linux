@@ -3011,8 +3011,9 @@ PlasmoidItem {
         id: rgActionTools
         helper: Qt.resolvedUrl("../code/linux_tools.py")
         onChanged: {
-            if (!busy && data && data.kind === "resource_guard" && data.state) {
-                root._syncResourceGuardState(data.state);
+            if (!busy && data && data.kind === "resource_guard") {
+                if (data.state) root._syncResourceGuardState(data.state);
+                if (!rgTools.busy) rgTools.refresh("resource_guard");
             }
         }
     }
