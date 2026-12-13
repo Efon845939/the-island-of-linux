@@ -10562,6 +10562,222 @@ def lock_screen_session() -> dict[str, Any]:
     raise RuntimeError('Ekran kilitlenemedi.')
 
 
+_CC_APPS_CACHE: dict[str, Any] = {'ts': 0.0, 'items': []}
+
+
+def _fmt_duration_short(sec: int) -> str:
+    sec = max(0, int(sec))
+    if sec <= 0:
+        return 'Hazır'
+    mins = (sec + 59) // 60
+    h, m = divmod(mins, 60)
+    if h > 0 and m > 0:
+        return f'{h}s {m}dk'
+    if h > 0:
+        return f'{h}s'
+    return f'{m}dk'
+
+
+def _claude_5h_telemetry(now_ts: float) -> dict[str, Any]:
+    """Read local ~/.claude/projects JSONL timestamps/usage for the active 5-hour window (zero secrets read)."""
+    claude_dir = HOME / '.claude'
+    installed = claude_dir.is_dir() or bool(shutil.which('claude')) or (HOME / '.local/bin/claude').exists()
+    proj_dir = claude_dir / 'projects'
+    window_sec = 5 * 3600
+    cutoff = now_ts - window_sec
+    turns = 0
+    weighted_units = 0.0
+    earliest_ts = None
+    latest_ts = None
+    limit_hit = False
+    if proj_dir.is_dir():
+        from datetime import datetime, timezone
+        recent_files = []
+        try:
+            for p in proj_dir.rglob('*.jsonl'):
+                try:
+                    if p.stat().st_mtime >= cutoff:
+                        recent_files.append(p)
+                except OSError:
+                    continue
+        except OSError:
+            recent_files = []
+        recent_files.sort(key=lambda p: p.stat().st_mtime, reverse=True)
+        for fp in recent_files[:18]:
+            try:
+                lines = fp.read_text(encoding='utf-8', errors='replace').splitlines()[-180:]
+            except OSError:
+                continue
+            for raw in lines:
+                if '"timestamp"' not in raw:
+                    continue
+                try:
+                    obj = json.loads(raw)
+                except Exception:
+                    continue
+                if not isinstance(obj, dict):
+                    continue
+                ts_raw = obj.get('timestamp')
+                if not isinstance(ts_raw, str):
+                    continue
+                try:
+                    t_epoch = datetime.fromisoformat(ts_raw.replace('Z', '+00:00')).astimezone(timezone.utc).timestamp()
+                except Exception:
+                    continue
+                if t_epoch < cutoff or t_epoch > now_ts + 60:
+                    continue
+                msg = obj.get('message')
+                if obj.get('type') == 'assistant' and isinstance(msg, dict):
+                    usage = msg.get('usage')
+                    if isinstance(usage, dict):
+                        turns += 1
+                        out_tok = float(usage.get('output_tokens') or 0)
+                        in_tok = float(usage.get('input_tokens') or 0)
+                        c_create = float(usage.get('cache_creation_input_tokens') or 0)
+                        c_read = float(usage.get('cache_read_input_tokens') or 0)
+                        weighted_units += out_tok * 3.0 + in_tok * 1.0 + c_create * 0.35 + c_read * 0.015
+                        if earliest_ts is None or t_epoch < earliest_ts:
+                            earliest_ts = t_epoch
+                        if latest_ts is None or t_epoch > latest_ts:
+                            latest_ts = t_epoch
+                txt_blob = json.dumps(msg, ensure_ascii=False).lower() if isinstance(msg, dict) else ''
+                if 'reached your limit' in txt_blob or 'session limit reached' in txt_blob:
+                    limit_hit = True
+    reset_in = max(0, int((earliest_ts + window_sec) - now_ts)) if earliest_ts is not None else 0
+    # Calibrated conservative 5h budget (~120 weighted turns or ~180k weighted units -> 100%)
+    used_est = 100 if limit_hit else min(98, int(round(max(turns / 1.2, weighted_units / 2200.0))))
+    rem_pct = max(0, 100 - used_est)
+    reset_txt = _fmt_duration_short(reset_in)
+    return {
+        'id': 'claude_5h',
+        'installed': installed,
+        'active': turns > 0,
+        'turns': turns,
+        'remainingPct': rem_pct,
+        'usedPct': used_est,
+        'resetInSec': reset_in,
+        'resetText': reset_txt,
+        'limitHit': limit_hit,
+        'lastSeenSec': int(now_ts - latest_ts) if latest_ts else -1,
+        'statusText': ('Doldu · ' + reset_txt) if limit_hit else (f'%{rem_pct} kaldı · {reset_txt}' if turns > 0 else 'Hazır · %100'),
+    }
+
+
+def _codex_5h_telemetry(now_ts: float) -> dict[str, Any]:
+    """Read latest local Codex rate_limits from ~/.codex/sessions JSONL."""
+    codex_dir = HOME / '.codex'
+    installed = codex_dir.is_dir() or bool(shutil.which('codex'))
+    sdir = codex_dir / 'sessions'
+    used_pct = None
+    resets_at = 0
+    weekly_rem = None
+    plan_type = ''
+    if sdir.is_dir():
+        try:
+            files = sorted(sdir.rglob('*.jsonl'), key=lambda p: p.stat().st_mtime, reverse=True)[:5]
+        except OSError:
+            files = []
+        for fp in files:
+            try:
+                lines = fp.read_text(encoding='utf-8', errors='replace').splitlines()[-80:]
+            except OSError:
+                continue
+            for raw in reversed(lines):
+                if 'rate_limits' not in raw:
+                    continue
+                try:
+                    obj = json.loads(raw)
+                except Exception:
+                    continue
+                pl = obj.get('payload')
+                if not isinstance(pl, dict):
+                    continue
+                rl = pl.get('rate_limits')
+                if not isinstance(rl, dict):
+                    continue
+                prim = rl.get('primary')
+                if isinstance(prim, dict) and prim.get('used_percent') is not None:
+                    used_pct = float(prim.get('used_percent') or 0.0)
+                    resets_at = int(prim.get('resets_at') or 0)
+                sec = rl.get('secondary')
+                if isinstance(sec, dict) and sec.get('used_percent') is not None:
+                    weekly_rem = max(0, min(100, int(round(100.0 - float(sec.get('used_percent') or 0.0)))))
+                plan_type = str(rl.get('plan_type') or '')
+                break
+            if used_pct is not None:
+                break
+    reset_in = max(0, resets_at - int(now_ts)) if resets_at > 0 else 0
+    if resets_at > 0 and reset_in == 0:
+        used_pct = 0.0
+    rem_pct = max(0, min(100, int(round(100.0 - used_pct)))) if used_pct is not None else 100
+    reset_txt = _fmt_duration_short(reset_in)
+    return {
+        'id': 'codex_5h',
+        'installed': installed,
+        'active': used_pct is not None,
+        'remainingPct': rem_pct,
+        'usedPct': 100 - rem_pct,
+        'weeklyRemainingPct': weekly_rem if weekly_rem is not None else 100,
+        'planType': plan_type,
+        'resetInSec': reset_in,
+        'resetText': reset_txt,
+        'statusText': f'%{rem_pct} kaldı · {reset_txt}' if (used_pct is not None and reset_in > 0) else f'%{rem_pct} · Hazır',
+    }
+
+
+def _ollama_telemetry() -> dict[str, Any]:
+    installed = bool(shutil.which('ollama'))
+    models: list[str] = []
+    running = False
+    if installed:
+        try:
+            req = urllib.request.Request('http://127.0.0.1:11434/api/tags', headers={'Accept': 'application/json'})
+            with urllib.request.urlopen(req, timeout=0.25) as resp:
+                data = json.loads(resp.read().decode('utf-8', errors='replace'))
+            if isinstance(data, dict) and isinstance(data.get('models'), list):
+                running = True
+                models = [str(m.get('name') or '') for m in data['models'][:6] if isinstance(m, dict) and m.get('name')]
+        except Exception:
+            running = False
+    return {
+        'id': 'ollama',
+        'installed': installed or running,
+        'running': running,
+        'modelCount': len(models),
+        'models': models,
+        'statusText': (f'{len(models)} model aktif' if running else ('Kurulu · Kapalı' if installed else 'Kurulu değil')),
+    }
+
+
+def cc_widgets_status() -> dict[str, Any]:
+    """Scan installed apps & live service telemetry for Apple-style Control Center widgets."""
+    now_ts = time.time()
+    if (now_ts - float(_CC_APPS_CACHE.get('ts') or 0.0)) > 45.0 or not _CC_APPS_CACHE.get('items'):
+        raw_apps = sorted(desktop_entries().values(), key=lambda it: it['title'].casefold())
+        compact = [
+            {
+                'id': 'desktop:' + str(a['id']),
+                'desktopId': str(a['id']),
+                'title': str(a['title']),
+                'subtitle': str(a.get('subtitle') or ''),
+                'icon': str(a.get('icon') or 'application-x-executable'),
+                'search': str(a.get('search') or ''),
+            }
+            for a in raw_apps[:120]
+        ]
+        _CC_APPS_CACHE['items'] = compact
+        _CC_APPS_CACHE['ts'] = now_ts
+    return {
+        'kind': 'cc_widgets',
+        'services': {
+            'claude_5h': _claude_5h_telemetry(now_ts),
+            'codex_5h': _codex_5h_telemetry(now_ts),
+            'ollama': _ollama_telemetry(),
+        },
+        'apps': _CC_APPS_CACHE['items'],
+    }
+
+
 READERS = {'apps':applications, 'clipboard':clipboard_history,'processes':processes, 'ports':ports, 'packages':packages, 'uninstaller':packages, 'cleaner':cleaner, 'updates':updates, 'system':system_stats, 'downloads':downloads, 'devices':devices, 'power':power, 'network':network_diagnostics,
            # 'toggle' is the re-read the native adapter performs after a successful toggle/set.
            'toggles':toggles, 'toggle':toggles, 'screenshot_capture':screenshot_capture,
@@ -10581,7 +10797,8 @@ READERS = {'apps':applications, 'clipboard':clipboard_history,'processes':proces
            'gametelemetry':game_telemetry,
            'lowpower_status':low_power_status,
            'display_modes':display_modes,
-           'resource_guard':resource_guard_status}
+           'resource_guard':resource_guard_status,
+           'cc_widgets':cc_widgets_status}
 
 _WA_IMAGE_SIGS = (
     ('jpg', b'\xff\xd8\xff', 0),

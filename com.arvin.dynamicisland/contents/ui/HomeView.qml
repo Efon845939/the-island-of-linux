@@ -28,6 +28,8 @@ Item {
     property string _localHiddenGroups: ""
     property string _localHiddenTiles: ""
     property string _localTileUsage: "{}"
+    property string _localWidgets: ""
+    property string _localHeaderSlots: "wifi,bluetooth,battery,notifications"
     function _readCcSetting(key, localVal, fallback) {
         const _ = home._ccRev;
         if (rootItem && typeof rootItem.setting === "function") {
@@ -42,6 +44,8 @@ Item {
         else if (key === "ccHiddenGroups") home._localHiddenGroups = s;
         else if (key === "ccHiddenTiles") home._localHiddenTiles = s;
         else if (key === "ccTileUsage") home._localTileUsage = s;
+        else if (key === "ccWidgets") home._localWidgets = s;
+        else if (key === "ccHeaderSlots") home._localHeaderSlots = s;
         if (rootItem && typeof rootItem.setSetting === "function") rootItem.setSetting(key, s);
         if (rootItem && rootItem.ccRevision !== undefined) rootItem.ccRevision += 1;
         home._ccRev += 1;
@@ -50,6 +54,11 @@ Item {
     readonly property string ccHiddenGroups: _readCcSetting("ccHiddenGroups", home._localHiddenGroups, "")
     readonly property string ccHiddenTiles: _readCcSetting("ccHiddenTiles", home._localHiddenTiles, "")
     readonly property string ccTileUsage: _readCcSetting("ccTileUsage", home._localTileUsage, "{}")
+    readonly property string ccWidgets: _readCcSetting("ccWidgets", home._localWidgets, "")
+    readonly property string ccHeaderSlots: _readCcSetting("ccHeaderSlots", home._localHeaderSlots, "wifi,bluetooth,battery,notifications")
+    readonly property var parsedHeaderSlots: CCCatalog.parseHeaderSlots(ccHeaderSlots)
+    readonly property var packedCustomWidgets: CCCatalog.reflowGrid(CCCatalog.parseWidgetLayout(ccWidgets), 4)
+    function triggerQuickAction(id) { ccQuickPillsRow.triggerTile(id); }
     function recordQuickTileTap(id) {
         const nextJson = CCCatalog.recordTileUsage(home.ccTileUsage, id);
         home._writeCcSetting("ccTileUsage", nextJson);
@@ -1159,7 +1168,7 @@ Item {
         } else if (home.ccExpanded && home.displayedGroup !== "home" && ccGroupPaneLoader.item) {
             baseH = ccGroupPaneLoader.item.implicitHeight;
         } else {
-            const rows = [header, volumeRow, brightnessRow, ccQuickPillsRow, homeMeetingLoader, homeScreenRecordLoader, homeMediaLoader];
+            const rows = [header, volumeRow, brightnessRow, ccQuickPillsRow, ccModularGridContainer, homeMeetingLoader, homeScreenRecordLoader, homeMediaLoader];
             let total = 0;
             let visibleCount = 0;
             for (let i = 0; i < rows.length; i++) {
@@ -1230,10 +1239,14 @@ Item {
                 visible: !rootItem.indicatorActive
                 Layout.alignment: Qt.AlignRight
                 spacing: home.tileGap
+            readonly property string slot1Id: (home.parsedHeaderSlots && home.parsedHeaderSlots.length >= 1) ? String(home.parsedHeaderSlots[0]) : "wifi"
+            readonly property string slot2Id: (home.parsedHeaderSlots && home.parsedHeaderSlots.length >= 2) ? String(home.parsedHeaderSlots[1]) : "bluetooth"
+            readonly property string slot3Id: (home.parsedHeaderSlots && home.parsedHeaderSlots.length >= 3) ? String(home.parsedHeaderSlots[2]) : "battery"
+            readonly property string slot4Id: (home.parsedHeaderSlots && home.parsedHeaderSlots.length >= 4) ? String(home.parsedHeaderSlots[3]) : "notifications"
             ToggleTile {
                 id: networkTile
                 implicitWidth: home.tileSize; implicitHeight: home.tileSize; iconSize: home.tileIcon
-                visible: !rootItem.indicatorActive && home.tileVisible("wifi")
+                visible: !rootItem.indicatorActive && home.tileVisible("wifi") && tileRow.slot1Id === "wifi"
                 rootItem: home.rootItem
                 label: home.wired ? "Ethernet" : I18n.t(rootItem, "home.wifi")
                 iconOn: home.wired ? "ethernet" : "wifi"; iconOff: "wifi-off"
@@ -1246,10 +1259,17 @@ Item {
                 // A click switches the Wi-Fi radio, also while a cable is in (the menu shows both).
                 onClicked: home.toggleRadio("wifi")
             }
+            ModularWidgetTile {
+                visible: !rootItem.indicatorActive && tileRow.slot1Id !== "wifi"
+                implicitWidth: home.tileSize; implicitHeight: home.tileSize
+                rootItem: home.rootItem; homeView: home
+                entry: ({ index: 0, id: tileRow.slot1Id, size: "1x1", w: 1, h: 1, col: 0, row: 0 })
+                cellW: home.tileSize; cellH: home.tileSize; gap: 0; fontScale: rootItem.setting("fontScale", 115)
+            }
             ToggleTile {
                 id: bluetoothTile
                 implicitWidth: home.tileSize; implicitHeight: home.tileSize; iconSize: home.tileIcon
-                visible: !rootItem.indicatorActive && home.tileVisible("bluetooth")
+                visible: !rootItem.indicatorActive && home.tileVisible("bluetooth") && tileRow.slot2Id === "bluetooth"
                 rootItem: home.rootItem
                 label: I18n.t(rootItem, "home.bluetooth"); iconOn: "bluetooth"; iconOff: "bluetooth-off"
                 known: home.radioKnown("bluetooth"); isOn: home.radios.bluetooth === true
@@ -1260,11 +1280,18 @@ Item {
                 onHoveredChanged: home.tileHover("bluetooth", hovered)
                 onClicked: home.toggleRadio("bluetooth")
             }
+            ModularWidgetTile {
+                visible: !rootItem.indicatorActive && tileRow.slot2Id !== "bluetooth"
+                implicitWidth: home.tileSize; implicitHeight: home.tileSize
+                rootItem: home.rootItem; homeView: home
+                entry: ({ index: 1, id: tileRow.slot2Id, size: "1x1", w: 1, h: 1, col: 0, row: 0 })
+                cellW: home.tileSize; cellH: home.tileSize; gap: 0; fontScale: rootItem.setting("fontScale", 115)
+            }
             ToggleTile {
                 id: powerTile
                 implicitWidth: home.tileSize; implicitHeight: home.tileSize; iconSize: home.tileIcon
                 objectName: "powerTile"
-                visible: !rootItem.indicatorActive && home.batteryLevel >= 0 && home.tileVisible("battery")
+                visible: !rootItem.indicatorActive && home.batteryLevel >= 0 && home.tileVisible("battery") && tileRow.slot3Id === "battery"
                 rootItem: home.rootItem
                 label: I18n.t(rootItem, "home.battery") + " " + home.batteryLevel + "%" + (home.charge === "charging" ? " · " + I18n.t(rootItem, "home.charging") : home.charge === "plugged" ? " · " + I18n.t(rootItem, "home.ac") : "")
                     + (home.lowPowerActive ? (" · " + I18n.t(rootItem, "home.low_power") + " (" + home.lowPowerEnabledCount + "/9)") : home.saver ? (" · " + I18n.t(rootItem, "home.low_power")) : "")
@@ -1295,15 +1322,53 @@ Item {
                     }
                 }
             }
-            // The only route to notifications from home; showUnread only controls the white unread state.
+            ModularWidgetTile {
+                visible: !rootItem.indicatorActive && tileRow.slot3Id !== "battery"
+                implicitWidth: home.tileSize; implicitHeight: home.tileSize
+                rootItem: home.rootItem; homeView: home
+                entry: ({ index: 2, id: tileRow.slot3Id, size: "1x1", w: 1, h: 1, col: 0, row: 0 })
+                cellW: home.tileSize; cellH: home.tileSize; gap: 0; fontScale: rootItem.setting("fontScale", 115)
+            }
+            // Slot 4 in header: default Notifications bell, or any user-chosen Apple widget (e.g. Claude 5h limit, Codex, or app)
             BellButton {
                 implicitWidth: home.tileSize; implicitHeight: home.tileSize; iconSize: home.tileIcon
-                visible: !rootItem.indicatorActive && home.tileVisible("notifications")
+                visible: !rootItem.indicatorActive && home.tileVisible("notifications") && tileRow.slot4Id === "notifications"
                 unread: rootItem.unreadCount
                 rootItem: home.rootItem
                 showUnread: rootItem.setting("showUnread",true)
                 reducedMotion: rootItem.reduceMotion
                 onClicked: rootItem.activeTab = 1
+            }
+            ModularWidgetTile {
+                visible: !rootItem.indicatorActive && tileRow.slot4Id !== "notifications"
+                implicitWidth: home.tileSize; implicitHeight: home.tileSize
+                rootItem: home.rootItem
+                homeView: home
+                entry: ({ index: 0, id: tileRow.slot4Id, size: "1x1", w: 1, h: 1, col: 0, row: 0 })
+                editMode: false
+                cellW: home.tileSize; cellH: home.tileSize; gap: 0
+                fontScale: rootItem.setting("fontScale", 115)
+            }
+            // Subtle iOS-style edit/customize trigger right beside the header pills
+            Rectangle {
+                objectName: "homeQuickCustomizeBtn"
+                visible: !rootItem.indicatorActive
+                width: 24; height: home.tileSize; radius: 12
+                color: custIconMouse.containsMouse ? "#18ffffff" : "transparent"
+                border.width: custIconMouse.containsMouse ? 0.8 : 0
+                border.color: "#2affffff"
+                IslandIcon {
+                    anchors.centerIn: parent; width: 13; height: 13
+                    iconName: "sliders"
+                    tint: custIconMouse.containsMouse ? Style.gold : Style.textSecondary
+                }
+                MouseArea {
+                    id: custIconMouse
+                    anchors.fill: parent
+                    hoverEnabled: true
+                    cursorShape: Qt.PointingHandCursor
+                    onClicked: home.toggleCustomizeMode()
+                }
             }
             }
 
@@ -1598,6 +1663,34 @@ Item {
                     enabled: ccQuickPillsRow.tileEnabled(modelData)
                     Accessible.name: ccQuickPillsRow.tileLabel(modelData)
                     onClicked: ccQuickPillsRow.triggerTile(modelData)
+                }
+            }
+        }
+        Item {
+            id: ccModularGridContainer
+            objectName: "ccModularGridContainer"
+            readonly property var gridItems: home.packedCustomWidgets ? home.packedCustomWidgets.items : []
+            visible: gridItems && gridItems.length > 0
+            Layout.fillWidth: true
+            readonly property real colGap: 8
+            readonly property real cellW: Math.floor((width - colGap * 3) / 4)
+            readonly property real cellH: 52
+            readonly property real gridHeight: (gridItems && gridItems.length > 0 && home.packedCustomWidgets.rows > 0)
+                ? (home.packedCustomWidgets.rows * (cellH + colGap) - colGap) : 0
+            Layout.preferredHeight: visible ? gridHeight : 0
+
+            Repeater {
+                model: ccModularGridContainer.gridItems || []
+                delegate: ModularWidgetTile {
+                    required property var modelData
+                    rootItem: home.rootItem
+                    homeView: home
+                    entry: modelData
+                    editMode: false
+                    cellW: ccModularGridContainer.cellW
+                    cellH: ccModularGridContainer.cellH
+                    gap: ccModularGridContainer.colGap
+                    fontScale: rootItem.setting("fontScale", 115)
                 }
             }
         }
@@ -1990,12 +2083,16 @@ Item {
                             hiddenGroupsSetting: home.ccHiddenGroups
                             hiddenTilesSetting: home.ccHiddenTiles
                             tileUsageSetting: home.ccTileUsage
+                            widgetsSetting: home.ccWidgets
+                            headerSlotsSetting: home.ccHeaderSlots
                             onWriteSetting: (key, val) => home._writeCcSetting(key, val)
                             onResetAll: {
                                 home._writeCcSetting("ccGroupOrder", CCCatalog.defaultGroupOrderString);
                                 home._writeCcSetting("ccHiddenGroups", "");
                                 home._writeCcSetting("ccHiddenTiles", "");
                                 home._writeCcSetting("ccTileUsage", "{}");
+                                home._writeCcSetting("ccWidgets", "");
+                                home._writeCcSetting("ccHeaderSlots", "wifi,bluetooth,battery,notifications");
                             }
                             onDoneRequested: home.toggleCustomizeMode()
                         }

@@ -513,5 +513,13 @@
       <label>Control Center quick tile tap frequency map (JSON)</label>
       <default>{}</default>
     </entry>
+    <entry name="ccWidgets" type="String">
+      <label>Apple-style modular Control Center widget layout (JSON array of {id, w, h})</label>
+      <default></default>
+    </entry>
+    <entry name="ccHeaderSlots" type="String">
+      <label>Top-right header pill slots (comma-separated control or app widget IDs)</label>
+      <default>wifi,bluetooth,battery,notifications</default>
+    </entry>
   </group>
 </kcfg>

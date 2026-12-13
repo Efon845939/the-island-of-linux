@@ -726,6 +726,54 @@ PlasmoidItem {
         } else {
             root.controlCenterCustomize = !root.controlCenterCustomize;
         }
+        if (root.controlCenterCustomize) refreshCcWidgets();
+    }
+    property var ccWidgetsData: ({ services: {}, apps: [] })
+    Native.LinuxTools {
+        id: ccWidgetsTools
+        helper: Qt.resolvedUrl("../code/linux_tools.py")
+        onChanged: {
+            if (!busy && !error && data && data.kind === "cc_widgets") {
+                root.ccWidgetsData = data;
+            }
+        }
+    }
+    function refreshCcWidgets() {
+        if (!ccWidgetsTools.busy) ccWidgetsTools.refresh("cc_widgets");
+    }
+    Timer {
+        interval: 15000
+        repeat: true
+        running: root.islandVisible && (root.activeTab === -1 || root.controlCenterCustomize)
+        triggeredOnStart: true
+        onTriggered: root.refreshCcWidgets()
+    }
+    function triggerCcWidgetAction(widgetId, homeViewRef) {
+        const key = String(widgetId || "");
+        if (!key) return;
+        if (key.indexOf("desktop:") === 0) {
+            linuxTools.act("apps", "launch", key.slice(8));
+            return;
+        }
+        if (key === "claude_5h" || key === "codex_5h" || key === "ollama") {
+            if (key === "claude_5h") {
+                root.assistantTerminalOpen = true;
+            }
+            root.openTab(5);
+            return;
+        }
+        if (key === "notifications") { root.openTab(1); return; }
+        if (key === "emoji") { root.openEmojiPicker(-1, -1); return; }
+        if (key === "clipboard") { root.openTab(8); return; }
+        if (key === "weather_mini") { root.openTab(3); return; }
+        if (key === "calendar_next") { root.openTab(4); return; }
+        if (key === "sys_cpu") { root.toolsSection = "system"; root.openTab(6); return; }
+        if (key === "wifi" && homeViewRef) { homeViewRef.openControlMenu("wifi"); return; }
+        if (key === "bluetooth" && homeViewRef) { homeViewRef.openControlMenu("bluetooth"); return; }
+        if (key === "battery" && homeViewRef) { homeViewRef.openControlMenu("power"); return; }
+        if (homeViewRef && typeof homeViewRef.triggerQuickAction === "function") {
+            homeViewRef.triggerQuickAction(key);
+        }
     }
     function stepControlCenterGroup(delta, allowWrap) {
         const list = CCCatalog.visibleGroups(

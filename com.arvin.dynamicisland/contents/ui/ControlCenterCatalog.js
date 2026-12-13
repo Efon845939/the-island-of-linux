@@ -276,3 +276,205 @@ function tilesForCustomizer(hiddenTilesValue, ctx, usageJson) {
         };
     });
 }
+
+// Apple iOS 18 Control Center modular widget catalog & 4-column bin-packer reflow engine
+var builtInGalleryWidgets = [
+    { id: "claude_5h",     cat: "ai",      title: "Claude 5s Limiti",     icon: "claude",      sizes: ["1x1", "2x1", "2x2"], defaultSize: "2x1", detail: "5 saatlik pencere & kalan süre" },
+    { id: "codex_5h",      cat: "ai",      title: "Codex / GPT 5s",       icon: "codex",       sizes: ["1x1", "2x1", "2x2"], defaultSize: "2x1", detail: "5 saatlik & haftalık limit" },
+    { id: "ollama",        cat: "ai",      title: "Ollama Yerel AI",      icon: "sparkles",    sizes: ["1x1", "2x1", "2x2"], defaultSize: "2x1", detail: "Yerel modeller & sohbet" },
+    { id: "notifications", cat: "system",  title: "Bildirimler",          icon: "bell",        sizes: ["1x1", "2x1"],        defaultSize: "1x1", detail: "Okunmamış sayısı & aç" },
+    { id: "dnd",           cat: "system",  title: "Rahatsız Etme",        icon: "bell-off",    sizes: ["1x1", "2x1"],        defaultSize: "1x1", detail: "Bildirimleri sustur" },
+    { id: "wifi",          cat: "connect", title: "Wi-Fi / Ağ",           icon: "wifi",        sizes: ["1x1", "2x1", "2x2"], defaultSize: "2x1", detail: "Bağlantı & ağ menüsü" },
+    { id: "bluetooth",     cat: "connect", title: "Bluetooth",            icon: "bluetooth",   sizes: ["1x1", "2x1", "2x2"], defaultSize: "2x1", detail: "Cihazlar & ses aktarımı" },
+    { id: "battery",       cat: "system",  title: "Pil & Güç",            icon: "battery",     sizes: ["1x1", "2x1", "2x2"], defaultSize: "2x1", detail: "Yüzde & performans modu" },
+    { id: "sys_cpu",       cat: "system",  title: "Sistem / Isı",         icon: "cpu",         sizes: ["1x1", "2x1", "2x2", "4x1"], defaultSize: "2x1", detail: "CPU · RAM · GPU · Sıcaklık" },
+    { id: "weather_mini",  cat: "tools",   title: "Hava Durumu",          icon: "cloud-sun",   sizes: ["1x1", "2x1", "2x2"], defaultSize: "2x1", detail: "Anlık sıcaklık & durum" },
+    { id: "calendar_next", cat: "tools",   title: "Sıradaki Etkinlik",    icon: "calendar",    sizes: ["2x1", "2x2", "4x1"], defaultSize: "2x1", detail: "Yaklaşan takvim randevusu" },
+    { id: "emoji",         cat: "tools",   title: "Emoji & GIF Seçici",   icon: "sparkles",    sizes: ["1x1", "2x1"],        defaultSize: "1x1", detail: "Emoji, Kaomoji, Sticker, GIF" },
+    { id: "clipboard",     cat: "tools",   title: "Pano Geçmişi",         icon: "clipboard",   sizes: ["1x1", "2x1"],        defaultSize: "1x1", detail: "Kopyalananları aç" },
+    { id: "gamemode",      cat: "tools",   title: "Oyun Modu",            icon: "gamepad",     sizes: ["1x1", "2x1"],        defaultSize: "1x1", detail: "Performans & son 1dk klip" },
+    { id: "keep_awake",    cat: "system",  title: "Uyanık Tut",           icon: "coffee",      sizes: ["1x1", "2x1"],        defaultSize: "1x1", detail: "Ekran uyumasını engelle" },
+    { id: "mic_mute",      cat: "system",  title: "Mikrofon",             icon: "mic",         sizes: ["1x1", "2x1"],        defaultSize: "1x1", detail: "Mikrofonu kapat / aç" },
+    { id: "screenshot",    cat: "tools",   title: "Ekran Görüntüsü",      icon: "camera",      sizes: ["1x1", "2x1"],        defaultSize: "1x1", detail: "Anlık yakala" },
+    { id: "night_light",   cat: "display", title: "Gece Işığı",           icon: "nightlight",  sizes: ["1x1", "2x1"],        defaultSize: "1x1", detail: "Sıcak renk filtresi" },
+    { id: "dark_mode",     cat: "display", title: "Koyu Tema",            icon: "moon",        sizes: ["1x1", "2x1"],        defaultSize: "1x1", detail: "Açık / koyu tema geçişi" },
+    { id: "lock_screen",   cat: "system",  title: "Ekranı Kilitle",       icon: "lock",        sizes: ["1x1", "2x1"],        defaultSize: "1x1", detail: "Oturumu hemen kilitle" }
+];
+
+function sizeToSpan(sz) {
+    if (sz === "2x2") return { w: 2, h: 2 };
+    if (sz === "2x1") return { w: 2, h: 1 };
+    if (sz === "4x1") return { w: 4, h: 1 };
+    return { w: 1, h: 1 };
+}
+
+function spanToSize(w, h) {
+    if (w >= 4) return "4x1";
+    if (w >= 2 && h >= 2) return "2x2";
+    if (w >= 2) return "2x1";
+    return "1x1";
+}
+
+function allowedSizesFor(id) {
+    var key = String(id || "");
+    if (key.indexOf("desktop:") === 0) return ["1x1", "2x1", "2x2"];
+    for (var i = 0; i < builtInGalleryWidgets.length; i++) {
+        if (builtInGalleryWidgets[i].id === key) return builtInGalleryWidgets[i].sizes;
+    }
+    return ["1x1", "2x1"];
+}
+
+function widgetMeta(id, widgetsData) {
+    var key = String(id || "");
+    for (var i = 0; i < builtInGalleryWidgets.length; i++) {
+        if (builtInGalleryWidgets[i].id === key) return builtInGalleryWidgets[i];
+    }
+    if (key.indexOf("desktop:") === 0) {
+        var apps = (widgetsData && widgetsData.apps && widgetsData.apps.length !== undefined) ? widgetsData.apps : [];
+        for (var j = 0; j < apps.length; j++) {
+            if (apps[j].id === key) {
+                return {
+                    id: key,
+                    cat: "apps",
+                    title: String(apps[j].title || key.slice(8)),
+                    icon: "external-link",
+                    desktopIcon: String(apps[j].icon || ""),
+                    desktopId: String(apps[j].desktopId || key.slice(8)),
+                    sizes: ["1x1", "2x1", "2x2"],
+                    defaultSize: "2x1",
+                    detail: String(apps[j].subtitle || "Kurulu uygulama")
+                };
+            }
+        }
+        return {
+            id: key, cat: "apps",
+            title: key.slice(8).replace(/\.desktop$/, ""),
+            icon: "external-link", sizes: ["1x1", "2x1", "2x2"], defaultSize: "2x1", detail: "Uygulamayı başlat"
+        };
+    }
+    return { id: key, cat: "system", title: key, icon: "sparkles", sizes: ["1x1", "2x1"], defaultSize: "1x1", detail: "" };
+}
+
+function parseWidgetLayout(jsonStr) {
+    if (!jsonStr || String(jsonStr).trim() === "") return [];
+    try {
+        var parsed = typeof jsonStr === "string" ? JSON.parse(jsonStr) : jsonStr;
+        if (!Array.isArray(parsed)) return [];
+        var out = [];
+        for (var i = 0; i < parsed.length; i++) {
+            var it = parsed[i];
+            if (!it || !it.id) continue;
+            var sz = it.size ? String(it.size) : spanToSize(Number(it.w || 1), Number(it.h || 1));
+            var sp = sizeToSpan(sz);
+            out.push({ id: String(it.id), size: spanToSize(sp.w, sp.h), w: sp.w, h: sp.h });
+        }
+        return out;
+    } catch (e) {
+        return [];
+    }
+}
+
+function reflowGrid(items, cols) {
+    var numCols = Math.max(2, Number(cols) || 4);
+    var grid = [];
+    function fits(r, c, w, h) {
+        if (c + w > numCols) return false;
+        for (var dr = 0; dr < h; dr++) {
+            var rowArr = grid[r + dr];
+            if (!rowArr) continue;
+            for (var dc = 0; dc < w; dc++) {
+                if (rowArr[c + dc]) return false;
+            }
+        }
+        return true;
+    }
+    function mark(r, c, w, h) {
+        for (var dr = 0; dr < h; dr++) {
+            if (!grid[r + dr]) grid[r + dr] = [];
+            for (var dc = 0; dc < w; dc++) grid[r + dr][c + dc] = true;
+        }
+    }
+    var placed = [];
+    var maxRow = 0;
+    for (var i = 0; i < items.length; i++) {
+        var it = items[i];
+        var w = Math.min(numCols, Math.max(1, Number(it.w || 1)));
+        var h = Math.max(1, Number(it.h || 1));
+        var r = 0, found = false, foundCol = 0, foundRow = 0;
+        while (!found && r < 40) {
+            for (var c = 0; c <= numCols - w; c++) {
+                if (fits(r, c, w, h)) {
+                    found = true; foundRow = r; foundCol = c; break;
+                }
+            }
+            r++;
+        }
+        mark(foundRow, foundCol, w, h);
+        if (foundRow + h > maxRow) maxRow = foundRow + h;
+        placed.push({
+            index: i,
+            id: it.id,
+            size: spanToSize(w, h),
+            w: w,
+            h: h,
+            col: foundCol,
+            row: foundRow
+        });
+    }
+    return { items: placed, rows: maxRow };
+}
+
+function addWidget(jsonStr, id, optSize) {
+    var list = parseWidgetLayout(jsonStr);
+    var sizes = allowedSizesFor(id);
+    var sz = (optSize && sizes.indexOf(optSize) >= 0) ? optSize : (sizes.indexOf("2x1") >= 0 ? "2x1" : sizes[0]);
+    var sp = sizeToSpan(sz);
+    list.push({ id: String(id), size: sz, w: sp.w, h: sp.h });
+    return JSON.stringify(list);
+}
+
+function removeWidget(jsonStr, idx) {
+    var list = parseWidgetLayout(jsonStr);
+    if (idx >= 0 && idx < list.length) list.splice(idx, 1);
+    return JSON.stringify(list);
+}
+
+function cycleWidgetSize(jsonStr, idx) {
+    var list = parseWidgetLayout(jsonStr);
+    if (idx < 0 || idx >= list.length) return String(jsonStr || "[]");
+    var sizes = allowedSizesFor(list[idx].id);
+    var curIdx = sizes.indexOf(list[idx].size);
+    var nextSz = sizes[(curIdx + 1) % sizes.length];
+    var sp = sizeToSpan(nextSz);
+    list[idx].size = nextSz;
+    list[idx].w = sp.w;
+    list[idx].h = sp.h;
+    return JSON.stringify(list);
+}
+
+function moveWidget(jsonStr, idx, delta) {
+    var list = parseWidgetLayout(jsonStr);
+    var next = idx + delta;
+    if (idx < 0 || idx >= list.length || next < 0 || next >= list.length) return String(jsonStr || "[]");
+    var tmp = list[idx];
+    list[idx] = list[next];
+    list[next] = tmp;
+    return JSON.stringify(list);
+}
+
+function parseHeaderSlots(csvStr) {
+    var defaults = ["wifi", "bluetooth", "battery", "notifications"];
+    var list = parseCsv(csvStr);
+    if (!list.length) return defaults;
+    return list.slice(0, 4);
+}
+
+function replaceHeaderSlot(csvStr, slotIndex, newId) {
+    var slots = parseHeaderSlots(csvStr);
+    if (slotIndex >= 0 && slotIndex < slots.length && newId) {
+        slots[slotIndex] = String(newId);
+    } else if (newId && slots.length < 4) {
+        slots.push(String(newId));
+    }
+    return slots.join(",");
+}
