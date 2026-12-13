@@ -1,4 +1,5 @@
 import QtQuick
+import QtQuick.Window
 
 Image {
     id: icon
@@ -139,9 +140,9 @@ Image {
     }
     // Always use 6-digit #RRGGBB + stroke-opacity so QtSvg never drops rgba() strokes.
     source: "data:image/svg+xml," + encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="' + svgHexColor + '" stroke-opacity="' + svgAlpha + '" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">' + svgBody + '</svg>')
-    sourceSize.width: Math.max(48, Math.round(width * 3))
-    sourceSize.height: Math.max(48, Math.round(height * 3))
+    sourceSize.width: Math.max(16, Math.round(width * (Screen.devicePixelRatio || 1)))
+    sourceSize.height: Math.max(16, Math.round(height * (Screen.devicePixelRatio || 1)))
     fillMode: Image.PreserveAspectFit
-    mipmap: true
+    mipmap: false
     smooth: true
 }

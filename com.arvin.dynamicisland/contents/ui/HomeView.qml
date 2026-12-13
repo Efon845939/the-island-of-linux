@@ -233,7 +233,7 @@ Item {
         if (!home.radioKnown(target)) { if (rootItem.refreshRadios) rootItem.refreshRadios(true); }
         else if (rootItem.setRadio) rootItem.setRadio(target, !home.radios[target]);
     }
-    component HeaderMeterLabel: Text {
+    component HeaderMeterLabel: Text { renderType: Text.NativeRendering;
         property string metric: ""
         property int pct: -1
         property int px: 10
@@ -275,7 +275,7 @@ Item {
             ColumnLayout {
                 Layout.fillWidth: true
                 spacing: 0
-                Text {
+                Text { renderType: Text.NativeRendering;
                     Layout.fillWidth: true
                     text: bpanel.recStopping ? "Saving Buzz notes…"
                         : bpanel.recOn ? ("Buzz listening" + (bpanel.lineCount > 0 ? " · " + bpanel.lineCount + " lines" : ""))
@@ -309,7 +309,7 @@ Item {
                     color: parent.down ? Style.fillPress : parent.hovered ? Style.fillHover : Style.fill
                 }
                 contentItem: Item {
-                    Text {
+                    Text { renderType: Text.NativeRendering;
                         id: copyLbl
                         anchors.centerIn: parent
                         text: bpanel.copiedRecently ? I18n.t(rootItem, "clip.copied") : I18n.t(rootItem, "common.copy")
@@ -334,7 +334,7 @@ Item {
                     color: parent.down ? Style.fillPress : parent.hovered ? Style.fillHover : Style.fill
                 }
                 contentItem: Item {
-                    Text {
+                    Text { renderType: Text.NativeRendering;
                         id: folderLbl
                         anchors.centerIn: parent
                         text: "Folder"
@@ -369,7 +369,7 @@ Item {
                         : (bpanel.recOn ? Style.goldFill : Style.fill)
                 }
                 contentItem: Item {
-                    Text {
+                    Text { renderType: Text.NativeRendering;
                         id: toggleLbl
                         anchors.centerIn: parent
                         text: bpanel.recStopping ? I18n.t(rootItem, "buzz.stopping") : (bpanel.recOn ? I18n.t(rootItem, "buzz.stop") : I18n.t(rootItem, "buzz.start"))
@@ -531,7 +531,7 @@ Item {
                         }
                     }
                 }
-                Text {
+                Text { renderType: Text.NativeRendering;
                     id: liveBodyText
                     objectName: "buzzLiveStreamText"
                     width: liveFlick.width
@@ -586,7 +586,7 @@ Item {
                     iconName: rb.iconName
                     tint: rb.iconColor
                 }
-                Text {
+                Text { renderType: Text.NativeRendering;
                     anchors.verticalCenter: parent.verticalCenter
                     text: rb.labelText
                     textFormat: Text.PlainText
@@ -634,7 +634,7 @@ Item {
             ColumnLayout {
                 Layout.fillWidth: true
                 spacing: 0
-                Text {
+                Text { renderType: Text.NativeRendering;
                     objectName: srp.standalone ? "standaloneScreenRecordStatus" : "meetingScreenRecordStatus"
                     Layout.fillWidth: true
                     text: srp.recDeleting ? "Deleting recording…"
@@ -651,7 +651,7 @@ Item {
                     elide: Text.ElideRight
                     maximumLineCount: 1
                 }
-                Text {
+                Text { renderType: Text.NativeRendering;
                     visible: srp.recOn || srp.extRecOn
                     Layout.fillWidth: true
                     text: srp.recOn
@@ -1205,11 +1205,11 @@ Item {
                 Row {
                     visible: rootItem.setting("showClock",true)
                     spacing: 3
-                    Text { id: clockText; text: rootItem.shortTimeString; color: Style.textPrimary; font.family: Style.fontNumbers; font.pixelSize: Style.px(Style.sizeDisplay, rootItem.setting("fontScale",115)); font.weight: Font.Medium; font.letterSpacing: -1; font.features: ({ "tnum": 1 }) }
+                    Text { renderType: Text.NativeRendering; id: clockText; text: rootItem.shortTimeString; color: Style.textPrimary; font.family: Style.fontNumbers; font.pixelSize: Style.px(Style.sizeDisplay, rootItem.setting("fontScale",115)); font.weight: Font.Medium; font.letterSpacing: -1; font.features: ({ "tnum": 1 }) }
                     // Seconds on the clock's baseline, smaller so the header keeps its width.
-                    Text { anchors.baseline: clockText.baseline; text: rootItem.secondString || ""; color: Style.textSecondary; font.family: Style.fontNumbers; font.pixelSize: Style.px(Style.sizeSeconds, rootItem.setting("fontScale",115)); font.weight: Font.Medium; font.features: ({ "tnum": 1 }) }
+                    Text { renderType: Text.NativeRendering; anchors.baseline: clockText.baseline; text: rootItem.secondString || ""; color: Style.textSecondary; font.family: Style.fontNumbers; font.pixelSize: Style.px(Style.sizeSeconds, rootItem.setting("fontScale",115)); font.weight: Font.Medium; font.features: ({ "tnum": 1 }) }
                 }
-                Text { visible: rootItem.setting("showDate",true); text: rootItem.dateString; color: Style.textSecondary; font.family: Style.fontText; font.pixelSize: Style.px(Style.sizeSubtitle, rootItem.setting("fontScale",115)); font.weight: Font.Medium }
+                Text { renderType: Text.NativeRendering; visible: rootItem.setting("showDate",true); text: rootItem.dateString; color: Style.textSecondary; font.family: Style.fontText; font.pixelSize: Style.px(Style.sizeSubtitle, rootItem.setting("fontScale",115)); font.weight: Font.Medium }
             }
             Item { Layout.fillWidth: true }
             IndicatorView { visible: rootItem.indicatorActive; rootItem: home.rootItem; Layout.preferredWidth: 250; Layout.preferredHeight: 32 }
@@ -1315,7 +1315,7 @@ Item {
             Layout.fillWidth: true; spacing: 10
             IslandButton { quiet: true; implicitWidth: 32; implicitHeight: 32; text: I18n.t(rootItem, "sound.muted"); iconName: rootItem.audio.muted ? "audio-volume-muted" : "audio-volume-high"; prominent: rootItem.audio.muted; onClicked: rootItem.audio.toggleMute(); reducedMotion: rootItem.reduceMotion }
             NotchLevelSlider { thickness: 4; Layout.fillWidth: true; from: 0; to: 100; value: rootItem.audio.percent; onMoved: rootItem.audio.setPercent(value); Accessible.name: I18n.t(rootItem, "nav.sound") }
-            Text { Layout.preferredWidth: 38; horizontalAlignment: Text.AlignRight; text: rootItem.audio.percent + "%"; color: Style.textSecondary; font.family: Style.fontNumbers; font.pixelSize: Style.px(Style.sizeCaption, rootItem.setting("fontScale",115)); font.features: ({ "tnum": 1 }) }
+            Text { renderType: Text.NativeRendering; Layout.preferredWidth: 38; horizontalAlignment: Text.AlignRight; text: rootItem.audio.percent + "%"; color: Style.textSecondary; font.family: Style.fontNumbers; font.pixelSize: Style.px(Style.sizeCaption, rootItem.setting("fontScale",115)); font.features: ({ "tnum": 1 }) }
         }
         RowLayout {
             id: brightnessRow
@@ -1359,7 +1359,7 @@ Item {
                         else rootItem.brightness.setPercent(value);
                     }
                 }
-                Text { Layout.preferredWidth: 34; horizontalAlignment: Text.AlignRight; text: rootItem.brightness.available ? rootItem.brightness.percent + "%" : "—"; color: Style.textSecondary; font.family: Style.fontNumbers; font.pixelSize: Style.px(Style.sizeCaption, rootItem.setting("fontScale",115)); font.features: ({ "tnum": 1 }) }
+                Text { renderType: Text.NativeRendering; Layout.preferredWidth: 34; horizontalAlignment: Text.AlignRight; text: rootItem.brightness.available ? rootItem.brightness.percent + "%" : "—"; color: Style.textSecondary; font.family: Style.fontNumbers; font.pixelSize: Style.px(Style.sizeCaption, rootItem.setting("fontScale",115)); font.features: ({ "tnum": 1 }) }
             }
             Rectangle {
                 visible: brightnessRow.wantScreen && brightnessRow.wantKeyboard
@@ -1408,7 +1408,7 @@ Item {
                         else if (brightnessRow.kbd) brightnessRow.kbd.setPercent(value);
                     }
                 }
-                Text {
+                Text { renderType: Text.NativeRendering;
                     Layout.preferredWidth: 34; horizontalAlignment: Text.AlignRight
                     text: brightnessRow.kbdAvail ? (brightnessRow.kbd.percent + "%") : "—"
                     color: Style.textSecondary
@@ -1651,7 +1651,7 @@ Item {
                             ColumnLayout {
                                 Layout.fillWidth: true
                                 spacing: 2
-                                Text {
+                                Text { renderType: Text.NativeRendering;
                                     objectName: "homeMeetingTitle"
                                     Layout.fillWidth: true
                                     text: (rootItem.meetingAppsText !== undefined && rootItem.meetingAppsText)
@@ -1667,7 +1667,7 @@ Item {
                                     elide: Text.ElideRight
                                     maximumLineCount: 1
                                 }
-                                Text {
+                                Text { renderType: Text.NativeRendering;
                                     objectName: "homeMeetingStatus"
                                     Layout.fillWidth: true
                                     text: (meetingCard.micOff ? I18n.t(rootItem, "sound.mic_muted") : I18n.t(rootItem, "sound.mic_on"))
@@ -1710,7 +1710,7 @@ Item {
                                             iconName: "screen-share"
                                             tint: Style.danger
                                         }
-                                        Text {
+                                        Text { renderType: Text.NativeRendering;
                                             anchors.verticalCenter: parent.verticalCenter
                                             text: "Preview"
                                             textFormat: Text.PlainText
@@ -1736,7 +1736,7 @@ Item {
                                         NumberAnimation { to: 1.0; duration: 900; easing.type: Easing.InOutSine }
                                     }
                                 }
-                                Text {
+                                Text { renderType: Text.NativeRendering;
                                     objectName: "homeMeetingElapsed"
                                     anchors.verticalCenter: parent.verticalCenter
                                     text: rootItem.meetingElapsedText || "00:00"
@@ -1882,7 +1882,7 @@ Item {
                                     else if (homeMediaTitleClip.shouldScroll && homeMarqueePrimary.implicitWidth > 0) homeMarqueeAnim.restart();
                                 }
                             }
-                            Text {
+                            Text { renderType: Text.NativeRendering;
                                 id: homeStaticTrack
                                 visible: !homeMediaTitleClip.shouldScroll
                                 anchors.left: parent.left; anchors.right: parent.right; anchors.verticalCenter: parent.verticalCenter
@@ -1912,7 +1912,7 @@ Item {
                                     }
                                     PropertyAction { value: 0 }
                                 }
-                                Text {
+                                Text { renderType: Text.NativeRendering;
                                     id: homeMarqueePrimary
                                     text: homeMediaTitleClip.trackText
                                     textFormat: Text.PlainText
@@ -1921,7 +1921,7 @@ Item {
                                     font.pixelSize: Style.px(15, rootItem.setting("fontScale",115))
                                     font.weight: Font.DemiBold
                                 }
-                                Text {
+                                Text { renderType: Text.NativeRendering;
                                     text: homeMediaTitleClip.trackText
                                     textFormat: Text.PlainText
                                     color: Style.textPrimary
@@ -1932,7 +1932,7 @@ Item {
                             }
                             TapHandler { onTapped: rootItem.activeTab = 0 }
                         }
-                        Text { Layout.fillWidth: true; text: rootItem.currentPlayer ? rootItem.currentPlayer.artist : ""; textFormat: Text.PlainText; color: Style.textSecondary; font.family: Style.fontText; font.pixelSize: Style.px(Style.sizeLabel, rootItem.setting("fontScale",115)); elide: Text.ElideRight }
+                        Text { renderType: Text.NativeRendering; Layout.fillWidth: true; text: rootItem.currentPlayer ? rootItem.currentPlayer.artist : ""; textFormat: Text.PlainText; color: Style.textSecondary; font.family: Style.fontText; font.pixelSize: Style.px(Style.sizeLabel, rootItem.setting("fontScale",115)); elide: Text.ElideRight }
                         NotchLevelSlider {
                             Layout.fillWidth: true
                             from: 0; to: Math.max(1, parent.effLength > 0 ? parent.effLength : 1)
@@ -1949,7 +1949,7 @@ Item {
                         }
                         RowLayout {
                             Layout.fillWidth: true
-                            Text {
+                            Text { renderType: Text.NativeRendering;
                                 text: parent.parent.live ? I18n.t(rootItem, "media.live_badge") : (rootItem.mediaPositionKnown === false && rootItem.mediaPositionEstimated !== true) ? "—" : home.formatTime(parent.parent.effPos)
                                 color: Style.textTertiary
                                 font.family: Style.fontNumbers
@@ -1957,7 +1957,7 @@ Item {
                                 font.features: ({ "tnum": 1 })
                             }
                             Item { Layout.fillWidth: true }
-                            Text {
+                            Text { renderType: Text.NativeRendering;
                                 text: parent.parent.live ? "" : (rootItem.mediaMetaPending === true && !(parent.parent.effLength > 0)) ? "—" : (rootItem.mediaPositionKnown === false && rootItem.mediaPositionEstimated !== true) ? (parent.parent.effLength > 0 ? home.formatTime(parent.parent.effLength) : "") : (parent.parent.effLength > 0 && parent.parent.effPos <= parent.parent.effLength + 5000000)
                                     ? ("−" + home.formatTime(Math.max(0, parent.parent.effLength - parent.parent.effPos)) + " · " + home.formatTime(parent.parent.effLength))
                                     : ""
