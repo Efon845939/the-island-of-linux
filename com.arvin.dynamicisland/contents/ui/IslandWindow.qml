@@ -280,7 +280,7 @@ PlasmaCore.Dialog {
                 }
                 return;
             }
-            if (!window.pointerInside) return;
+            if (!window.pointerInside || (window.rootItem && window.rootItem.gameContextActive === true)) return;
             if (!window.visible && window.rootItem.setting("returnHome",true)) window.rootItem.activeTab = window.rootItem.defaultOpenTab !== undefined ? window.rootItem.defaultOpenTab : -1;
             if (window.rootItem.metaOpened !== undefined) window.rootItem.metaOpened = false;
             window.openedByHover = true;
@@ -371,7 +371,7 @@ PlasmaCore.Dialog {
         if (pointerInside) {
             leaveDelay.stop();
             alertLeaveDelay.stop();
-            if (hoverArmed && !visible && rootItem.gestureMinimized !== true && !directControlGuard() && rootItem.setting("hoverEnabled",true)) hoverDelay.restart();
+            if (hoverArmed && !visible && rootItem.gestureMinimized !== true && rootItem.gameContextActive !== true && !directControlGuard() && rootItem.setting("hoverEnabled",true)) hoverDelay.restart();
             return;
         }
         if (openedByHover && !hoverEnteredSurface && visible && !passive) return;

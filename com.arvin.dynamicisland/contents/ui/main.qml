@@ -463,6 +463,19 @@ PlasmoidItem {
         onTriggered: root.gameContextHoldWhileOpen = false
     }
     readonly property bool gameContextActive: root.setting("contextGameEnabled", true) && root.contextOverride !== true && (contextBackend.profile === "game" || root.manualGameMode === true || gameContextHoldWhileOpen)
+    function toggleGameMode() {
+        const currentlyOn = root.gameContextActive === true || root.manualGameMode === true;
+        if (currentlyOn) {
+            root.manualGameMode = false;
+            root.gameContextHoldWhileOpen = false;
+            if (typeof contextBackend !== "undefined" && contextBackend && contextBackend.profile === "game") {
+                root.contextOverride = true;
+            }
+        } else {
+            root.contextOverride = false;
+            root.manualGameMode = true;
+        }
+    }
     readonly property bool compactQuiet: root.contextOverride !== true && (contextBackend.profile === "study" || (root.setting("contextGameEnabled", true) && (contextBackend.profile === "game" || root.gameContextActive === true) && (!root.isPlaying || root.gamePureMode === true)) || root.meetingQuietRequested === true || (root.manualQuietOverride === true && root.setting("contextStudyEnabled", true) && root.meetingDetected !== true))
     property bool gameCompactMediaMode: false
     property bool gamePureMode: false

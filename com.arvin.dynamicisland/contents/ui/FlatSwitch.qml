@@ -10,6 +10,7 @@ QQC2.AbstractButton {
     property bool reducedMotion: false
     implicitWidth: 38
     implicitHeight: 22
+    padding: 0
     hoverEnabled: true
     Accessible.role: Accessible.CheckBox
     Accessible.checkable: true

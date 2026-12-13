@@ -228,9 +228,9 @@ ColumnLayout {
             Layout.alignment: Qt.AlignVCenter
             Text {
                 anchors.verticalCenter: parent.verticalCenter
-                text: rootItem.manualGameMode ? I18n.t(rootItem, "common.on") : I18n.t(rootItem, "game.manual")
+                text: (rootItem.gameContextActive === true || rootItem.manualGameMode === true) ? I18n.t(rootItem, "common.on") : I18n.t(rootItem, "game.manual")
                 textFormat: Text.PlainText
-                color: rootItem.manualGameMode ? Style.gold : Style.textSecondary
+                color: (rootItem.gameContextActive === true || rootItem.manualGameMode === true) ? Style.gold : Style.textSecondary
                 font.family: Style.fontText
                 font.pixelSize: Style.px(Style.sizeCaption, view.textScale)
                 font.weight: Font.Medium
@@ -238,12 +238,16 @@ ColumnLayout {
             FlatSwitch {
                 objectName: "manualGameModeSwitch"
                 anchors.verticalCenter: parent.verticalCenter
-                on: rootItem.manualGameMode === true
+                on: rootItem.gameContextActive === true || rootItem.manualGameMode === true
                 Accessible.name: "Manuel oyun modu"
                 onClicked: {
-                    const next = !(rootItem.manualGameMode === true);
-                    rootItem.manualGameMode = next;
-                    if (next && rootItem.contextOverride) rootItem.contextOverride = false;
+                    if (typeof rootItem.toggleGameMode === "function") {
+                        rootItem.toggleGameMode();
+                    } else {
+                        const next = !(rootItem.manualGameMode === true);
+                        rootItem.manualGameMode = next;
+                        if (next && rootItem.contextOverride) rootItem.contextOverride = false;
+                    }
                 }
             }
         }

@@ -1618,7 +1618,8 @@ Item {
                 if (id === "dnd") {
                     if (rootItem && typeof rootItem.toggleDnd === "function") rootItem.toggleDnd();
                 } else if (id === "gamemode") {
-                    if (rootItem && rootItem.manualGameMode !== undefined) rootItem.manualGameMode = !(rootItem.manualGameMode === true);
+                    if (rootItem && typeof rootItem.toggleGameMode === "function") rootItem.toggleGameMode();
+                    else if (rootItem && rootItem.manualGameMode !== undefined) rootItem.manualGameMode = !(rootItem.manualGameMode === true);
                 } else if (id === "keep_awake") {
                     const nextOn = !ccQuickPillsRow.keepAwakeActive;
                     if (rootItem && rootItem.powerControls && rootItem.powerControls.inhibition) {
