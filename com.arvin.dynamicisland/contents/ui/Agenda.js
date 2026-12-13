@@ -37,9 +37,20 @@ function choose(events, now) {
     const valid = Array.prototype.map.call(events, _normalizeEvent).filter(function(event){return event!==null && event.end>now;});
     const active = valid.filter(function(event){return !event.allDay && event.start<=now;})
         .sort(function(a,b){return a.end-b.end || a.start-b.start;});
-    if (active.length) return active[0];
     const future = valid.filter(function(event){return event.start>now;})
         .sort(function(a,b){return a.start-b.start || Number(a.allDay)-Number(b.allDay);});
+    const futureTimed = future.filter(function(event){return !event.allDay;});
+    // An imminent timed event (e.g. starting in 4 min) takes priority over a long-running/multi-day active event.
+    if (active.length) {
+        if (futureTimed.length) {
+            const untilNext = futureTimed[0].start - now;
+            const activeLeft = active[0].end - now;
+            if ((untilNext <= 1800000 && activeLeft > 7200000) || (untilNext <= 900000 && activeLeft > 300000)) {
+                return futureTimed[0];
+            }
+        }
+        return active[0];
+    }
     const allDay = valid.filter(function(event){return event.allDay && event.start<=now;})
         .sort(function(a,b){return a.end-b.end;});
     const date = new Date(now), tomorrow = new Date(date.getFullYear(),date.getMonth(),date.getDate()+1).getTime();
