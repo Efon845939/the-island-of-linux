@@ -231,7 +231,7 @@ Item {
     readonly property bool showInlineReply: alertExpanded && !compactGameAlert && !isResourceAlert && rootItem && (scene.alertReplyRequested || (rootItem.alertCanReply === true && (!rootItem.alertIsPrivate || privatePreviewVisible)))
     readonly property bool showAlertActions: (alertExpanded || isResourceAlert) && !compactGameAlert && !showInlineReply && !!(rootItem && rootItem.alertActionNames && rootItem.alertActionNames.length > 0)
     // Deterministic hidden text probes bound to alertAvailableWidth so wrapped banners never clip or create layout loops.
-    Text {
+    Text { renderType: Text.NativeRendering;
         id: alertMsgProbe
         visible: false
         width: Math.max(100, scene.alertAvailableWidth)
@@ -242,7 +242,7 @@ Item {
         wrapMode: Text.Wrap
         maximumLineCount: scene.alertExpanded ? scene.alertMaxLines : 2
     }
-    Text {
+    Text { renderType: Text.NativeRendering;
         id: alertUnsupportedProbe
         visible: false
         width: Math.max(100, scene.alertAvailableWidth)
@@ -564,7 +564,7 @@ Item {
                 Layout.fillWidth: true
                 Layout.fillHeight: true
                 spacing: 5
-                Text {
+                Text { renderType: Text.NativeRendering;
                     Layout.maximumWidth: compactAlertMsgText.visible ? 84 : 170
                     Layout.alignment: Qt.AlignVCenter
                     verticalAlignment: Text.AlignVCenter
@@ -574,7 +574,7 @@ Item {
                     font.weight: Font.DemiBold; color: Style.textSecondary
                     elide: Text.ElideRight; maximumLineCount: 1
                 }
-                Text {
+                Text { renderType: Text.NativeRendering;
                     id: compactAlertMsgText
                     visible: text !== ""
                     Layout.fillWidth: true
@@ -592,8 +592,8 @@ Item {
                 Layout.fillWidth: true; spacing: 4
                 RowLayout {
                     Layout.fillWidth: true
-                    Text { Layout.fillWidth: true; text: scene.displayAlertTitle; textFormat: Text.PlainText; font.family: Style.fontText; font.pixelSize: Style.px(Style.sizeCaption, rootItem.setting("fontScale",115)); font.weight: Font.DemiBold; color: Style.textSecondary; elide: Text.ElideRight }
-                    Text { text: rootItem.shortTimeString; font.family: Style.fontNumbers; font.pixelSize: Style.px(Style.sizeMicro, rootItem.setting("fontScale",115)); font.features: ({ "tnum": 1 }); color: Style.textTertiary }
+                    Text { renderType: Text.NativeRendering; Layout.fillWidth: true; text: scene.displayAlertTitle; textFormat: Text.PlainText; font.family: Style.fontText; font.pixelSize: Style.px(Style.sizeCaption, rootItem.setting("fontScale",115)); font.weight: Font.DemiBold; color: Style.textSecondary; elide: Text.ElideRight }
+                    Text { renderType: Text.NativeRendering; text: rootItem.shortTimeString; font.family: Style.fontNumbers; font.pixelSize: Style.px(Style.sizeMicro, rootItem.setting("fontScale",115)); font.features: ({ "tnum": 1 }); color: Style.textTertiary }
                 }
                 Flickable {
                     id: alertScroll
@@ -630,7 +630,7 @@ Item {
                                 RowLayout {
                                     width: parent.width
                                     spacing: 6
-                                    Text {
+                                    Text { renderType: Text.NativeRendering;
                                         Layout.fillWidth: true
                                         text: modelData.sender || ""
                                         textFormat: Text.PlainText
@@ -640,7 +640,7 @@ Item {
                                         color: Style.textSecondary
                                         elide: Text.ElideRight
                                     }
-                                    Text {
+                                    Text { renderType: Text.NativeRendering;
                                         text: modelData.time || ""
                                         textFormat: Text.PlainText
                                         font.family: Style.fontNumbers
@@ -649,7 +649,7 @@ Item {
                                         color: Style.textTertiary
                                     }
                                 }
-                                Text {
+                                Text { renderType: Text.NativeRendering;
                                     width: parent.width
                                     text: LinkText.toStyledHtml(modelData.text || "", "#7ac7ff", true)
                                     textFormat: Text.StyledText
@@ -663,7 +663,7 @@ Item {
                             }
                         }
                     }
-                    Text {
+                    Text { renderType: Text.NativeRendering;
                         id: alertMsgText
                         objectName: "alertMessageText"
                         visible: scene.stackedAlertList.length <= 1
@@ -708,7 +708,7 @@ Item {
                                     anchors.centerIn: parent
                                     spacing: 5
                                     IslandIcon { anchors.verticalCenter: parent.verticalCenter; width: 11; height: 11; iconName: "globe"; tint: "#7ac7ff" }
-                                    Text {
+                                    Text { renderType: Text.NativeRendering;
                                         anchors.verticalCenter: parent.verticalCenter
                                         text: LinkText.domainOf(linkChip.modelData) + " · Preview"
                                         textFormat: Text.PlainText
@@ -765,7 +765,7 @@ Item {
                             id: zoomBadgeRow
                             anchors.centerIn: parent; spacing: 3
                             IslandIcon { anchors.verticalCenter: parent.verticalCenter; width: 10; height: 10; iconName: "zoom-in"; tint: "#ffffff" }
-                            Text { anchors.verticalCenter: parent.verticalCenter; text: "Zoom"; textFormat: Text.PlainText; color: "#ffffff"; font.family: Style.fontText; font.pixelSize: Style.px(9.5, rootItem.setting("fontScale", 115)); font.weight: Font.Medium }
+                            Text { renderType: Text.NativeRendering; anchors.verticalCenter: parent.verticalCenter; text: "Zoom"; textFormat: Text.PlainText; color: "#ffffff"; font.family: Style.fontText; font.pixelSize: Style.px(9.5, rootItem.setting("fontScale", 115)); font.weight: Font.Medium }
                         }
                     }
                     TapHandler {
@@ -782,7 +782,7 @@ Item {
                     Layout.fillWidth: true
                     Layout.topMargin: 2
                     spacing: 8
-                    Text {
+                    Text { renderType: Text.NativeRendering;
                         Layout.fillWidth: true
                         text: "Preview not provided by app"
                         textFormat: Text.PlainText
@@ -820,7 +820,7 @@ Item {
                                 anchors.leftMargin: 8
                                 anchors.rightMargin: 6
                                 spacing: 6
-                                Text {
+                                Text { renderType: Text.NativeRendering;
                                     Layout.fillWidth: true
                                     text: String(modelData.name || "Process") + " · " + (Number(modelData.rssMb || 0) >= 1024 ? (Math.round(Number(modelData.rssMb) / 102.4) / 10 + " GB") : (Math.round(Number(modelData.rssMb || 0)) + " MB")) + (Number(modelData.vramMb || 0) >= 64 ? (" · " + Math.round(Number(modelData.vramMb)) + "M VRAM") : "") + (modelData.stopped ? " · Frozen" : (" · " + Math.round(Number(modelData.cpuPct || 0)) + "%"))
                                     textFormat: Text.PlainText
@@ -880,7 +880,7 @@ Item {
                             scene.alertReplying = false;
                         }
                     }
-                    Text {
+                    Text { renderType: Text.NativeRendering;
                         id: alertReplyQuoteHint
                         objectName: "alertReplyQuoteHint"
                         visible: alertReplyRow.canDirectReply && alertReplyRow.quoteSnippet !== ""
@@ -943,7 +943,7 @@ Item {
                             onClicked: alertReplyRow.submitReply()
                         }
                     }
-                    Text {
+                    Text { renderType: Text.NativeRendering;
                         objectName: "alertReplyUnsupportedNote"
                         visible: !alertReplyRow.canDirectReply
                         Layout.fillWidth: true
@@ -1135,13 +1135,13 @@ Item {
                             }
                         }
                         IndicatorView { visible: rootItem.indicatorActive; rootItem: scene.rootItem; Layout.fillWidth: true; Layout.preferredHeight: 28 }
-                        Text {
+                        Text { renderType: Text.NativeRendering;
                             visible: !rootItem.indicatorActive
                             Layout.fillWidth: true
                             text: rootItem.indicatorActive ? rootItem.indicatorLabel + (rootItem.indicatorValue>=0 ? " · "+rootItem.indicatorValue+"%" : "") : scene.shownTab === -1 ? I18n.t(rootItem, "home.title") : [I18n.t(rootItem,"nav.media"), I18n.t(rootItem,"nav.notifications"), I18n.t(rootItem,"nav.sound"), I18n.t(rootItem,"nav.weather"), I18n.t(rootItem,"nav.calendar"), I18n.t(rootItem,"nav.ai"), I18n.t(rootItem,"tools.title"), rootItem.mediaDetailMode==="lyrics"?"Lyrics":"Up Next", I18n.t(rootItem,"nav.clipboard"), I18n.t(rootItem,"nav.apps"), I18n.t(rootItem,"game.title")][scene.shownTab]
                             color: Style.textPrimary; font.family: Style.fontText; font.pixelSize: Style.px(Style.sizeTitle, rootItem.setting("fontScale",115)); font.weight: Font.DemiBold
                         }
-                        Text { visible: scene.shownTab === -1; text: rootItem.shortTimeString; color: Style.textSecondary; font.family: Style.fontNumbers; font.pixelSize: Style.px(Style.sizeLabel, rootItem.setting("fontScale",115)); font.features: ({ "tnum": 1 }) }
+                        Text { renderType: Text.NativeRendering; visible: scene.shownTab === -1; text: rootItem.shortTimeString; color: Style.textSecondary; font.family: Style.fontNumbers; font.pixelSize: Style.px(Style.sizeLabel, rootItem.setting("fontScale",115)); font.features: ({ "tnum": 1 }) }
                         ControlCenterPagerDots {
                             id: scenePagerDots
                             objectName: "scenePagerDots"
