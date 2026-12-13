@@ -1168,7 +1168,7 @@ Item {
         } else if (home.ccExpanded && home.displayedGroup !== "home" && ccGroupPaneLoader.item) {
             baseH = ccGroupPaneLoader.item.implicitHeight;
         } else {
-            const rows = [header, volumeRow, brightnessRow, ccQuickPillsRow, ccModularGridContainer, homeMeetingLoader, homeScreenRecordLoader, homeMediaLoader];
+            const rows = [header, volumeRow, brightnessRow, homeFrozenProcessesRow, ccQuickPillsRow, ccModularGridContainer, homeMeetingLoader, homeScreenRecordLoader, homeMediaLoader];
             let total = 0;
             let visibleCount = 0;
             for (let i = 0; i < rows.length; i++) {
@@ -1516,6 +1516,53 @@ Item {
                     width: 18; height: 18
                     iconName: tilePill.iconName
                     tint: tilePill.activeState ? tilePill.activeTint : (tilePill.hovered ? "#ffffff" : tilePill.mutedIconColor)
+                }
+            }
+        }
+        ColumnLayout {
+            id: homeFrozenProcessesRow
+            objectName: "homeFrozenProcessesRow"
+            visible: !rootItem.indicatorActive && !!(rootItem && rootItem.resourceGuardPausedPids && rootItem.resourceGuardPausedPids.length > 0)
+            Layout.fillWidth: true
+            spacing: 6
+            Repeater {
+                model: (rootItem && rootItem.resourceGuardPausedPids) ? rootItem.resourceGuardPausedPids : []
+                delegate: Rectangle {
+                    required property var modelData
+                    Layout.fillWidth: true
+                    Layout.preferredHeight: 34
+                    radius: 12
+                    color: "#1affffff"
+                    border.width: 0.9
+                    border.color: "#66f0c36d"
+                    RowLayout {
+                        anchors.fill: parent
+                        anchors.leftMargin: 10
+                        anchors.rightMargin: 8
+                        spacing: 6
+                        Text {
+                            renderType: Text.NativeRendering
+                            Layout.fillWidth: true
+                            text: "❄ " + String(modelData.name || modelData.comm || "Process") + " · Donduruldu"
+                            textFormat: Text.PlainText
+                            color: Style.gold
+                            font.family: Style.fontText
+                            font.pixelSize: Style.px(Style.sizeMicro, rootItem.setting("fontScale", 115))
+                            font.weight: Font.DemiBold
+                            elide: Text.ElideRight
+                        }
+                        NotchPillButton {
+                            objectName: "homeUnfreezeBtn"
+                            textScale: rootItem.setting("fontScale", 115)
+                            text: I18n.t(rootItem, "rg.resume")
+                            onClicked: if (rootItem && typeof rootItem.runResourceGuardAction === "function") rootItem.runResourceGuardAction("resume", String(modelData.id || ""))
+                        }
+                        NotchPillButton {
+                            textScale: rootItem.setting("fontScale", 115)
+                            text: I18n.t(rootItem, "rg.kill")
+                            onClicked: if (rootItem && typeof rootItem.runResourceGuardAction === "function") rootItem.runResourceGuardAction("kill", String(modelData.id || ""))
+                        }
+                    }
                 }
             }
         }

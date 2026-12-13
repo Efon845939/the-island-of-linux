@@ -690,7 +690,7 @@ class ResourceGuardian:
             trigger_reason = f"Yüksek sıcaklık ({max_temp_c:.0f}°C) · çok güç tüketen bir işlemi durdurabilirsin"
 
         # 5. Sustained CPU thrashing safelock (never interrupt healthy renders when RAM & thermals are cool)
-        system_stressed = mem['memUsedPct'] >= 85.0 or max_temp_c >= 92.0 or load1 >= (CPU_CORES * LOAD_SAT_RATIO)
+        system_stressed = mem['memUsedPct'] >= 85.0 or max_temp_c >= cfg['warnTempC'] or load1 >= (CPU_CORES * LOAD_SAT_RATIO)
         if culprit is None and self.load_streak >= HOLD_LOAD_SAMPLES and system_stressed:
             cpu_hogs = [x for x in candidates if x['cpuPct'] >= 180.0]
             if load1 < (CPU_CORES * LOAD_SAT_RATIO):
