@@ -40,8 +40,8 @@ QQC2.AbstractButton {
         // Subtle specular rim + dark frosted pill fill; icon carries semantic active state cleanly.
         color: tile.down ? Style.fillPress : tile.hovered ? Style.fillHover : "#05ffffff"
         Behavior on color { enabled: !tile.reducedMotion; ColorAnimation { duration: 120 } }
-        border.width: tile.visualFocus ? Style.focusWidth : 0.9
-        border.color: tile.visualFocus ? Style.gold : ((tile.known && tile.isOn) ? "#38ffffff" : (tile.hovered ? "#2cffffff" : "#1cffffff"))
+        border.width: tile.visualFocus ? Style.focusWidth : 0
+        border.color: Style.gold
     }
     contentItem: Item {
         IslandIcon {
