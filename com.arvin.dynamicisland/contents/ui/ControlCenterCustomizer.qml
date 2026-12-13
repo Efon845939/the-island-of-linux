@@ -84,8 +84,8 @@ Item {
             anchors.right: addCtrlBtn.left; anchors.rightMargin: 8
             elide: Text.ElideRight
             text: customizer.swappingHeaderSlot >= 0
-                ? ("Üst Slot " + (customizer.swappingHeaderSlot + 1) + " Değiştir")
-                : (customizer.galleryOpen ? "Denetim & Uygulama Galerisi" : I18n.t(customizer.rootItem, "cc.customize"))
+                ? ("Slot " + (customizer.swappingHeaderSlot + 1))
+                : (customizer.galleryOpen ? I18n.t(customizer.rootItem, "cc.gallery_title") : I18n.t(customizer.rootItem, "cc.customize"))
             textFormat: Text.PlainText
             color: Style.textPrimary
             font.family: Style.fontDisplay
@@ -111,7 +111,7 @@ Item {
             contentItem: Item {
                 Text {
                     id: addTxt; anchors.centerIn: parent; renderType: Text.NativeRendering
-                    text: customizer.galleryOpen ? "‹ Tuval" : "+ Ekle"
+                    text: customizer.galleryOpen ? I18n.t(customizer.rootItem, "cc.canvas_btn") : I18n.t(customizer.rootItem, "cc.add_btn")
                     color: customizer.galleryOpen ? Style.gold : Style.textPrimary
                     font.family: Style.fontText; font.pixelSize: Style.px(Style.sizeMicro, customizer.fScale); font.weight: Font.DemiBold
                 }
@@ -185,7 +185,7 @@ Item {
                 spacing: 8
                 Text {
                     renderType: Text.NativeRendering
-                    text: "Üst Bar Slotları (değiştirmek için tıkla)"
+                    text: I18n.t(customizer.rootItem, "cc.slots_hint")
                     color: Style.textSecondary
                     font.family: Style.fontText
                     font.pixelSize: Style.px(Style.sizeMicro, customizer.fScale)
@@ -258,7 +258,7 @@ Item {
                 width: parent.width
                 Text {
                     renderType: Text.NativeRendering
-                    text: "Ana Menü Parçaları (köşe tutamacıyla boyut değiştir: 1×1 · 2×1 · 2×2 · 4×1)"
+                    text: I18n.t(customizer.rootItem, "cc.widgets_hint")
                     color: Style.textSecondary
                     font.family: Style.fontText
                     font.pixelSize: Style.px(Style.sizeMicro, customizer.fScale)
@@ -348,7 +348,7 @@ Item {
                 Text {
                     renderType: Text.NativeRendering
                     anchors.centerIn: parent
-                    text: "+ Denetim veya Uygulama Ekle"
+                    text: I18n.t(customizer.rootItem, "cc.add_control")
                     color: bigAddMouse.containsMouse ? Style.gold : Style.textPrimary
                     font.family: Style.fontText
                     font.pixelSize: Style.px(Style.sizeCaption, customizer.fScale)
@@ -422,11 +422,11 @@ Item {
             spacing: 5
             Repeater {
                 model: [
-                    { id: "all", label: "Tümü" },
-                    { id: "ai", label: "AI & Limitler" },
-                    { id: "apps", label: "Uygulamalar" },
-                    { id: "system", label: "Sistem" },
-                    { id: "tabs", label: "Sekmeler" }
+                    { id: "all", label: I18n.t(customizer.rootItem, "cc.cat_all") },
+                    { id: "ai", label: I18n.t(customizer.rootItem, "cc.cat_ai") },
+                    { id: "apps", label: I18n.t(customizer.rootItem, "cc.cat_apps") },
+                    { id: "system", label: I18n.t(customizer.rootItem, "cc.cat_system") },
+                    { id: "tabs", label: I18n.t(customizer.rootItem, "cc.cat_tabs") }
                 ]
                 delegate: Rectangle {
                     required property var modelData
