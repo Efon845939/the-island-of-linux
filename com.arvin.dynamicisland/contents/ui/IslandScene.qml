@@ -299,7 +299,7 @@ Item {
         if (scene.shownTab === 1 && page && page.item && page.item.naturalHeight > 0) {
             return Math.ceil(page.item.naturalHeight + 76 + cornerExtra + Math.max(0, -openHeightExtra));
         }
-        return (rootItem.notifCount > 0 ? 440 : 148) + Math.max(0, -openHeightExtra);
+        return (rootItem.notifCount > 0 ? 440 : 220) + Math.max(0, -openHeightExtra);
     }
     readonly property real gameHeight: {
         if (scene.shownTab === 10 && page && page.item && page.item.naturalHeight > 0) {

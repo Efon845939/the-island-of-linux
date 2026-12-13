@@ -290,7 +290,7 @@ PlasmaCore.Dialog {
     }
     property var leaveTimer: Timer {
         id: leaveDelay; interval: window.lingering ? window.lingerDelay : window.rootItem.setting("closeDelay",220)
-        onTriggered: { if (!window.pointerInside) window.closeIsland(); }
+        onTriggered: { if (!window.pointerInside && Date.now() >= window.tabSwitchGuardUntilMs) window.closeIsland(); }
     }
     property var alertLeaveTimer: Timer {
         id: alertLeaveDelay; interval: 90
@@ -314,9 +314,9 @@ PlasmaCore.Dialog {
             window.closeDeferredLeave = false;
             window.closeDeferredDeactivate = false;
             if (!window.islandOpen && !(window.alertOnly && window.alertReplying)) return;
-            if (replayDeactivate && window.wantsKeyboard && !window.active && Date.now() >= window.pairedControlCenterUntilMs) {
+            if (replayDeactivate && window.wantsKeyboard && !window.active && Date.now() >= window.pairedControlCenterUntilMs && Date.now() >= window.tabSwitchGuardUntilMs) {
                 window.closeIsland();
-            } else if (replayLeave && !window.pointerInside && !window.clickOutsideOnly && Date.now() >= window.pairedControlCenterUntilMs) leaveDelay.restart();
+            } else if (replayLeave && !window.pointerInside && !window.clickOutsideOnly && Date.now() >= window.pairedControlCenterUntilMs && Date.now() >= window.tabSwitchGuardUntilMs) leaveDelay.restart();
         }
     }
     function cancelHoverOpen() {
@@ -381,6 +381,7 @@ PlasmaCore.Dialog {
         if (settling) { closeDeferredLeave = true; return; }
         if (indicatorOnly && rootItem.indicatorActive) return;
         if (clickOutsideOnly) return;
+        if (Date.now() < tabSwitchGuardUntilMs) return;
         leaveDelay.restart();
     }
     // Centre of the panel capsule and the top of its body, in screen coordinates (null without a pill).
@@ -520,6 +521,12 @@ PlasmaCore.Dialog {
         if(!alreadyIndicator){scene.opened=false;visible=true;presentFrame.restart();}
     }
     function endIndicator(){if(indicatorOnly)closeIsland();}
+    property double tabSwitchGuardUntilMs: 0
+    function beginTabSwitchGuard(durationMs) {
+        tabSwitchGuardUntilMs = Math.max(tabSwitchGuardUntilMs, Date.now() + (Number(durationMs) || 950));
+        leaveDelay.stop();
+        if (settling) closeDeferredLeave = false;
+    }
     function expandAlert() {
         if (!visible || !alertOnly) return;
         alertLeaveDelay.stop();
@@ -527,6 +534,7 @@ PlasmaCore.Dialog {
         alertExpandedSawPointer = alertPointerInside;
         alertExpanded = true;
         if (rootItem) {
+            if (typeof rootItem.markCurrentAlertRead === "function") rootItem.markCurrentAlertRead();
             if (alertPointerInside && typeof rootItem.holdAlert === "function") rootItem.holdAlert();
             else if (typeof rootItem.releaseAlert === "function") rootItem.releaseAlert();
         }

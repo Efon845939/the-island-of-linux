@@ -1337,7 +1337,10 @@ Item {
                 rootItem: home.rootItem
                 showUnread: rootItem.setting("showUnread",true)
                 reducedMotion: rootItem.reduceMotion
-                onClicked: rootItem.activeTab = 1
+                onClicked: if (rootItem) {
+                    if (typeof rootItem.openTab === "function") rootItem.openTab(1);
+                    else rootItem.activeTab = 1;
+                }
             }
             ModularWidgetTile {
                 visible: !rootItem.indicatorActive && tileRow.slot4Id !== "notifications"

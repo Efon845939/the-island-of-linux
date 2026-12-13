@@ -1773,6 +1773,7 @@ PlasmoidItem {
         if (dir !== "up" && dir !== "down") return false;
         if (dir === "up") {
             if (root.hasAlert || (islandWindow.visible && islandWindow.alertOnly)) {
+                root.markCurrentAlertRead();
                 root.dismissAlert();
                 return true;
             }
@@ -2356,7 +2357,7 @@ PlasmoidItem {
         const list = archive.entries || [];
         for (let i = 0; i < list.length; i++) {
             const e = list[i];
-            if (e && !e.read && (expandedReadIds[String(e.key || "")] || (e.live === true && expandedReadIds[String(e.id || "")]))) n++;
+            if (e && !e.read && (expandedReadIds[String(e.key || "")] || expandedReadIds[String(e.id || "")])) n++;
         }
         return n;
     }
@@ -2442,6 +2443,7 @@ PlasmoidItem {
     property double lastOsdAt: 0
     property int activeTab: -1
     onActiveTabChanged: {
+        if (islandWindow && typeof islandWindow.beginTabSwitchGuard === "function") islandWindow.beginTabSwitchGuard(950);
         if (activeTab !== -1) metaOpened = false;
         if (activeTab !== 5 && assistantTerminalOpen) assistantTerminalOpen = false;
         if (activeTab !== 1 && notifWebPreviewUrl !== "") clearNotifWebPreview();
@@ -2598,6 +2600,7 @@ PlasmoidItem {
     function openTab(tab) {
         gestureMinimized = false;
         metaOpened = false;
+        if (islandWindow && typeof islandWindow.beginTabSwitchGuard === "function") islandWindow.beginTabSwitchGuard(950);
         activeTab = tab;
         islandWindow.openIsland();
         if (tab === 5 || tab === 6 || tab === 9) islandWindow.takeKeyboard();
@@ -2903,6 +2906,30 @@ PlasmoidItem {
         }
         if (changed) expandedReadIds = next;
     }
+    function markCurrentAlertRead() {
+        const ids = [];
+        if (root.alertStackIds && root.alertStackIds.length) {
+            for (let i = 0; i < root.alertStackIds.length; i++) ids.push(String(root.alertStackIds[i] || ""));
+        }
+        if (root.alertId) ids.push(String(root.alertId));
+        const list = archive.entries || [];
+        for (let j = 0; j < list.length; j++) {
+            const e = list[j];
+            if (!e || e.read) continue;
+            const eid = String(e.id || "");
+            const ekey = String(e.key || "");
+            const sameCreated = root.alertCreatedAt > 0 && e.created && Math.abs(new Date(e.created).getTime() - root.alertCreatedAt) <= 4000;
+            if ((eid && ids.indexOf(eid) >= 0) || (ekey && ids.indexOf(ekey) >= 0) || sameCreated) {
+                if (eid) ids.push(eid);
+                if (ekey) ids.push(ekey);
+            }
+        }
+        markAlertIdsRead(ids);
+        if (root.unreadCount === 0 && archive.unreadCount > 0) {
+            expandedReadIds = ({});
+            archive.markRead();
+        }
+    }
     function isPrivateMessagingApp(appSource) {
         return /(whatsapp|discord|vesktop|armcord|webcord|dorion|telegram|signal|element|slack|teams|viber|messenger|instagram|messages|beeper|mattermost|rocketchat|zulip|skype)/i.test(String(appSource || ""));
     }
@@ -2990,6 +3017,7 @@ PlasmoidItem {
     }
     Native.LinuxTools { id: notificationLauncher; helper: Qt.resolvedUrl("../code/linux_tools.py") }
     function activateAlert() {
+        markCurrentAlertRead();
         const isWaAlert = root.alertIcon === "whatsapp" || /whatsapp/i.test(String(root.alertDesktopEntry || ""));
         if (isWaAlert && root.waBridgeConnected) {
             waReplyTools.query("wa_open_chat", JSON.stringify({
