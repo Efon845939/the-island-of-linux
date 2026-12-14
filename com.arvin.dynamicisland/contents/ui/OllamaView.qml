@@ -122,8 +122,13 @@ RowLayout {
                 // While the first reply byte is awaited the thread shows the wait; the header names the model.
                 text:assistant.busy && assistant.waitingFirst?assistant.model+" · local":assistant.status || (chat.historyOpen?(assistant.chats.length?assistant.chats.length+" local chats":I18n.t(rootItem,"ai.no_history"))
                     :assistant.warming?"Loading model into memory…"
-                    :((assistant.serverName && assistant.serverName!=="Ollama"?assistant.serverName+" · ":"")+"Runs locally · Offline"+(assistant.autonomousMode?" · "+I18n.t(rootItem,"ai.auto_mode"):assistant.filesOpen?" · "+I18n.t(rootItem,"ai.folders_open",assistant.fileRoots.length):"")))
+                    :((assistant.serverName && assistant.serverName!=="Ollama"?assistant.serverName+" · ":"")+"Runs locally · "+(assistant.webMode?"Web":"Offline")+(assistant.autonomousMode?" · "+I18n.t(rootItem,"ai.auto_mode"):assistant.filesOpen?" · "+I18n.t(rootItem,"ai.folders_open",assistant.fileRoots.length):"")))
             }
+        }
+        IconTap {
+            objectName:"assistantBrowserBtn"
+            text:I18n.t(rootItem,"ai.open_browser");iconName:"network";active:!!assistant.browserOpen;reducedMotion:rootItem.reduceMotion
+            onClicked:assistant.toggleBrowser()
         }
         IconTap {
             objectName:"assistantTerminalBtn"
@@ -292,6 +297,28 @@ RowLayout {
                 textFormat:Text.PlainText
                 color:thinkBtn.on?chat.gold:chat.steel
                 font.pixelSize:chat.fs(11);font.weight:thinkBtn.on?Font.DemiBold:Font.Medium
+            }
+        }
+        C.AbstractButton {
+            id:webBtn
+            objectName:"assistantWebToggle"
+            readonly property bool on:assistant.webMode===true
+            implicitWidth:webLbl.implicitWidth+18;implicitHeight:32
+            hoverEnabled:true;enabled:!assistant.busy && !assistant.repairing
+            Accessible.name: I18n.t(rootItem, "ai.web_mode")
+            onClicked:assistant.toggleWeb()
+            background:Rectangle {
+                radius:Style.radiusField
+                color:webBtn.on?Style.goldFill:webBtn.down?Style.fillPress:webBtn.hovered?Style.fillHover:chat.panel
+                border.width:1;border.color:webBtn.on?Style.gold:webBtn.visualFocus?chat.gold:chat.edge
+            }
+            contentItem:Text {
+                id:webLbl
+                horizontalAlignment:Text.AlignHCenter;verticalAlignment:Text.AlignVCenter
+                text:webBtn.on?I18n.t(rootItem, "ai.web_mode_on"):I18n.t(rootItem, "ai.web_mode")
+                textFormat:Text.PlainText
+                color:webBtn.on?chat.gold:chat.steel
+                font.pixelSize:chat.fs(11);font.weight:webBtn.on?Font.DemiBold:Font.Medium
             }
         }
         C.AbstractButton {

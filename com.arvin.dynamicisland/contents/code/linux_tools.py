@@ -1930,6 +1930,175 @@ def file_tool(identifier: str) -> dict[str, Any]:
         return {'tool': tool, 'path': change['path'], 'exists': change['exists'], 'sha256': change['sha256'], 'diff': change['diff'], 'mode': change['edit_mode']}
     raise ValueError('Desteklenmeyen dosya aracı.')
 
+BROWSER_SOCK = HOME / '.cache/efon-island-browser.sock'
+BROWSER_SCRIPT = Path(__file__).resolve().with_name('island_browser.py')
+
+def _validate_public_url(raw_url: str) -> str:
+    import urllib.parse
+    url = str(raw_url or '').strip()
+    if not url:
+        raise ValueError('URL boş olamaz.')
+    if '://' not in url:
+        url = 'https://' + url
+    parsed = urllib.parse.urlparse(url)
+    if parsed.scheme not in ('http', 'https') or not parsed.hostname:
+        raise ValueError('Yalnızca http ve https URL adresleri desteklenir.')
+    host = parsed.hostname
+    try:
+        infos = socket.getaddrinfo(host, None, type=socket.SOCK_STREAM)
+    except OSError as exc:
+        raise ValueError(f'Alan adı çözümlenemedi: {exc}') from None
+    for info in infos:
+        addr_str = info[4][0].split('%')[0]
+        ip = ipaddress.ip_address(addr_str)
+        if ip.is_private or ip.is_loopback or ip.is_link_local or ip.is_multicast or ip.is_reserved or ip.is_unspecified:
+            raise ValueError('Yerel veya özel ağ adreslerine web_fetch ile erişilemez.')
+    return url
+
+def _html_to_text(raw_html: str) -> tuple[str, str]:
+    from html.parser import HTMLParser
+    class _Parser(HTMLParser):
+        def __init__(self) -> None:
+            super().__init__()
+            self.skip = 0
+            self.in_title = False
+            self.title: list[str] = []
+            self.parts: list[str] = []
+        def handle_starttag(self, tag: str, attrs: list[tuple[str, str | None]]) -> None:
+            t = tag.lower()
+            if t in ('script', 'style', 'noscript', 'svg'):
+                self.skip += 1
+            elif t == 'title':
+                self.in_title = True
+            elif t in ('p', 'div', 'br', 'li', 'h1', 'h2', 'h3', 'h4', 'tr'):
+                self.parts.append('\n')
+        def handle_endtag(self, tag: str) -> None:
+            t = tag.lower()
+            if t in ('script', 'style', 'noscript', 'svg') and self.skip > 0:
+                self.skip -= 1
+            elif t == 'title':
+                self.in_title = False
+        def handle_data(self, data: str) -> None:
+            if self.in_title:
+                self.title.append(data)
+            elif self.skip == 0:
+                self.parts.append(data)
+    p = _Parser()
+    p.feed(raw_html)
+    title = re.sub(r'\s+', ' ', ''.join(p.title)).strip()[:160]
+    text = re.sub(r'[ \t]+', ' ', ''.join(p.parts))
+    text = re.sub(r'\n{3,}', '\n\n', text).strip()
+    return title, text[:6000]
+
+def web_tool(identifier: str) -> dict[str, Any]:
+    import html
+    import urllib.parse
+    try: arguments = json.loads(identifier)
+    except (TypeError, ValueError): raise ValueError('Geçersiz web isteği.') from None
+    if not isinstance(arguments, dict): raise ValueError('Geçersiz web isteği.')
+    tool = str(arguments.get('tool') or '')
+    headers = {'User-Agent': 'Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 Chrome/128.0 Safari/537.36'}
+    if tool == 'web_search':
+        query = str(arguments.get('query') or '').strip()
+        if not query:
+            raise ValueError('Arama sorgusu boş olamaz.')
+        url = 'https://html.duckduckgo.com/html/?q=' + urllib.parse.quote_plus(query)
+        req = urllib.request.Request(url, headers=headers)
+        try:
+            with urllib.request.urlopen(req, timeout=10) as resp:
+                raw = resp.read(512 * 1024).decode('utf-8', errors='replace')
+        except Exception as exc:
+            return {'tool': tool, 'error': f'Arama başarısız: {exc}'}
+        results = []
+        blocks = re.findall(r'<a[^>]*class="result__a"[^>]*href="([^"]+)"[^>]*>(.*?)</a>.*?<a[^>]*class="result__snippet"[^>]*>(.*?)</a>', raw, flags=re.S)
+        if not blocks:
+            blocks = [(h, t, '') for h, t in re.findall(r'<a[^>]*class="result__a"[^>]*href="([^"]+)"[^>]*>(.*?)</a>', raw, flags=re.S)]
+        for href, title_raw, snip_raw in blocks[:6]:
+            if 'uddg=' in href:
+                qs = urllib.parse.parse_qs(urllib.parse.urlparse(href).query)
+                href = qs.get('uddg', [href])[0]
+            elif href.startswith('//'):
+                href = 'https:' + href
+            clean_title = html.unescape(re.sub(r'<[^>]+>', '', title_raw)).strip()
+            clean_snip = html.unescape(re.sub(r'<[^>]+>', '', snip_raw)).strip()
+            if clean_title and href:
+                results.append({'title': clean_title[:140], 'url': href[:260], 'snippet': clean_snip[:280]})
+        return {'tool': tool, 'query': query, 'results': results}
+    if tool == 'web_fetch':
+        try:
+            url = _validate_public_url(str(arguments.get('url') or ''))
+        except ValueError as exc:
+            return {'tool': tool, 'error': str(exc)}
+        req = urllib.request.Request(url, headers=headers)
+        try:
+            with urllib.request.urlopen(req, timeout=10) as resp:
+                raw = resp.read(512 * 1024).decode('utf-8', errors='replace')
+        except Exception as exc:
+            return {'tool': tool, 'error': f'Sayfa okunamadı: {exc}'}
+        title, text = _html_to_text(raw)
+        return {'tool': tool, 'url': url, 'title': title, 'content': text}
+    raise ValueError('Desteklenmeyen web aracı.')
+
+def _send_browser_cmd(payload: dict[str, Any], timeout: float = 12.0) -> dict[str, Any]:
+    s = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+    s.settimeout(timeout)
+    try:
+        s.connect(str(BROWSER_SOCK))
+        s.sendall((json.dumps(payload, ensure_ascii=False) + '\n').encode('utf-8'))
+        chunks = []
+        while True:
+            data = s.recv(65536)
+            if not data:
+                break
+            chunks.append(data)
+            if b'\n' in data:
+                break
+        raw = b''.join(chunks).decode('utf-8', errors='replace').strip()
+        return json.loads(raw) if raw else {'ok': False, 'error': 'Tarayıcı yanıt vermedi.'}
+    finally:
+        s.close()
+
+def browser_tool(identifier: str) -> dict[str, Any]:
+    try: arguments = json.loads(identifier)
+    except (TypeError, ValueError): raise ValueError('Geçersiz tarayıcı isteği.') from None
+    if not isinstance(arguments, dict): raise ValueError('Geçersiz tarayıcı isteği.')
+    cmd = str(arguments.get('cmd') or '').strip().lower()
+    if cmd == 'status':
+        if not BROWSER_SOCK.exists():
+            return {'items': [], 'running': False}
+        try:
+            res = _send_browser_cmd({'cmd': 'status'}, timeout=2.0)
+            return {'items': [], **res}
+        except OSError:
+            return {'items': [], 'running': False}
+    if not BROWSER_SOCK.exists() and cmd in ('open', 'show'):
+        initial = str(arguments.get('url') or 'https://duckduckgo.com')
+        subprocess.Popen(
+            [sys.executable, str(BROWSER_SCRIPT), initial],
+            stdin=subprocess.DEVNULL,
+            stdout=subprocess.DEVNULL,
+            stderr=subprocess.DEVNULL,
+            start_new_session=True,
+        )
+        deadline = time.monotonic() + 5.0
+        while time.monotonic() < deadline:
+            if BROWSER_SOCK.exists():
+                try:
+                    res = _send_browser_cmd({'cmd': 'ping'}, timeout=1.5)
+                    if res.get('running'):
+                        return {'items': [], 'ok': True, **res}
+                except OSError:
+                    pass
+            time.sleep(0.15)
+        return {'items': [], 'ok': False, 'error': 'Dahili tarayıcı başlatılamadı.'}
+    if not BROWSER_SOCK.exists():
+        return {'items': [], 'ok': False, 'error': 'Dahili tarayıcı açık değil. Önce browser_open ile aç.'}
+    try:
+        res = _send_browser_cmd(arguments, timeout=14.0)
+        return {'items': [], **res}
+    except OSError as exc:
+        return {'items': [], 'ok': False, 'error': f'Tarayıcı bağlantısı koptu: {exc}'}
+
 # The assistant's saved chats (ChatHistory.qml, QML LocalStorage under plasmashell). SQLite creates them 0644;
 # they can quote file contents, so they are made 0600. The file name is Qt's: md5 of the database name.
 CHAT_STORE = HOME/'.local/share/plasmashell/QML/OfflineStorage/Databases'
@@ -12601,6 +12770,8 @@ def main() -> int:
         operation = request.get('operation', 'read')
         if operation == 'read' and request['kind']=='queue': result=media_queue(str(request.get('id','{}')))
         elif operation == 'read' and request['kind']=='files': result=file_tool(str(request.get('id','{}')))
+        elif operation == 'read' and request['kind']=='web': result=web_tool(str(request.get('id','{}')))
+        elif operation == 'read' and request['kind']=='browser': result=browser_tool(str(request.get('id','{}')))
         elif operation == 'read' and request['kind']=='football': result=football(str(request.get('id','')))
         elif operation == 'read' and request['kind']=='gametelemetry': result=game_telemetry(str(request.get('id','')))
         elif operation == 'read' and request['kind']=='meeting_record_prepare': result=meeting_record_prepare(str(request.get('id','')))

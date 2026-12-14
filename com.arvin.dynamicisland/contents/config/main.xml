@@ -290,6 +290,14 @@
       <label>Asistan thinking modu (uyumlu modellerde düşünme sürecini açar)</label>
       <default>false</default>
     </entry>
+    <entry name="assistantWeb" type="Bool">
+      <label>Asistan web ve dahili tarayıcı erişimi</label>
+      <default>false</default>
+    </entry>
+    <entry name="assistantOpenClawToken" type="String">
+      <label>OpenClaw yerel gateway token</label>
+      <default></default>
+    </entry>
     <entry name="backgroundImageEnabled" type="Bool">
       <label>Açık adanın arkasında resim</label>
       <default>true</default>

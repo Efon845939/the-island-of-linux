@@ -2497,10 +2497,12 @@ PlasmoidItem {
         fileRoots: String(root.setting("assistantFolders","")).split("\n").map(line => line.trim()).filter(line => line)
         autonomousMode: root.setting("assistantAutonomous",false)
         thinkingMode: root.setting("assistantThinking",false)
+        webMode: root.setting("assistantWeb",false)
         model: root.setting("assistantModel","qwen3.5:9b")
         configuredServer: String(root.setting("assistantServer","ollama") || "ollama")
         savedModels: root.parseModels(root.setting("assistantServerModels",""))
         janKey: String(root.setting("assistantJanKey","") || "")
+        openclawToken: String(root.setting("assistantOpenClawToken","") || "")
         function defaultAssistantFolders() {
             const raw = [
                 StandardPaths.writableLocation(StandardPaths.DesktopLocation),
@@ -2527,6 +2529,9 @@ PlasmoidItem {
         }
         onThinkingToggled: function(enabled) {
             root.setSetting("assistantThinking", enabled === true);
+        }
+        onWebToggled: function(enabled) {
+            root.setSetting("assistantWeb", enabled === true);
         }
         onModelChanged: if(model && serverId==="ollama")Plasmoid.configuration.assistantModel=model
         onServerPicked: function(server, model) {

@@ -8,8 +8,8 @@ SettingsPage {
     pageTitle: "Assistant"
     pageDescription: "Local AI server and folders the assistant may read or edit. Without granted folders, the assistant cannot access local files."
     // Same ids and order as AssistantBackend.serverList.
-    readonly property var serverIds: ["ollama", "llamacpp", "lmstudio", "jan"]
-    readonly property var serverNames: ["Ollama", "llama.cpp", "LM Studio", "Jan"]
+    readonly property var serverIds: ["ollama", "llamacpp", "lmstudio", "jan", "openclaw"]
+    readonly property var serverNames: ["Ollama", "llama.cpp", "LM Studio", "Jan", "OpenClaw"]
     readonly property var folders: cfg_assistantFolders.split("\n").map(line => line.trim()).filter(line => line)
     function setFolders(list) { cfg_assistantFolders = list.join("\n"); }
     function addFolder(url) {
@@ -43,7 +43,7 @@ SettingsPage {
                 }
                 QQC2.Label {
                     Layout.fillWidth: true; wrapMode: Text.WordWrap; opacity: 0.65; font.pixelSize: 12
-                    text: "Dynamic Island does not install these servers; it detects one already running locally on 127.0.0.1 fixed ports: Ollama 11434, llama.cpp 8080, LM Studio 1234, Jan 1337."
+                    text: "Dynamic Island does not install these servers; it detects one already running locally on 127.0.0.1 fixed ports: Ollama 11434, llama.cpp 8080, LM Studio 1234, Jan 1337, OpenClaw 18789."
                 }
                 RowLayout {
                     Layout.fillWidth: true
@@ -61,6 +61,19 @@ SettingsPage {
                 QQC2.Label {
                     Layout.fillWidth: true; wrapMode: Text.WordWrap; opacity: 0.65; font.pixelSize: 12
                     text: "Key is stored locally in widget settings and sent only to Jan (127.0.0.1:1337); never exposed to the model or logs."
+                }
+                RowLayout {
+                    Layout.fillWidth: true
+                    QQC2.Label { text: "OpenClaw token" }
+                    QQC2.TextField {
+                        objectName: "openclawTokenField"
+                        Layout.fillWidth: true
+                        echoMode: TextInput.Password
+                        placeholderText: "OpenClaw gateway.auth.token (127.0.0.1:18789)"
+                        text: assistantPage.cfg_assistantOpenClawToken
+                        onTextEdited: assistantPage.cfg_assistantOpenClawToken = text
+                        Accessible.name: "OpenClaw gateway token"
+                    }
                 }
                 QQC2.CheckBox {
                     objectName: "autonomousModeCheck"
