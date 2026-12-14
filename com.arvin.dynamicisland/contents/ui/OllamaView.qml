@@ -8,6 +8,7 @@ RowLayout {
     id:chat
     required property var rootItem
     readonly property var assistant:rootItem.assistant
+    onVisibleChanged: if (visible && assistant && !assistant.busy && typeof assistant.refreshOllama === "function") assistant.refreshOllama()
     readonly property var conversation:assistant.messages.filter(m=>(m.role==="user" || m.role==="assistant") && !m.tool_calls && m.content)
     // Saved chats list instead of the thread (same space, so the tab keeps its height).
     property bool historyOpen:false
