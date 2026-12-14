@@ -771,8 +771,8 @@ RowLayout {
             function onBrowserOpenChanged(){if(assistant.browserOpen)browserResizeTimer.restart();}
         }
         Timer {
-            id:browserResizeTimer;interval:180;repeat:false
-            onTriggered:if(assistant.browserOpen && typeof assistant.resizeBrowser==="function" && browserViewport.width>100 && browserViewport.height>100){
+            id:browserResizeTimer;interval:260;repeat:false
+            onTriggered:if(assistant.browserOpen && typeof assistant.resizeBrowser==="function" && browserViewport.width>=260 && browserViewport.height>=260){
                 assistant.resizeBrowser(browserViewport.width*1.35, browserViewport.height*1.35);
             }
         }

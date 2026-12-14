@@ -2058,6 +2058,29 @@ def _send_browser_cmd(payload: dict[str, Any], timeout: float = 12.0) -> dict[st
     finally:
         s.close()
 
+def _launch_browser(initial_url: str) -> dict[str, Any]:
+    if BROWSER_SOCK.exists():
+        try: BROWSER_SOCK.unlink()
+        except OSError: pass
+    subprocess.Popen(
+        [sys.executable, str(BROWSER_SCRIPT), initial_url],
+        stdin=subprocess.DEVNULL,
+        stdout=subprocess.DEVNULL,
+        stderr=subprocess.DEVNULL,
+        start_new_session=True,
+    )
+    deadline = time.monotonic() + 6.0
+    while time.monotonic() < deadline:
+        if BROWSER_SOCK.exists():
+            try:
+                res = _send_browser_cmd({'cmd': 'ping'}, timeout=1.5)
+                if res.get('running'):
+                    return {'items': [], 'ok': True, **res}
+            except OSError:
+                pass
+        time.sleep(0.15)
+    return {'items': [], 'ok': False, 'error': 'Dahili tarayıcı başlatılamadı.'}
+
 def browser_tool(identifier: str) -> dict[str, Any]:
     try: arguments = json.loads(identifier)
     except (TypeError, ValueError): raise ValueError('Geçersiz tarayıcı isteği.') from None
@@ -2070,34 +2093,21 @@ def browser_tool(identifier: str) -> dict[str, Any]:
             res = _send_browser_cmd({'cmd': 'status'}, timeout=2.0)
             return {'items': [], **res}
         except OSError:
+            try: BROWSER_SOCK.unlink()
+            except OSError: pass
             return {'items': [], 'running': False}
-    if not BROWSER_SOCK.exists() and cmd in ('open', 'show'):
+    if BROWSER_SOCK.exists():
+        try:
+            res = _send_browser_cmd(arguments, timeout=14.0)
+            return {'items': [], **res}
+        except OSError:
+            # Stale socket left behind after browser/Plasma restart: clean it up below.
+            try: BROWSER_SOCK.unlink()
+            except OSError: pass
+    if cmd in ('open', 'show'):
         initial = str(arguments.get('url') or 'https://www.google.com')
-        subprocess.Popen(
-            [sys.executable, str(BROWSER_SCRIPT), initial],
-            stdin=subprocess.DEVNULL,
-            stdout=subprocess.DEVNULL,
-            stderr=subprocess.DEVNULL,
-            start_new_session=True,
-        )
-        deadline = time.monotonic() + 5.0
-        while time.monotonic() < deadline:
-            if BROWSER_SOCK.exists():
-                try:
-                    res = _send_browser_cmd({'cmd': 'ping'}, timeout=1.5)
-                    if res.get('running'):
-                        return {'items': [], 'ok': True, **res}
-                except OSError:
-                    pass
-            time.sleep(0.15)
-        return {'items': [], 'ok': False, 'error': 'Dahili tarayıcı başlatılamadı.'}
-    if not BROWSER_SOCK.exists():
-        return {'items': [], 'ok': False, 'error': 'Dahili tarayıcı açık değil. Önce browser_open ile aç.'}
-    try:
-        res = _send_browser_cmd(arguments, timeout=14.0)
-        return {'items': [], **res}
-    except OSError as exc:
-        return {'items': [], 'ok': False, 'error': f'Tarayıcı bağlantısı koptu: {exc}'}
+        return _launch_browser(initial)
+    return {'items': [], 'ok': False, 'closed': True, 'error': 'Dahili tarayıcı açık değil. Önce browser_open ile aç.'}
 
 # The assistant's saved chats (ChatHistory.qml, QML LocalStorage under plasmashell). SQLite creates them 0644;
 # they can quote file contents, so they are made 0600. The file name is Qt's: md5 of the database name.

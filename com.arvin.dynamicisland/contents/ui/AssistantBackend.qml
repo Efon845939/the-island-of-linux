@@ -61,12 +61,20 @@ Item {
     property string browserFramePath: ""
     property var browserSnapshot: null
     property bool pendingPreRead: false
+    property int _lastBrowserW: 0
+    property int _lastBrowserH: 0
     signal browserUpdated()
     function openBrowser(url){if(!browserRunner.busy)browserRunner.query("browser",JSON.stringify({cmd:"open",url:String(url||"https://www.google.com")}));}
     function closeBrowser(){if(!browserRunner.busy)browserRunner.query("browser",JSON.stringify({cmd:"close"}));}
     function toggleBrowser(){if(browserOpen)closeBrowser();else openBrowser(browserUrl||"https://www.google.com");}
     function refreshBrowserStatus(){if(!browserRunner.busy)browserRunner.query("browser",JSON.stringify({cmd:"status"}));}
-    function resizeBrowser(w,h){if(browserOpen && !browserRunner.busy && w>=360 && h>=280)browserRunner.query("browser",JSON.stringify({cmd:"resize",width:Math.round(w),height:Math.round(h)}));}
+    function resizeBrowser(w,h){
+        const rw=Math.round(w);const rh=Math.round(h);
+        if(!browserOpen || browserRunner.busy || rw<360 || rh<280)return;
+        if(Math.abs(rw-_lastBrowserW)<24 && Math.abs(rh-_lastBrowserH)<24)return;
+        _lastBrowserW=rw;_lastBrowserH=rh;
+        browserRunner.query("browser",JSON.stringify({cmd:"resize",width:rw,height:rh}));
+    }
     function browserNav(cmd){if(!browserRunner.busy)browserRunner.query("browser",JSON.stringify({cmd:cmd}));}
     function browserMouseClick(nx,ny){if(!browserRunner.busy)browserRunner.query("browser",JSON.stringify({cmd:"mouse_click",nx:nx,ny:ny}));}
     function browserWheel(dy){if(!browserRunner.busy)browserRunner.query("browser",JSON.stringify({cmd:"wheel",dy:dy}));}
@@ -336,7 +344,7 @@ Item {
         onChanged:{
             if(browserRunner.busy)return;
             const d=browserRunner.data||{};
-            if(d.closed){assistant.browserOpen=false;assistant.browserUrl="";assistant.browserTitle="";assistant.browserFramePath="";assistant.browserSnapshot=null;}
+            if(d.closed){assistant.browserOpen=false;assistant.browserUrl="";assistant.browserTitle="";assistant.browserFramePath="";assistant.browserSnapshot=null;assistant._lastBrowserW=0;assistant._lastBrowserH=0;}
             else if(d.running!==undefined){assistant.browserOpen=!!d.running;if(d.url!==undefined)assistant.browserUrl=String(d.url||"");if(d.title!==undefined)assistant.browserTitle=String(d.title||"");if(d.frame)assistant.browserFramePath=String(d.frame);}
             else if(d.ok && (d.url!==undefined || d.title!==undefined || d.frame)){assistant.browserOpen=true;if(d.url!==undefined)assistant.browserUrl=String(d.url||"");if(d.title!==undefined)assistant.browserTitle=String(d.title||"");if(d.frame)assistant.browserFramePath=String(d.frame);}
             if(!d.closed && (d.text!==undefined || (d.elements && d.elements.length) || d.url!==undefined)){
