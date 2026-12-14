@@ -63,7 +63,7 @@ RowLayout {
     readonly property color muted:Style.textTertiary
     // Red only for real errors (Style.danger); everything else stays black and white.
     readonly property color alert:Style.danger
-    spacing:chat.terminalOpen?12:0
+    spacing:(chat.terminalOpen || !!assistant.browserOpen)?12:0
 
     // Icon-only control. Inline components cannot see this file's ids, so colours come from Style here.
     component IconTap: C.AbstractButton {
@@ -101,7 +101,7 @@ RowLayout {
 
     ColumnLayout {
         id:chatColumn
-        Layout.fillWidth:true;Layout.fillHeight:true;Layout.minimumWidth:320;spacing:10
+        Layout.fillWidth:true;Layout.fillHeight:true;Layout.minimumWidth:320;clip:true;spacing:10
 
     RowLayout {
         Layout.fillWidth:true;spacing:10
@@ -128,12 +128,12 @@ RowLayout {
         IconTap {
             objectName:"assistantBrowserBtn"
             text:I18n.t(rootItem,"ai.open_browser");iconName:"network";active:!!assistant.browserOpen;reducedMotion:rootItem.reduceMotion
-            onClicked:assistant.toggleBrowser()
+            onClicked:{if(!assistant.browserOpen && chat.terminalOpen)chat.toggleInlineTerminal();assistant.toggleBrowser();}
         }
         IconTap {
             objectName:"assistantTerminalBtn"
             text:I18n.t(rootItem,"ai.open_terminal");iconName:"terminal";active:chat.terminalOpen;reducedMotion:rootItem.reduceMotion
-            onClicked:chat.toggleInlineTerminal()
+            onClicked:{if(!chat.terminalOpen && assistant.browserOpen)assistant.closeBrowser();chat.toggleInlineTerminal();}
         }
         IconTap {
             visible:!chat.cleanArmed && aiCleaner.data.available===true
@@ -753,8 +753,9 @@ RowLayout {
         id:inlineBrowserPane
         objectName:"aiInlineBrowserPane"
         visible:!!assistant.browserOpen
-        Layout.preferredWidth:Math.max(320,Math.round(chat.width*0.46))
+        Layout.preferredWidth:Math.min(410,Math.max(320,Math.round(chat.width*0.48)))
         Layout.fillHeight:true
+        clip:true
         radius:Style.radiusCard
         color:"#121216"
         border.width:1;border.color:browserUrlInput.activeFocus?chat.gold:chat.edge
@@ -770,11 +771,11 @@ RowLayout {
             RowLayout {
                 Layout.fillWidth:true;spacing:4
                 IconTap {
-                    implicitWidth:24;implicitHeight:24;text:"Geri";iconName:"go-previous";reducedMotion:rootItem.reduceMotion
+                    implicitWidth:24;implicitHeight:24;text:"Geri";iconName:"back";reducedMotion:rootItem.reduceMotion
                     onClicked:assistant.browserNav("back")
                 }
                 IconTap {
-                    implicitWidth:24;implicitHeight:24;text:"İleri";iconName:"go-previous";iconRotation:180;reducedMotion:rootItem.reduceMotion
+                    implicitWidth:24;implicitHeight:24;text:"İleri";iconName:"back";iconRotation:180;reducedMotion:rootItem.reduceMotion
                     onClicked:assistant.browserNav("forward")
                 }
                 IconTap {
@@ -782,11 +783,11 @@ RowLayout {
                     onClicked:assistant.browserNav("reload")
                 }
                 Rectangle {
-                    Layout.fillWidth:true;Layout.preferredHeight:28;radius:Style.radiusField
+                    Layout.fillWidth:true;Layout.preferredHeight:28;radius:Style.radiusField;clip:true
                     color:"#1c1c22";border.width:1;border.color:browserUrlInput.activeFocus?chat.gold:chat.edge
                     C.TextField {
                         id:browserUrlInput
-                        anchors.fill:parent;anchors.leftMargin:8;anchors.rightMargin:8
+                        anchors.fill:parent;anchors.leftMargin:8;anchors.rightMargin:8;clip:true
                         text:String(assistant.browserUrl || "https://www.google.com")
                         placeholderText:"Google'da ara veya URL yaz…";placeholderTextColor:chat.muted
                         color:chat.ink;font.pixelSize:chat.fs(11);background:Item{}

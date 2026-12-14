@@ -13,6 +13,11 @@ import time
 import urllib.parse
 
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
+os.environ.setdefault("QT_QUICK_BACKEND", "software")
+os.environ.setdefault(
+    "QTWEBENGINE_CHROMIUM_FLAGS",
+    "--disable-gpu --disable-gpu-compositing --disable-vulkan",
+)
 
 from PySide6.QtCore import QEvent, QPointF, QTimer, QUrl, Qt
 from PySide6.QtGui import QColor, QKeyEvent, QMouseEvent
@@ -27,23 +32,26 @@ PROFILE_DIR = Path.home() / ".cache" / "efon-island-browser"
 DEFAULT_HOME = "https://www.google.com"
 
 EXTRACT_JS = r"""
-(() => {
+JSON.stringify((() => {
   const title = document.title || '';
   const url = location.href || '';
-  const text = (document.body ? (document.body.innerText || '') : '').replace(/\n{3,}/g, '\n\n').trim().slice(0, 4500);
+  const rawText = document.body ? (document.body.innerText || document.body.textContent || '') : '';
+  const text = rawText.replace(/\n{3,}/g, '\n\n').trim().slice(0, 4500);
   const items = [];
   const seen = new Set();
   const els = document.querySelectorAll('a[href], button, input, textarea, select, [role="button"]');
-  for (let i = 0; i < els.length && items.length < 28; i++) {
+  for (let i = 0; i < els.length && items.length < 25; i++) {
     const el = els[i];
     const r = el.getBoundingClientRect();
     if (r.width <= 0 || r.height <= 0) continue;
     const tag = el.tagName.toLowerCase();
-    const label = (el.innerText || el.getAttribute('aria-label') || el.getAttribute('placeholder') || el.getAttribute('value') || el.getAttribute('name') || '').replace(/\s+/g, ' ').trim().slice(0, 80);
+    const label = (el.innerText || el.getAttribute('aria-label') || el.getAttribute('placeholder') || el.getAttribute('value') || el.getAttribute('title') || el.getAttribute('name') || '').replace(/\s+/g, ' ').trim().slice(0, 80);
     if (!label && tag !== 'input' && tag !== 'textarea') continue;
-    const id = el.id ? '#' + CSS.escape(el.id) : '';
-    const name = el.getAttribute('name') ? `[name="${el.getAttribute('name').replace(/"/g, '\\"')}"]` : '';
-    const sel = id || (tag + name);
+    let sel = tag;
+    try {
+      if (el.id) sel = '#' + CSS.escape(el.id);
+      else if (el.getAttribute('name')) sel = tag + '[name="' + el.getAttribute('name').replace(/"/g, '\\"') + '"]';
+    } catch (e) {}
     const key = tag + '|' + label + '|' + sel;
     if (seen.has(key)) continue;
     seen.add(key);
@@ -56,7 +64,7 @@ EXTRACT_JS = r"""
     });
   }
   return { url, title, text, elements: items };
-})()
+})())
 """
 
 
@@ -77,9 +85,12 @@ class IslandBrowserEngine:
         self.profile = QWebEngineProfile("IslandBrowser")
         self.profile.setPersistentStoragePath(str(PROFILE_DIR))
         self.profile.setCachePath(str(PROFILE_DIR / "cache"))
+        self.profile.setHttpUserAgent(
+            "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36"
+        )
 
         self.view = QWebEngineView()
-        self.view.resize(760, 560)
+        self.view.resize(780, 580)
         self.view.page().setBackgroundColor(QColor("#121216"))
         s = self.view.settings()
         s.setAttribute(QWebEngineSettings.JavascriptEnabled, True)
@@ -100,10 +111,27 @@ class IslandBrowserEngine:
         try:
             pm = self.view.grab()
             if not pm.isNull():
-                pm.save(str(FRAME_TMP), "JPG", 82)
+                pm.save(str(FRAME_TMP), "JPG", 84)
                 os.replace(FRAME_TMP, FRAME_PATH)
         except Exception:
             pass
+
+    def _run_js(self, script: str, cb, fallback: dict | None = None) -> None:
+        def _handle(raw):
+            if isinstance(raw, dict):
+                cb(raw)
+                return
+            if isinstance(raw, str):
+                try:
+                    parsed = json.loads(raw)
+                    if isinstance(parsed, dict):
+                        cb(parsed)
+                        return
+                except Exception:
+                    pass
+            cb(fallback if fallback is not None else {"ok": False, "error": "JS sonucu okunamadı."})
+
+        self.view.page().runJavaScript(script, _handle)
 
     def _on_load_finished(self, ok: bool) -> None:
         self.grab_frame(force=True)
@@ -118,7 +146,7 @@ class IslandBrowserEngine:
     def navigate(self, raw_url: str) -> None:
         url = normalize_url(raw_url)
         self.view.setUrl(QUrl(url))
-        QTimer.singleShot(120, lambda: self.grab_frame(force=True))
+        QTimer.singleShot(140, lambda: self.grab_frame(force=True))
 
     def _target_widget(self):
         return self.view.focusProxy() or self.view
@@ -140,8 +168,8 @@ class IslandBrowserEngine:
             QTimer.singleShot(40, QApplication.quit)
             return
         if cmd == "resize":
-            w = max(360, min(1400, int(req.get("width") or 760)))
-            h = max(280, min(1000, int(req.get("height") or 560)))
+            w = max(360, min(1400, int(req.get("width") or 780)))
+            h = max(280, min(1000, int(req.get("height") or 580)))
             self.view.resize(w, h)
             QTimer.singleShot(60, lambda: self.grab_frame(force=True))
             done_cb({"ok": True, "width": w, "height": h})
@@ -214,13 +242,17 @@ class IslandBrowserEngine:
         if cmd == "read":
             def _on_read(data):
                 self.grab_frame()
-                done_cb(data or {"url": self.view.url().toString(), "title": self.view.title(), "text": "", "elements": []})
-            self.view.page().runJavaScript(EXTRACT_JS, _on_read)
+                done_cb(data)
+            self._run_js(
+                EXTRACT_JS,
+                _on_read,
+                fallback={"url": self.view.url().toString(), "title": self.view.title(), "text": "", "elements": []},
+            )
             return
         if cmd == "click":
             target = json.dumps(str(req.get("target") or ""))
             js = f"""
-            (() => {{
+            JSON.stringify((() => {{
               const q = {target}.trim();
               if (!q) return {{ok: false, error: 'Empty target'}};
               let el = null;
@@ -237,19 +269,19 @@ class IslandBrowserEngine:
               el.scrollIntoView({{block: 'center'}});
               el.click();
               return {{ok: true, clicked: (el.innerText || el.getAttribute('aria-label') || q).trim().slice(0, 80)}};
-            }})()
+            }})())
             """
             def _on_click(data):
                 QTimer.singleShot(250, lambda: self.grab_frame(force=True))
-                done_cb(data or {"ok": False, "error": "JS failed"})
-            self.view.page().runJavaScript(js, _on_click)
+                done_cb(data)
+            self._run_js(js, _on_click)
             return
         if cmd == "type":
             sel = json.dumps(str(req.get("selector") or ""))
             txt = json.dumps(str(req.get("text") or ""))
             submit = "true" if req.get("submit") else "false"
             js = f"""
-            (() => {{
+            JSON.stringify((() => {{
               const q = {sel}.trim();
               const val = {txt};
               let el = null;
@@ -282,27 +314,27 @@ class IslandBrowserEngine:
                 else el.dispatchEvent(new KeyboardEvent('keydown', {{key: 'Enter', code: 'Enter', keyCode: 13, which: 13, bubbles: true}}));
               }}
               return {{ok: true, typed: val.length, submitted: {submit}}};
-            }})()
+            }})())
             """
             def _on_type(data):
                 QTimer.singleShot(250, lambda: self.grab_frame(force=True))
-                done_cb(data or {"ok": False, "error": "JS failed"})
-            self.view.page().runJavaScript(js, _on_type)
+                done_cb(data)
+            self._run_js(js, _on_type)
             return
         if cmd == "scroll":
             d = str(req.get("direction") or "down").lower()
             if d == "top":
-                js = "window.scrollTo(0, 0); ({ok: true, y: window.scrollY})"
+                js = "window.scrollTo(0, 0); JSON.stringify({ok: true, y: window.scrollY})"
             elif d == "bottom":
-                js = "window.scrollTo(0, document.body.scrollHeight); ({ok: true, y: window.scrollY})"
+                js = "window.scrollTo(0, document.body.scrollHeight); JSON.stringify({ok: true, y: window.scrollY})"
             elif d == "up":
-                js = "window.scrollBy(0, -Math.round(window.innerHeight * 0.75)); ({ok: true, y: window.scrollY})"
+                js = "window.scrollBy(0, -Math.round(window.innerHeight * 0.75)); JSON.stringify({ok: true, y: window.scrollY})"
             else:
-                js = "window.scrollBy(0, Math.round(window.innerHeight * 0.75)); ({ok: true, y: window.scrollY})"
+                js = "window.scrollBy(0, Math.round(window.innerHeight * 0.75)); JSON.stringify({ok: true, y: window.scrollY})"
             def _on_scroll(data):
                 QTimer.singleShot(100, lambda: self.grab_frame(force=True))
-                done_cb(data or {"ok": True})
-            self.view.page().runJavaScript(js, _on_scroll)
+                done_cb(data)
+            self._run_js(js, _on_scroll, fallback={"ok": True})
             return
         done_cb({"ok": False, "error": f"Unknown command: {cmd}"})
 
