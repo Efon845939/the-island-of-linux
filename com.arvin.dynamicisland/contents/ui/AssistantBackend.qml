@@ -371,6 +371,7 @@ Item {
     onActiveTabChanged: if(activeTab===5 && !busy){
         if(!openai && (!models.length || listError))refreshOllama();
         if(Date.now()-detectedAt>10000)detectServers();
+        refreshBrowserStatus();
     }
     onConfiguredServerChanged: if(configuredServer!==serverId)selectServer(configuredServer,"",false)
     // A new Jan key (settings Apply) is tried at once.
@@ -823,12 +824,17 @@ Item {
                 }
                 if(streamError || !completed){failTurn(streamError||"Yanıt yarıda kesildi; yeniden deneyebilirsin.");return;}
                 if(incoming.length && toolCount<maxTools && doneReason!=="length"){
-                    working=working.concat([{role:"assistant",content:content,tool_calls:incoming}]);calls=incoming;processTool();
+                    // Assistant messages with tool_calls must keep content empty so Ollama gemma4 does not emit 1-token EOS on the next turn.
+                    working=working.concat([{role:"assistant",content:"",tool_calls:incoming}]);calls=incoming;processTool();
                 }else{
                     let reply=content.trim();
                     if(turnWeb && toolCount===0 && retries<1 && /\*\([^)]*(tarayıcı|yönlen|açıl|tıkla)/i.test(reply)){
                         retries++;
                         working=working.concat([{role:"assistant",content:reply},{role:"user",content:"Sahne/rol yazısı yazma. İsteği yerine getirmek için şimdi doğrudan browser_open, browser_click veya browser_type aracını çağır."}]);
+                        nextRequest();return;
+                    }
+                    if(!reply && toolCount>0 && retries<1){
+                        retries++;
                         nextRequest();return;
                     }
                     // done_reason "length": the token or context limit stopped the model mid-sentence. Say so.
@@ -841,11 +847,22 @@ Item {
                 }
             }
         };
-        const browserCtx=(turnWeb && browserOpen && browserSnapshot)?"\n\n[CANLI TARAYICI GERÇEĞİ: Şu anda sağdaki tarayıcıda gerçekten açık olan sayfa "+browserSnapshot.url+" (Başlık: "+browserSnapshot.title+"). Önceki mesajlarda başka bir site yazsa bile GERÇEK SAYFA BUDUR! Veriler: "+JSON.stringify(browserSnapshot)+"]":"";
+        function liveBrowserNote(){
+            if(!turnWeb)return "";
+            if(browserOpen && browserSnapshot){
+                return "\n[Sistem durumu — KESİN GERÇEK: Sağdaki dahili tarayıcı ŞU AN AÇIK. URL="+browserSnapshot.url+", Başlık="+browserSnapshot.title+". Önceki mesajlarda başka site yazsa bile GERÇEK SAYFA BUDUR.]";
+            }
+            return "\n[Sistem durumu — KESİN GERÇEK: Dahili tarayıcı şu an KAPALI ve hiçbir web sitesi açık değil! Önceki mesajlarda başka site yazsa bile şu an açık sayfa YOKTUR.]";
+        }
+        const browserCtx=(turnWeb && browserOpen && browserSnapshot)?"\n\n[CANLI TARAYICI GERÇEĞİ: Şu anda sağdaki tarayıcıda gerçekten açık olan sayfa "+browserSnapshot.url+" (Başlık: "+browserSnapshot.title+"). Veriler: "+JSON.stringify(browserSnapshot)+"]":"";
         const system=basePrompt+(turnWeb?"":"\n\nİnternet veya bulut erişimin yok.")+(turnTools?"\n\n"+networkPrompt:"")+(turnWeb?"\n\n"+webPrompt:"")+browserCtx+(turnFiles?"\n\n"+filePrompt:"")+(turnAutonomous?"\n\n"+autonomousPrompt:"");
         // Only role, content, images and tool fields go out; display-only fields (hadImage) stay here.
-        const outgoing=working.map(function(m){
-            const item={role:m.role,content:String(m.content||"")};
+        let lastUserIdx=-1;
+        for(let ui=working.length-1;ui>=0;ui--){if(working[ui].role==="user"){lastUserIdx=ui;break;}}
+        const liveNote=liveBrowserNote();
+        const outgoing=working.map(function(m,idx){
+            const item={role:m.role,content:m.tool_calls?"":String(m.content||"")};
+            if(idx===lastUserIdx && liveNote)item.content+=liveNote;
             if(m.images)item.images=m.images;
             if(m.tool_calls)item.tool_calls=m.tool_calls;
             if(m.tool_name)item.tool_name=m.tool_name;
@@ -878,16 +895,22 @@ Item {
     // Internal history (Ollama shape: images as base64, tool arguments as objects) to OpenAI messages.
     function openaiMessages(system){
         const out=[{role:"system",content:system}];
-        for(const m of working){
-            if(m.role==="tool"){out.push({role:"tool",tool_call_id:String(m.tool_call_id||""),content:String(m.content||"")});continue;}
+        let lastUserIdx=-1;
+        for(let ui=working.length-1;ui>=0;ui--){if(working[ui].role==="user"){lastUserIdx=ui;break;}}
+        const liveNote=!turnWeb?"":(browserOpen && browserSnapshot)
+            ?"\n[Sistem durumu — KESİN GERÇEK: Sağdaki dahili tarayıcı ŞU AN AÇIK. URL="+browserSnapshot.url+", Başlık="+browserSnapshot.title+".]"
+            :"\n[Sistem durumu — KESİN GERÇEK: Dahili tarayıcı şu an KAPALI ve hiçbir web sitesi açık değil!]";
+        working.forEach(function(m,idx){
+            if(m.role==="tool"){out.push({role:"tool",tool_call_id:String(m.tool_call_id||""),content:String(m.content||"")});return;}
+            const txt=m.tool_calls?"":(String(m.content||"")+(idx===lastUserIdx?liveNote:""));
             if(m.role==="user" && m.images && m.images.length){
-                out.push({role:"user",content:[{type:"text",text:String(m.content||"")}].concat(m.images.map(b=>({type:"image_url",image_url:{url:"data:image/png;base64,"+b}})))});
-                continue;
+                out.push({role:"user",content:[{type:"text",text:txt}].concat(m.images.map(b=>({type:"image_url",image_url:{url:"data:image/png;base64,"+b}})))});
+                return;
             }
-            const item={role:m.role,content:String(m.content||"")};
+            const item={role:m.role,content:txt};
             if(m.tool_calls)item.tool_calls=m.tool_calls.map((c,i)=>({id:String(c.id||("call_"+i)),type:"function",function:{name:String((c.function||{}).name||""),arguments:JSON.stringify((c.function||{}).arguments||{})}}));
             out.push(item);
-        }
+        });
         return out;
     }
     // One OpenAI chunk (stream delta or full message). Tool call pieces are joined per index.
@@ -913,11 +936,11 @@ Item {
         const st={content:"",calls:[],finish:"",done:false,thought:false};
         // No load state on these servers: a generic "Model yükleniyor…" until the first byte.
         waitingFirst=true;waitStarted=Date.now();loadingModel=true;status=waitText();
-        const browserCtx=(turnWeb && browserOpen && browserSnapshot)?"\n\nAçık dahili tarayıcıdaki güncel sayfa verisi (yalnızca bu gerçek veriyi kullan; ASLA [yer tutucu] uydurma):\n"+JSON.stringify(browserSnapshot):"";
+        const browserCtx=(turnWeb && browserOpen && browserSnapshot)?"\n\n[CANLI TARAYICI GERÇEĞİ: Şu anda sağdaki tarayıcıda gerçekten açık olan sayfa "+browserSnapshot.url+" (Başlık: "+browserSnapshot.title+"). Veriler: "+JSON.stringify(browserSnapshot)+"]":"";
         const system=basePrompt+(turnWeb?"":"\n\nİnternet veya bulut erişimin yok.")+(turnTools?"\n\n"+networkPrompt:"")+(turnWeb?"\n\n"+webPrompt:"")+browserCtx+(turnFiles?"\n\n"+filePrompt:"")+(turnAutonomous?"\n\n"+autonomousPrompt:"");
         const offered=(turnTools?tools:[]).concat(turnWeb?webTools:[]).concat(turnFiles?fileTools:[]).concat(turnAutonomous?execTools:[]);
         const thinkOn=thinkingMode===true && modelThinks && !rejected[key+"/think"];
-        const payload={model:name,messages:openaiMessages(system),stream:true,max_tokens:thinkOn?Math.max(2400,(turnFiles||turnAutonomous)?1400:replyTokens):((turnFiles||turnAutonomous)?1400:replyTokens),temperature:0.3};
+        const payload={model:name,messages:openaiMessages(system),stream:true,max_tokens:thinkOn?Math.max(2400,(turnFiles||turnAutonomous)?1400:replyTokens):((turnFiles||turnAutonomous)?1400:replyTokens),temperature:offered.length?0.15:0.3};
         const withTools=offered.length>0 && toolCount<maxTools;
         if(withTools)payload.tools=offered;
         // Thinking models: toggle reasoning explicitly when supported (Ollama /v1 reasoning_effort, llama.cpp/Jan chat_template_kwargs).
@@ -995,7 +1018,7 @@ Item {
                 incoming.push({id:c.id||("call_"+i),"function":{name:c.name,arguments:bad||typeof args!=="object"||!args?{}:args},badArgs:bad});
             });
             if(incoming.length && toolCount<maxTools && st.finish!=="length"){
-                working=working.concat([{role:"assistant",content:st.content,tool_calls:incoming.map(c=>({id:c.id,"function":c["function"]}))}]);
+                working=working.concat([{role:"assistant",content:"",tool_calls:incoming.map(c=>({id:c.id,"function":c["function"]}))}]);
                 calls=incoming;processTool();
                 return;
             }

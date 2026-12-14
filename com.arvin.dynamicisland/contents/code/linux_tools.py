@@ -2108,7 +2108,11 @@ def browser_tool(identifier: str) -> dict[str, Any]:
     if cmd in ('open', 'show'):
         initial = str(arguments.get('url') or 'https://www.google.com')
         return _launch_browser(initial)
-    return {'items': [], 'ok': False, 'closed': True, 'error': 'Dahili tarayıcı açık değil. Önce browser_open ile aç.'}
+    if cmd == 'type' and str(arguments.get('text') or '').strip():
+        import urllib.parse
+        q = urllib.parse.quote_plus(str(arguments.get('text') or '').strip())
+        return _launch_browser('https://www.google.com/search?q=' + q)
+    return {'items': [], 'ok': False, 'closed': True, 'error': 'Dahili tarayıcı şu an kapalı (açık sayfa yok). Açmak için browser_open kullan.'}
 
 # The assistant's saved chats (ChatHistory.qml, QML LocalStorage under plasmashell). SQLite creates them 0644;
 # they can quote file contents, so they are made 0600. The file name is Qt's: md5 of the database name.
