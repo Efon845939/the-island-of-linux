@@ -286,6 +286,10 @@
       <label>Asistan otonom mod (onay sormadan dosya düzenle ve komut çalıştır)</label>
       <default>false</default>
     </entry>
+    <entry name="assistantThinking" type="Bool">
+      <label>Asistan thinking modu (uyumlu modellerde düşünme sürecini açar)</label>
+      <default>false</default>
+    </entry>
     <entry name="backgroundImageEnabled" type="Bool">
       <label>Açık adanın arkasında resim</label>
       <default>true</default>

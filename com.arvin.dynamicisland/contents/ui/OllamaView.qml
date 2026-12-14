@@ -271,6 +271,30 @@ RowLayout {
             }
         }
         C.AbstractButton {
+            id:thinkBtn
+            objectName:"assistantThinkingToggle"
+            readonly property bool canThink:!!assistant.modelThinks
+            readonly property bool on:assistant.thinkingMode===true && canThink
+            implicitWidth:thinkLbl.implicitWidth+18;implicitHeight:32
+            hoverEnabled:true;enabled:!assistant.busy && !assistant.repairing && canThink
+            opacity:canThink?1:0.45
+            Accessible.name: canThink?I18n.t(rootItem, "ai.think_mode"):I18n.t(rootItem, "ai.no_thinking")
+            onClicked:assistant.toggleThinking()
+            background:Rectangle {
+                radius:Style.radiusField
+                color:thinkBtn.on?Style.goldFill:thinkBtn.down?Style.fillPress:thinkBtn.hovered?Style.fillHover:chat.panel
+                border.width:1;border.color:thinkBtn.on?Style.gold:thinkBtn.visualFocus?chat.gold:chat.edge
+            }
+            contentItem:Text {
+                id:thinkLbl
+                horizontalAlignment:Text.AlignHCenter;verticalAlignment:Text.AlignVCenter
+                text:thinkBtn.on?I18n.t(rootItem, "ai.think_mode_on"):I18n.t(rootItem, "ai.think_mode")
+                textFormat:Text.PlainText
+                color:thinkBtn.on?chat.gold:chat.steel
+                font.pixelSize:chat.fs(11);font.weight:thinkBtn.on?Font.DemiBold:Font.Medium
+            }
+        }
+        C.AbstractButton {
             id:autoBtn
             objectName:"assistantAutonomousToggle"
             readonly property bool on:assistant.autonomousMode===true
@@ -342,6 +366,45 @@ RowLayout {
                         visible:!turn.mine;width:turn.width
                         text:turn.mine?"":turn.modelData.content;textFormat:Text.PlainText;wrapMode:Text.Wrap
                         color:chat.ink;font.pixelSize:chat.fs(13);lineHeight:1.2
+                    }
+                }
+            }
+            Rectangle {
+                id:thinkingBox
+                visible:!!assistant.thinkingText
+                width:parent.width
+                height:thinkingCol.implicitHeight+16
+                radius:Style.radiusField;color:chat.panel;border.width:1;border.color:chat.edge
+                property bool expanded:false
+                Column {
+                    id:thinkingCol
+                    x:12;y:8;width:parent.width-24;spacing:4
+                    RowLayout {
+                        width:parent.width;spacing:6
+                        Text {
+                            Layout.fillWidth:true
+                            text:I18n.t(rootItem,"ai.thinking_label")+(assistant.busy && !assistant.response?"…":"")
+                            color:chat.gold;font.pixelSize:chat.fs(11);font.weight:Font.DemiBold
+                        }
+                        C.AbstractButton {
+                            implicitWidth:toggleThinkLbl.implicitWidth+12;implicitHeight:20
+                            hoverEnabled:true
+                            onClicked:thinkingBox.expanded=!thinkingBox.expanded
+                            background:Rectangle {radius:6;color:parent.hovered?Style.fillHover:"transparent"}
+                            contentItem:Text {
+                                id:toggleThinkLbl
+                                text:thinkingBox.expanded?"▲":"▼";color:chat.steel;font.pixelSize:chat.fs(10)
+                                horizontalAlignment:Text.AlignHCenter;verticalAlignment:Text.AlignVCenter
+                            }
+                        }
+                    }
+                    Text {
+                        visible:thinkingBox.expanded || (assistant.busy && !assistant.response)
+                        width:parent.width
+                        text:String(assistant.thinkingText || "")
+                        textFormat:Text.PlainText;wrapMode:Text.Wrap
+                        maximumLineCount:thinkingBox.expanded?40:6;elide:Text.ElideRight
+                        color:chat.muted;font.pixelSize:chat.fs(11);lineHeight:1.15
                     }
                 }
             }

@@ -45,6 +45,10 @@ Item {
     property bool autonomousMode: false
     signal autonomousToggled(bool enabled)
     function toggleAutonomous(){const next=!autonomousMode;autonomousMode=next;autonomousToggled(next);}
+    property bool thinkingMode: false
+    signal thinkingToggled(bool enabled)
+    function toggleThinking(){const next=!thinkingMode;thinkingMode=next;thinkingToggled(next);}
+    property string thinkingText: ""
     function openTerminal(cwd){if(!termTools.busy)termTools.act("terminal","open",JSON.stringify({cwd:String(cwd||""),roots:fileRoots}));}
     // True once /api/tags has answered at least once (models may still be empty: nothing installed).
     property bool modelsKnown: false
@@ -548,14 +552,14 @@ Item {
     // request in the background (QML's abort does not always close the socket at once).
     function cancel(){
         const wasBusy=busy;const partial=busy?response.trim():"";
-        generation++;timeout.stop();if(request)request.abort();request=null;waitingTool=null;waitingFile=null;waitingApplyCall=null;waitingRun=null;waitingRepairTool=null;calls=[];busy=false;status="";response="";waitingFirst=false;loadingModel=false;
+        generation++;timeout.stop();if(request)request.abort();request=null;waitingTool=null;waitingFile=null;waitingApplyCall=null;waitingRun=null;waitingRepairTool=null;calls=[];busy=false;status="";response="";thinkingText="";waitingFirst=false;loadingModel=false;
         if(!wasBusy)return;
         if(partial)messages=withoutImages(working).concat([{role:"assistant",content:partial+" …"}]);
         persist();
     }
     // "Yeni sohbet": the old chat stays in the history.
     function newChat(){
-        cancel();messages=[];working=[];response="";error="";note="";pendingRepair=null;pendingEdit=null;if(attachment)dropShot();
+        cancel();messages=[];working=[];response="";thinkingText="";error="";note="";pendingRepair=null;pendingEdit=null;if(attachment)dropShot();
         chatId="";store.setCurrent("");chats=store.list();
     }
     function clear(){newChat();}
@@ -565,7 +569,7 @@ Item {
         if(busy)cancel();
         const saved=store.load(id);
         if(!saved){chats=store.list();return;}
-        messages=saved;working=[];response="";error="";note="";pendingRepair=null;pendingEdit=null;
+        messages=saved;working=[];response="";thinkingText="";error="";note="";pendingRepair=null;pendingEdit=null;
         chatId=id;store.setCurrent(id);
         const meta=chats.find(c=>c.id===id);
         if(meta)resumeWith(meta.server||"ollama",meta.model||"");
@@ -628,7 +632,7 @@ Item {
         if(busy || repairing || capturing || applyingEdit || !clean)return;
         if(!model)model=pickModel();
         if(!model){error=noModelText();refresh();return;}
-        error="";note="";response="";busy=true;status="Yerel model yanıtlıyor…";pendingRepair=null;pendingEdit=null;toolCount=0;retries=0;turnNoThink=false;generation++;
+        error="";note="";response="";thinkingText="";busy=true;status="Yerel model yanıtlıyor…";pendingRepair=null;pendingEdit=null;toolCount=0;retries=0;turnNoThink=false;generation++;
         const userMessage={role:"user",content:clean};
         const shot=attachment;
         if(shot){
@@ -707,7 +711,7 @@ Item {
                         const data=JSON.parse(chunk);if(data.error){streamError=explain(200,JSON.stringify({error:data.error}));continue;}
                         if(data.message){
                             content+=data.message.content||"";
-                            if(data.message.thinking && !content)status="Model düşünüyor…";
+                            if(data.message.thinking){thinkingText+=data.message.thinking;if(!content)status="Model düşünüyor…";}
                             for(const call of data.message.tool_calls||[])incoming.push(call);
                             response=content;
                         }
@@ -752,10 +756,11 @@ Item {
             if(m.tool_call_id)item.tool_call_id=m.tool_call_id;
             return item;
         });
-        const payload={model:name,messages:[{role:"system",content:system}].concat(outgoing),stream:true,keep_alive:keepAlive,options:{num_predict:(turnFiles||turnAutonomous)?1400:replyTokens,num_ctx:contextTokens,temperature:0.3}};
+        const thinkOn=thinkingMode===true && modelThinks && !turnNoThink;
+        const payload={model:name,messages:[{role:"system",content:system}].concat(outgoing),stream:true,keep_alive:keepAlive,options:{num_predict:thinkOn?Math.max(2400,(turnFiles||turnAutonomous)?1400:replyTokens):((turnFiles||turnAutonomous)?1400:replyTokens),num_ctx:contextTokens,temperature:0.3}};
         const offered=(turnTools?tools:[]).concat(turnFiles?fileTools:[]).concat(turnAutonomous?execTools:[]);
         if(offered.length && toolCount<maxTools)payload.tools=offered;
-        if(modelThinks && !turnNoThink)payload.think=false;
+        if(modelThinks && !turnNoThink)payload.think=thinkOn;
         // Up to 5 minutes for the first byte (cold load + prompt), then 2 minutes between chunks.
         timeout.interval=300000;timeout.restart();xhr.send(JSON.stringify(payload));
     }
@@ -794,7 +799,8 @@ Item {
         if(!choice)return;
         const part=whole?choice.message||{}:choice.delta||{};
         if(typeof part.content==="string")state.content+=part.content;
-        if((part.reasoning_content || part.reasoning) && !state.content)state.thought=true;
+        const r=part.reasoning_content || part.reasoning || "";
+        if(r){state.thought=true;state.thinking=(state.thinking||"")+r;}
         for(const call of part.tool_calls||[]){
             const i=typeof call.index==="number"?call.index:whole?state.calls.length:0;
             const slot=state.calls[i]||(state.calls[i]={id:"",name:"",args:""});
@@ -813,12 +819,16 @@ Item {
         waitingFirst=true;waitStarted=Date.now();loadingModel=true;status=waitText();
         const system=basePrompt+(turnTools?"\n\n"+networkPrompt:"")+(turnFiles?"\n\n"+filePrompt:"")+(turnAutonomous?"\n\n"+autonomousPrompt:"");
         const offered=(turnTools?tools:[]).concat(turnFiles?fileTools:[]).concat(turnAutonomous?execTools:[]);
-        const payload={model:name,messages:openaiMessages(system),stream:true,max_tokens:(turnFiles||turnAutonomous)?1400:replyTokens,temperature:0.3};
+        const thinkOn=thinkingMode===true && modelThinks && !rejected[key+"/think"];
+        const payload={model:name,messages:openaiMessages(system),stream:true,max_tokens:thinkOn?Math.max(2400,(turnFiles||turnAutonomous)?1400:replyTokens):((turnFiles||turnAutonomous)?1400:replyTokens),temperature:0.3};
         const withTools=offered.length>0 && toolCount<maxTools;
         if(withTools)payload.tools=offered;
-        // Thinking models: ask for no reasoning (Ollama /v1 reasoning_effort, llama.cpp/Jan chat_template_kwargs).
-        const noThink=modelThinks && !rejected[key+"/think"];
-        if(noThink){payload.reasoning_effort="none";payload.chat_template_kwargs={enable_thinking:false};}
+        // Thinking models: toggle reasoning explicitly when supported (Ollama /v1 reasoning_effort, llama.cpp/Jan chat_template_kwargs).
+        const noThink=!thinkingMode && modelThinks && !rejected[key+"/think"];
+        if(modelThinks && !rejected[key+"/think"]){
+            if(thinkingMode){payload.chat_template_kwargs={enable_thinking:true};}
+            else{payload.reasoning_effort="none";payload.chat_template_kwargs={enable_thinking:false};}
+        }
         xhr.open("POST",serverUrl(sid)+"/v1/chat/completions");xhr.setRequestHeader("Content-Type","application/json");
         if(sid==="jan" && janKey)xhr.setRequestHeader("Authorization","Bearer "+janKey);
         xhr.onreadystatechange=function(){
@@ -844,6 +854,7 @@ Item {
                         const chunk=JSON.parse(data);
                         if(chunk.error){streamError=explainOpenAI(500,JSON.stringify({error:chunk.error}));continue;}
                         openaiTake((chunk.choices||[])[0],st,false);
+                        if(st.thinking)thinkingText=st.thinking;
                         if(st.thought && !st.content)status="Model düşünüyor…";
                         response=st.content;
                     }catch(e){streamError="Yerel model yanıtı okunamadı.";}

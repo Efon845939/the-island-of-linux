@@ -2496,6 +2496,7 @@ PlasmoidItem {
         id: assistantBackend; activeTab: root.activeTab
         fileRoots: String(root.setting("assistantFolders","")).split("\n").map(line => line.trim()).filter(line => line)
         autonomousMode: root.setting("assistantAutonomous",false)
+        thinkingMode: root.setting("assistantThinking",false)
         model: root.setting("assistantModel","qwen3.5:9b")
         configuredServer: String(root.setting("assistantServer","ollama") || "ollama")
         savedModels: root.parseModels(root.setting("assistantServerModels",""))
@@ -2523,6 +2524,9 @@ PlasmoidItem {
                 const defaults = defaultAssistantFolders();
                 if (defaults.length) root.setSetting("assistantFolders", defaults.join("\n"));
             }
+        }
+        onThinkingToggled: function(enabled) {
+            root.setSetting("assistantThinking", enabled === true);
         }
         onModelChanged: if(model && serverId==="ollama")Plasmoid.configuration.assistantModel=model
         onServerPicked: function(server, model) {
