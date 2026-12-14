@@ -2072,7 +2072,7 @@ def browser_tool(identifier: str) -> dict[str, Any]:
         except OSError:
             return {'items': [], 'running': False}
     if not BROWSER_SOCK.exists() and cmd in ('open', 'show'):
-        initial = str(arguments.get('url') or 'https://duckduckgo.com')
+        initial = str(arguments.get('url') or 'https://www.google.com')
         subprocess.Popen(
             [sys.executable, str(BROWSER_SCRIPT), initial],
             stdin=subprocess.DEVNULL,

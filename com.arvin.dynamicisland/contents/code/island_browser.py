@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Built-in QtWebEngine browser for Dynamic Island, controllable by both user and AI."""
+"""Offscreen QtWebEngine browser for Dynamic Island: renders frames for inline island pane & accepts user+AI input."""
 from __future__ import annotations
 
 import json
@@ -9,24 +9,22 @@ import queue
 import socket
 import sys
 import threading
+import time
 import urllib.parse
 
-from PySide6.QtCore import QTimer, QUrl, Qt
-from PySide6.QtGui import QColor
+os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
+
+from PySide6.QtCore import QEvent, QPointF, QTimer, QUrl, Qt
+from PySide6.QtGui import QColor, QKeyEvent, QMouseEvent
 from PySide6.QtWebEngineCore import QWebEngineProfile, QWebEngineSettings
 from PySide6.QtWebEngineWidgets import QWebEngineView
-from PySide6.QtWidgets import (
-    QApplication,
-    QHBoxLayout,
-    QLineEdit,
-    QMainWindow,
-    QPushButton,
-    QVBoxLayout,
-    QWidget,
-)
+from PySide6.QtWidgets import QApplication
 
 SOCK_PATH = Path.home() / ".cache" / "efon-island-browser.sock"
+FRAME_PATH = Path.home() / ".cache" / "efon-island-browser-frame.jpg"
+FRAME_TMP = Path.home() / ".cache" / "efon-island-browser-frame.tmp.jpg"
 PROFILE_DIR = Path.home() / ".cache" / "efon-island-browser"
+DEFAULT_HOME = "https://www.google.com"
 
 EXTRACT_JS = r"""
 (() => {
@@ -65,75 +63,50 @@ EXTRACT_JS = r"""
 def normalize_url(raw: str) -> str:
     s = str(raw or "").strip()
     if not s:
-        return "https://duckduckgo.com"
+        return DEFAULT_HOME
     if "://" in s:
         return s
     if " " not in s and "." in s:
         return "https://" + s
-    return "https://duckduckgo.com/?q=" + urllib.parse.quote_plus(s)
+    return "https://www.google.com/search?q=" + urllib.parse.quote_plus(s)
 
 
-class IslandBrowserWindow(QMainWindow):
-    def __init__(self, initial_url: str = "https://duckduckgo.com") -> None:
-        super().__init__()
-        self.setWindowTitle("Dynamic Island Browser")
-        self.resize(980, 680)
-        self.setStyleSheet(
-            "QMainWindow { background: #121216; color: #f2f2f5; }"
-            "QLineEdit { background: #1c1c22; color: #f2f2f5; border: 1px solid #30303a; border-radius: 8px; padding: 6px 10px; font-size: 13px; }"
-            "QLineEdit:focus { border-color: #d6b15e; }"
-            "QPushButton { background: #1c1c22; color: #d7d7df; border: 1px solid #30303a; border-radius: 8px; padding: 5px 10px; font-size: 13px; }"
-            "QPushButton:hover { background: #282832; border-color: #d6b15e; }"
-        )
-
+class IslandBrowserEngine:
+    def __init__(self, initial_url: str = DEFAULT_HOME) -> None:
         PROFILE_DIR.mkdir(parents=True, exist_ok=True)
-        self.profile = QWebEngineProfile("IslandBrowser", self)
+        self.profile = QWebEngineProfile("IslandBrowser")
         self.profile.setPersistentStoragePath(str(PROFILE_DIR))
         self.profile.setCachePath(str(PROFILE_DIR / "cache"))
 
-        self.view = QWebEngineView(self)
+        self.view = QWebEngineView()
+        self.view.resize(760, 560)
         self.view.page().setBackgroundColor(QColor("#121216"))
         s = self.view.settings()
         s.setAttribute(QWebEngineSettings.JavascriptEnabled, True)
         s.setAttribute(QWebEngineSettings.LocalStorageEnabled, True)
-
-        self.back_btn = QPushButton("◀")
-        self.fwd_btn = QPushButton("▶")
-        self.reload_btn = QPushButton("↻")
-        self.url_bar = QLineEdit()
-        self.url_bar.setPlaceholderText("URL yaz veya ara…")
-
-        self.back_btn.clicked.connect(self.view.back)
-        self.fwd_btn.clicked.connect(self.view.forward)
-        self.reload_btn.clicked.connect(self.view.reload)
-        self.url_bar.returnPressed.connect(lambda: self.navigate(self.url_bar.text()))
-
-        self.view.urlChanged.connect(lambda u: self.url_bar.setText(u.toString()))
-        self.view.titleChanged.connect(
-            lambda t: self.setWindowTitle((t + " — Island Browser") if t else "Dynamic Island Browser")
-        )
-
-        bar = QHBoxLayout()
-        bar.setContentsMargins(8, 8, 8, 4)
-        bar.setSpacing(6)
-        bar.addWidget(self.back_btn)
-        bar.addWidget(self.fwd_btn)
-        bar.addWidget(self.reload_btn)
-        bar.addWidget(self.url_bar, 1)
-
-        root = QWidget(self)
-        lay = QVBoxLayout(root)
-        lay.setContentsMargins(0, 0, 0, 0)
-        lay.setSpacing(0)
-        lay.addLayout(bar)
-        lay.addWidget(self.view, 1)
-        self.setCentralWidget(root)
+        s.setAttribute(QWebEngineSettings.PlaybackRequiresUserGesture, False)
 
         self._load_waiters: list[tuple[threading.Event, dict]] = []
+        self._last_frame_at = 0.0
         self.view.loadFinished.connect(self._on_load_finished)
+        self.view.show()
         self.navigate(initial_url)
 
+    def grab_frame(self, force: bool = False) -> None:
+        now = time.monotonic()
+        if not force and (now - self._last_frame_at) < 0.09:
+            return
+        self._last_frame_at = now
+        try:
+            pm = self.view.grab()
+            if not pm.isNull():
+                pm.save(str(FRAME_TMP), "JPG", 82)
+                os.replace(FRAME_TMP, FRAME_PATH)
+        except Exception:
+            pass
+
     def _on_load_finished(self, ok: bool) -> None:
+        self.grab_frame(force=True)
         waiters = self._load_waiters[:]
         self._load_waiters.clear()
         for ev, res in waiters:
@@ -144,57 +117,105 @@ class IslandBrowserWindow(QMainWindow):
 
     def navigate(self, raw_url: str) -> None:
         url = normalize_url(raw_url)
-        self.url_bar.setText(url)
         self.view.setUrl(QUrl(url))
+        QTimer.singleShot(120, lambda: self.grab_frame(force=True))
+
+    def _target_widget(self):
+        return self.view.focusProxy() or self.view
 
     def handle_command(self, req: dict, done_cb) -> None:
         cmd = str(req.get("cmd") or "").strip().lower()
-        if cmd == "ping" or cmd == "status":
-            done_cb({"running": True, "url": self.view.url().toString(), "title": self.view.title()})
-            return
-        if cmd == "show":
-            self.show()
-            self.raise_()
-            self.activateWindow()
-            done_cb({"ok": True, "url": self.view.url().toString(), "title": self.view.title()})
+        if cmd in ("ping", "status", "show"):
+            self.grab_frame()
+            done_cb({
+                "running": True,
+                "ok": True,
+                "url": self.view.url().toString(),
+                "title": self.view.title(),
+                "frame": str(FRAME_PATH),
+            })
             return
         if cmd == "close":
             done_cb({"ok": True, "closed": True})
-            QTimer.singleShot(50, QApplication.quit)
+            QTimer.singleShot(40, QApplication.quit)
+            return
+        if cmd == "resize":
+            w = max(360, min(1400, int(req.get("width") or 760)))
+            h = max(280, min(1000, int(req.get("height") or 560)))
+            self.view.resize(w, h)
+            QTimer.singleShot(60, lambda: self.grab_frame(force=True))
+            done_cb({"ok": True, "width": w, "height": h})
             return
         if cmd == "back":
             self.view.back()
+            QTimer.singleShot(250, lambda: self.grab_frame(force=True))
             done_cb({"ok": True, "url": self.view.url().toString(), "title": self.view.title()})
             return
         if cmd == "forward":
             self.view.forward()
+            QTimer.singleShot(250, lambda: self.grab_frame(force=True))
             done_cb({"ok": True, "url": self.view.url().toString(), "title": self.view.title()})
             return
         if cmd == "reload":
             self.view.reload()
+            QTimer.singleShot(250, lambda: self.grab_frame(force=True))
+            done_cb({"ok": True, "url": self.view.url().toString(), "title": self.view.title()})
+            return
+        if cmd == "mouse_click":
+            nx = max(0.0, min(1.0, float(req.get("nx") or 0.5)))
+            ny = max(0.0, min(1.0, float(req.get("ny") or 0.5)))
+            px = nx * self.view.width()
+            py = ny * self.view.height()
+            w = self._target_widget()
+            pos = QPointF(px, py)
+            gpos = self.view.mapToGlobal(pos.toPoint())
+            press = QMouseEvent(QEvent.MouseButtonPress, pos, QPointF(gpos), Qt.LeftButton, Qt.LeftButton, Qt.NoModifier)
+            rel = QMouseEvent(QEvent.MouseButtonRelease, pos, QPointF(gpos), Qt.LeftButton, Qt.NoButton, Qt.NoModifier)
+            QApplication.sendEvent(w, press)
+            QApplication.sendEvent(w, rel)
+            QTimer.singleShot(140, lambda: self.grab_frame(force=True))
+            done_cb({"ok": True, "url": self.view.url().toString(), "title": self.view.title()})
+            return
+        if cmd == "wheel":
+            dy = float(req.get("dy") or 0.0)
+            step = -int(dy) if dy else 240
+            self.view.page().runJavaScript(f"window.scrollBy(0, {step});")
+            QTimer.singleShot(80, lambda: self.grab_frame(force=True))
+            done_cb({"ok": True})
+            return
+        if cmd == "key":
+            text = str(req.get("text") or "")
+            key = int(req.get("key") or 0)
+            w = self._target_widget()
+            ev_p = QKeyEvent(QEvent.KeyPress, key, Qt.NoModifier, text)
+            ev_r = QKeyEvent(QEvent.KeyRelease, key, Qt.NoModifier, text)
+            QApplication.sendEvent(w, ev_p)
+            QApplication.sendEvent(w, ev_r)
+            QTimer.singleShot(100, lambda: self.grab_frame(force=True))
             done_cb({"ok": True, "url": self.view.url().toString(), "title": self.view.title()})
             return
         if cmd == "open":
-            url = normalize_url(str(req.get("url") or ""))
-            self.show()
-            self.raise_()
+            url = normalize_url(str(req.get("url") or DEFAULT_HOME))
             self.navigate(url)
-            # Wait briefly for loadFinished so AI immediately gets title/url, max 3.5s.
             ev = threading.Event()
             res: dict = {}
             self._load_waiters.append((ev, res))
 
             def finish_open():
+                self.grab_frame(force=True)
                 if not ev.is_set():
                     ev.set()
-                    done_cb({"ok": True, "url": self.view.url().toString(), "title": self.view.title(), "loading": True})
+                    done_cb({"ok": True, "url": self.view.url().toString(), "title": self.view.title(), "loading": True, "frame": str(FRAME_PATH)})
                 else:
-                    done_cb({"ok": True, **res})
+                    done_cb({"ok": True, "frame": str(FRAME_PATH), **res})
 
             QTimer.singleShot(3500, finish_open)
             return
         if cmd == "read":
-            self.view.page().runJavaScript(EXTRACT_JS, lambda data: done_cb(data or {"url": self.view.url().toString(), "title": self.view.title(), "text": "", "elements": []}))
+            def _on_read(data):
+                self.grab_frame()
+                done_cb(data or {"url": self.view.url().toString(), "title": self.view.title(), "text": "", "elements": []})
+            self.view.page().runJavaScript(EXTRACT_JS, _on_read)
             return
         if cmd == "click":
             target = json.dumps(str(req.get("target") or ""))
@@ -218,7 +239,10 @@ class IslandBrowserWindow(QMainWindow):
               return {{ok: true, clicked: (el.innerText || el.getAttribute('aria-label') || q).trim().slice(0, 80)}};
             }})()
             """
-            self.view.page().runJavaScript(js, lambda data: done_cb(data or {"ok": False, "error": "JS failed"}))
+            def _on_click(data):
+                QTimer.singleShot(250, lambda: self.grab_frame(force=True))
+                done_cb(data or {"ok": False, "error": "JS failed"})
+            self.view.page().runJavaScript(js, _on_click)
             return
         if cmd == "type":
             sel = json.dumps(str(req.get("selector") or ""))
@@ -260,7 +284,10 @@ class IslandBrowserWindow(QMainWindow):
               return {{ok: true, typed: val.length, submitted: {submit}}};
             }})()
             """
-            self.view.page().runJavaScript(js, lambda data: done_cb(data or {"ok": False, "error": "JS failed"}))
+            def _on_type(data):
+                QTimer.singleShot(250, lambda: self.grab_frame(force=True))
+                done_cb(data or {"ok": False, "error": "JS failed"})
+            self.view.page().runJavaScript(js, _on_type)
             return
         if cmd == "scroll":
             d = str(req.get("direction") or "down").lower()
@@ -272,17 +299,23 @@ class IslandBrowserWindow(QMainWindow):
                 js = "window.scrollBy(0, -Math.round(window.innerHeight * 0.75)); ({ok: true, y: window.scrollY})"
             else:
                 js = "window.scrollBy(0, Math.round(window.innerHeight * 0.75)); ({ok: true, y: window.scrollY})"
-            self.view.page().runJavaScript(js, lambda data: done_cb(data or {"ok": True}))
+            def _on_scroll(data):
+                QTimer.singleShot(100, lambda: self.grab_frame(force=True))
+                done_cb(data or {"ok": True})
+            self.view.page().runJavaScript(js, _on_scroll)
             return
         done_cb({"ok": False, "error": f"Unknown command: {cmd}"})
 
 
 def main() -> int:
-    initial_url = sys.argv[1] if len(sys.argv) > 1 and sys.argv[1] else "https://duckduckgo.com"
+    initial_url = sys.argv[1] if len(sys.argv) > 1 and sys.argv[1] else DEFAULT_HOME
     app = QApplication(sys.argv)
     app.setApplicationName("DynamicIslandBrowser")
-    win = IslandBrowserWindow(initial_url)
-    win.show()
+    engine = IslandBrowserEngine(initial_url)
+
+    frame_timer = QTimer()
+    frame_timer.timeout.connect(engine.grab_frame)
+    frame_timer.start(140)
 
     cmd_queue: queue.Queue[tuple[dict, threading.Event, dict]] = queue.Queue()
 
@@ -294,7 +327,7 @@ def main() -> int:
                 _h["res"] = res
                 _ev.set()
 
-            win.handle_command(req, _done)
+            engine.handle_command(req, _done)
 
     timer = QTimer()
     timer.timeout.connect(pump_queue)
@@ -347,11 +380,12 @@ def main() -> int:
             srv.close()
         except OSError:
             pass
-        try:
-            if SOCK_PATH.exists():
-                SOCK_PATH.unlink()
-        except OSError:
-            pass
+        for p in (SOCK_PATH, FRAME_PATH, FRAME_TMP):
+            try:
+                if p.exists():
+                    p.unlink()
+            except OSError:
+                pass
 
 
 if __name__ == "__main__":

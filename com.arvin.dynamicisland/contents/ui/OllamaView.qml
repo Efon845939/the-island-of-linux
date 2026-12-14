@@ -229,7 +229,7 @@ RowLayout {
         }
         C.ComboBox {
             id:modelBox
-            Layout.fillWidth:true;implicitHeight:32
+            Layout.fillWidth:true;Layout.minimumWidth:140;implicitHeight:32
             model:assistant.models
             currentIndex:assistant.models.indexOf(assistant.model)
             enabled:!assistant.busy && !assistant.repairing
@@ -275,6 +275,11 @@ RowLayout {
                 background:Rectangle {radius:Style.radiusField;color:chat.panel;border.width:1;border.color:chat.edge}
             }
         }
+        IconTap {text:I18n.t(rootItem, "ai.refresh");iconName:"reset";active:!!assistant.detecting;reducedMotion:rootItem.reduceMotion;enabled:!assistant.busy;onClicked:assistant.refresh()}
+    }
+
+    RowLayout {
+        Layout.fillWidth:true;spacing:6;visible:!chat.historyOpen
         C.AbstractButton {
             id:thinkBtn
             objectName:"assistantThinkingToggle"
@@ -343,7 +348,7 @@ RowLayout {
                 font.pixelSize:chat.fs(11);font.weight:autoBtn.on?Font.DemiBold:Font.Medium
             }
         }
-        IconTap {text:I18n.t(rootItem, "ai.refresh");iconName:"reset";active:!!assistant.detecting;reducedMotion:rootItem.reduceMotion;enabled:!assistant.busy;onClicked:assistant.refresh()}
+        Item { Layout.fillWidth:true }
     }
 
     // Plain Flickable: no scrollbar and no style frame line. Wheel and touchpad still scroll.
@@ -391,7 +396,7 @@ RowLayout {
                     Text {
                         id:reply
                         visible:!turn.mine;width:turn.width
-                        text:turn.mine?"":turn.modelData.content;textFormat:Text.PlainText;wrapMode:Text.Wrap
+                        text:turn.mine?"":chat.cleanReply(turn.modelData.content);textFormat:Text.PlainText;wrapMode:Text.Wrap
                         color:chat.ink;font.pixelSize:chat.fs(13);lineHeight:1.2
                     }
                 }
@@ -437,7 +442,7 @@ RowLayout {
             }
             Text {
                 visible:assistant.busy || !chat.conversation.length;width:parent.width
-                text:assistant.response||(assistant.busy?assistant.status:"Bir şey sor. Yanıtlar bu bilgisayarda üretilir; ekranını göstermek için ekran düğmesini kullan.")
+                text:chat.cleanReply(assistant.response)||(assistant.busy?assistant.status:"Bir şey sor. Yanıtlar bu bilgisayarda üretilir; ekranını göstermek için ekran düğmesini kullan.")
                 textFormat:Text.PlainText;wrapMode:Text.Wrap
                 color:assistant.response?chat.ink:chat.muted;font.pixelSize:chat.fs(13);lineHeight:1.2
             }
@@ -736,6 +741,105 @@ RowLayout {
             }
         }
     }
+
+    Rectangle {
+        visible:!!assistant.browserOpen
+        Layout.preferredWidth:1;Layout.fillHeight:true
+        color:chat.edge
+    }
+
+    // Embedded Google/WebEngine browser side-by-side beside the Local AI chat (0 MB idle RAM when closed).
+    Rectangle {
+        id:inlineBrowserPane
+        objectName:"aiInlineBrowserPane"
+        visible:!!assistant.browserOpen
+        Layout.preferredWidth:Math.max(320,Math.round(chat.width*0.46))
+        Layout.fillHeight:true
+        radius:Style.radiusCard
+        color:"#121216"
+        border.width:1;border.color:browserUrlInput.activeFocus?chat.gold:chat.edge
+        property int frameTick:0
+
+        Timer {
+            interval:150;repeat:true;running:!!assistant.browserOpen && chat.visible
+            onTriggered:inlineBrowserPane.frameTick++
+        }
+
+        ColumnLayout {
+            anchors.fill:parent;anchors.margins:8;spacing:6
+            RowLayout {
+                Layout.fillWidth:true;spacing:4
+                IconTap {
+                    implicitWidth:24;implicitHeight:24;text:"Geri";iconName:"go-previous";reducedMotion:rootItem.reduceMotion
+                    onClicked:assistant.browserNav("back")
+                }
+                IconTap {
+                    implicitWidth:24;implicitHeight:24;text:"İleri";iconName:"go-previous";iconRotation:180;reducedMotion:rootItem.reduceMotion
+                    onClicked:assistant.browserNav("forward")
+                }
+                IconTap {
+                    implicitWidth:24;implicitHeight:24;text:"Yenile";iconName:"reset";reducedMotion:rootItem.reduceMotion
+                    onClicked:assistant.browserNav("reload")
+                }
+                Rectangle {
+                    Layout.fillWidth:true;Layout.preferredHeight:28;radius:Style.radiusField
+                    color:"#1c1c22";border.width:1;border.color:browserUrlInput.activeFocus?chat.gold:chat.edge
+                    C.TextField {
+                        id:browserUrlInput
+                        anchors.fill:parent;anchors.leftMargin:8;anchors.rightMargin:8
+                        text:String(assistant.browserUrl || "https://www.google.com")
+                        placeholderText:"Google'da ara veya URL yaz…";placeholderTextColor:chat.muted
+                        color:chat.ink;font.pixelSize:chat.fs(11);background:Item{}
+                        selectByMouse:true
+                        onAccepted:assistant.openBrowser(browserUrlInput.text)
+                    }
+                }
+                IconTap {
+                    objectName:"aiInlineBrowserCloseBtn"
+                    implicitWidth:24;implicitHeight:24
+                    text:I18n.t(rootItem,"common.close");iconName:"close";reducedMotion:rootItem.reduceMotion
+                    onClicked:assistant.closeBrowser()
+                }
+            }
+
+            Rectangle {
+                Layout.fillWidth:true;Layout.fillHeight:true
+                radius:Style.radiusField;color:"#0d0d11";clip:true
+                border.width:1;border.color:browserViewport.activeFocus?chat.gold:chat.edge
+
+                Image {
+                    id:browserViewport
+                    anchors.fill:parent;anchors.margins:2
+                    fillMode:Image.PreserveAspectFit
+                    cache:false;asynchronous:false
+                    focus:true
+                    source:(assistant.browserOpen && assistant.browserFramePath)?("file://"+assistant.browserFramePath+"?t="+inlineBrowserPane.frameTick):""
+
+                    MouseArea {
+                        anchors.fill:parent
+                        acceptedButtons:Qt.LeftButton
+                        onClicked:function(mouse){
+                            browserViewport.forceActiveFocus();
+                            if(width>0 && height>0){
+                                assistant.browserMouseClick(mouse.x/width, mouse.y/height);
+                            }
+                        }
+                    }
+                    WheelHandler {
+                        onWheel:function(event){
+                            assistant.browserWheel(event.angleDelta.y);
+                        }
+                    }
+                    Keys.onPressed:function(event){
+                        if(event.key===Qt.Key_Return || event.key===Qt.Key_Enter || event.key===Qt.Key_Backspace || event.key===Qt.Key_Tab || event.key===Qt.Key_Escape || event.text){
+                            assistant.browserKey(event.text||"", event.key);
+                            event.accepted=true;
+                        }
+                    }
+                }
+            }
+        }
+    }
     // Card text: invisible, direction and line-separator characters written out as \uXXXX (the helper already
     // refuses most of them; this is the second line of defence for the path, the reason and the diff).
     function shown(text){
@@ -743,6 +847,11 @@ RowLayout {
             if(c.length===2){const code=(c.charCodeAt(0)-0xd800)*0x400+(c.charCodeAt(1)-0xdc00)+0x10000;return (code>=0xe0000 && code<0xe1000) || code>=0xf0000?"\\u{"+code.toString(16)+"}":c;}
             return "\\u"+("000"+c.charCodeAt(0).toString(16)).slice(-4);
         });
+    }
+    function cleanReply(raw){
+        let s=String(raw===undefined||raw===null?"":raw);
+        s=s.replace(/\*\*([^*]+)\*\*/g,"$1").replace(/__([^_]+)__/g,"$1").replace(/^#{1,4}\s+/gm,"");
+        return s;
     }
     function submit(){if(!entry.text.trim() || assistant.busy)return;chat.historyOpen=false;chat.armedChat="";assistant.send(entry.text);entry.clear();}
 }
