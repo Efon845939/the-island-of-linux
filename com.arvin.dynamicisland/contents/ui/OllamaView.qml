@@ -753,7 +753,7 @@ RowLayout {
         id:inlineBrowserPane
         objectName:"aiInlineBrowserPane"
         visible:!!assistant.browserOpen
-        Layout.preferredWidth:Math.min(410,Math.max(320,Math.round(chat.width*0.48)))
+        Layout.preferredWidth:Math.min(620,Math.max(440,Math.round(chat.width*0.56)))
         Layout.fillHeight:true
         clip:true
         radius:Style.radiusCard
@@ -762,8 +762,19 @@ RowLayout {
         property int frameTick:0
 
         Timer {
-            interval:150;repeat:true;running:!!assistant.browserOpen && chat.visible
+            interval:100;repeat:true;running:!!assistant.browserOpen && chat.visible
             onTriggered:inlineBrowserPane.frameTick++
+        }
+        Connections {
+            target:chat.assistant
+            function onBrowserUpdated(){inlineBrowserPane.frameTick++;}
+            function onBrowserOpenChanged(){if(assistant.browserOpen)browserResizeTimer.restart();}
+        }
+        Timer {
+            id:browserResizeTimer;interval:180;repeat:false
+            onTriggered:if(assistant.browserOpen && typeof assistant.resizeBrowser==="function" && browserViewport.width>100 && browserViewport.height>100){
+                assistant.resizeBrowser(browserViewport.width*1.35, browserViewport.height*1.35);
+            }
         }
 
         ColumnLayout {
@@ -814,6 +825,8 @@ RowLayout {
                     fillMode:Image.PreserveAspectFit
                     cache:false;asynchronous:false
                     focus:true
+                    onWidthChanged:if(assistant.browserOpen)browserResizeTimer.restart()
+                    onHeightChanged:if(assistant.browserOpen)browserResizeTimer.restart()
                     source:(assistant.browserOpen && assistant.browserFramePath)?("file://"+assistant.browserFramePath+"?t="+inlineBrowserPane.frameTick):""
 
                     MouseArea {

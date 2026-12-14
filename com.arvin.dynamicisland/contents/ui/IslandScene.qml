@@ -39,7 +39,9 @@ Item {
     readonly property real ccSideExtra: 0
     readonly property real expandedWidth: indicatorOnly ? 320
         : alertOnly ? (alertWebPreview ? (gameAlertMode ? 404 : 480) : compactGameAlert ? 208 : (gameAlertMode ? 320 : (alertExpanded ? 460 : 370)))
-        : (rootItem.activeTab === 5 && (rootItem.assistantTerminalOpen === true || (rootItem.assistant && rootItem.assistant.browserOpen === true)))
+        : (rootItem.activeTab === 5 && rootItem.assistant && rootItem.assistant.browserOpen === true)
+            ? Math.min(Math.max(rootItem.expandedWidth + 560, 1080), Math.max(rootItem.expandedWidth, (rootItem.screenWidth || 1920) - 40))
+        : (rootItem.activeTab === 5 && rootItem.assistantTerminalOpen === true)
             ? Math.min(Math.max(rootItem.expandedWidth + 360, 880), Math.max(rootItem.expandedWidth, (rootItem.screenWidth || 1920) - 48))
             : rootItem.expandedWidth
     readonly property real reveal: phase
@@ -56,7 +58,7 @@ Item {
     readonly property int tallestPage: 594 + Math.max(0, openHeightExtra)
     // Added to every page's height in the opened island (settings: "Açık ada yüksekliği").
     readonly property int openHeightExtra: Math.max(-30, Math.min(200, Number(rootItem.setting("openHeightExtra",0)) || 0))
-    function reserveForIsland() { reserveWidth = Math.max(960, rootItem.expandedWidth + 420); reserveHeight = Math.max(660, gameHeight, homeHeight + 240, notifHeight, weatherHeight) + 212 + Math.max(pillInset, openInset); }
+    function reserveForIsland() { reserveWidth = Math.max(1160, rootItem.expandedWidth + 600); reserveHeight = Math.max(660, gameHeight, homeHeight + 240, notifHeight, weatherHeight) + 212 + Math.max(pillInset, openInset); }
     function reserveForAlert() {
         const gameSide = !!rootItem && rootItem.gameContextActive === true && Number(rootItem.gestureStage || 0) < 2;
         const outW = (rootItem && rootItem.contextState && rootItem.contextState.outputValid && rootItem.contextState.outputRect.width > 0)
