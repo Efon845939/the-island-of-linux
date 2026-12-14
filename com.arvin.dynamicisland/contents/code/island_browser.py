@@ -98,7 +98,9 @@ class IslandBrowserEngine:
         s.setAttribute(QWebEngineSettings.PlaybackRequiresUserGesture, False)
 
         self._load_waiters: list[tuple[threading.Event, dict]] = []
+        self._loading = False
         self._last_frame_at = 0.0
+        self.view.loadStarted.connect(lambda: setattr(self, "_loading", True))
         self.view.loadFinished.connect(self._on_load_finished)
         self.view.show()
         self.navigate(initial_url)
@@ -134,6 +136,7 @@ class IslandBrowserEngine:
         self.view.page().runJavaScript(script, _handle)
 
     def _on_load_finished(self, ok: bool) -> None:
+        self._loading = False
         self.grab_frame(force=True)
         waiters = self._load_waiters[:]
         self._load_waiters.clear()
@@ -225,29 +228,46 @@ class IslandBrowserEngine:
         if cmd == "open":
             url = normalize_url(str(req.get("url") or DEFAULT_HOME))
             self.navigate(url)
-            ev = threading.Event()
-            res: dict = {}
-            self._load_waiters.append((ev, res))
+            finished = [False]
 
-            def finish_open():
+            def finish_open(loaded: bool | None = None):
+                if finished[0]:
+                    return
+                finished[0] = True
                 self.grab_frame(force=True)
-                if not ev.is_set():
-                    ev.set()
-                    done_cb({"ok": True, "url": self.view.url().toString(), "title": self.view.title(), "loading": True, "frame": str(FRAME_PATH)})
+                out = {
+                    "ok": True,
+                    "url": self.view.url().toString(),
+                    "title": self.view.title(),
+                    "frame": str(FRAME_PATH),
+                }
+                if loaded is None:
+                    out["loading"] = True
                 else:
-                    done_cb({"ok": True, "frame": str(FRAME_PATH), **res})
+                    out["loaded"] = bool(loaded)
+                done_cb(out)
 
-            QTimer.singleShot(3500, finish_open)
+            class _Waiter:
+                def set(self):
+                    finish_open(True)
+
+            self._load_waiters.append((_Waiter(), {}))
+            QTimer.singleShot(3500, lambda: finish_open(None))
             return
         if cmd == "read":
-            def _on_read(data):
-                self.grab_frame()
-                done_cb(data)
-            self._run_js(
-                EXTRACT_JS,
-                _on_read,
-                fallback={"url": self.view.url().toString(), "title": self.view.title(), "text": "", "elements": []},
-            )
+            def _do_read():
+                def _on_read(data):
+                    self.grab_frame()
+                    done_cb(data)
+                self._run_js(
+                    EXTRACT_JS,
+                    _on_read,
+                    fallback={"url": self.view.url().toString(), "title": self.view.title(), "text": "", "elements": []},
+                )
+            if self._loading:
+                QTimer.singleShot(1200, _do_read)
+            else:
+                _do_read()
             return
         if cmd == "click":
             target = json.dumps(str(req.get("target") or ""))

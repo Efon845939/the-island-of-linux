@@ -2063,7 +2063,7 @@ def _launch_browser(initial_url: str) -> dict[str, Any]:
         try: BROWSER_SOCK.unlink()
         except OSError: pass
     subprocess.Popen(
-        [sys.executable, str(BROWSER_SCRIPT), initial_url],
+        [sys.executable, str(BROWSER_SCRIPT), 'about:blank'],
         stdin=subprocess.DEVNULL,
         stdout=subprocess.DEVNULL,
         stderr=subprocess.DEVNULL,
@@ -2075,7 +2075,8 @@ def _launch_browser(initial_url: str) -> dict[str, Any]:
             try:
                 res = _send_browser_cmd({'cmd': 'ping'}, timeout=1.5)
                 if res.get('running'):
-                    return {'items': [], 'ok': True, **res}
+                    loaded = _send_browser_cmd({'cmd': 'open', 'url': initial_url}, timeout=10.0)
+                    return {'items': [], 'ok': True, **loaded}
             except OSError:
                 pass
         time.sleep(0.15)
