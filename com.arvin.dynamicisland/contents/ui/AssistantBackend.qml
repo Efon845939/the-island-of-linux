@@ -776,22 +776,23 @@ Item {
         busy=false;status="";waitingFirst=false;loadingModel=false;retryHint="";retryAsst="";error=text;
         persist();
     }
-    // Fallback parser ONLY for web/browser calls emitted as plain text (e.g. `browser_open(url="youtube")`) by small models.
+    // Fallback parser ONLY for web/browser calls emitted as text (e.g. `browser_open(url="youtube")` or Gemma4 `browser_open{url:<|"|>youtube<|"|>}`) by small models.
     function parseTextToolCalls(rawText,offeredTools){
         if(!turnWeb || !rawText)return [];
         const allowed={};
         for(const t of offeredTools||[]){const n=t&&t["function"]&&t["function"].name;if(n && /^(web_|browser_)/.test(n))allowed[n]=true;}
         const primaryParam={browser_open:"url",web_fetch:"url",web_search:"query",browser_click:"target",browser_type:"text",browser_scroll:"direction"};
+        const normalized=String(rawText).replace(/<\|"\|>/g,'"').replace(/<\|tool_call>(?:call:)?/g,"").replace(/<tool_call\|>/g,"");
         const found=[];
-        const re=/`?(browser_(?:open|read|click|type|scroll|back)|web_(?:search|fetch))\s*\(([^)\n]*)\)`?/g;
+        const re=/`?(browser_(?:open|read|click|type|scroll|back)|web_(?:search|fetch))\s*(?:\(([^)\n]*)\)|\{([^}\n]*)\})`?/g;
         let m;let idx=0;
-        while((m=re.exec(String(rawText)))!==null){
+        while((m=re.exec(normalized))!==null){
             const fn=m[1];
             if(!allowed[fn])continue;
-            const rawArgs=String(m[2]||"").trim();
+            const rawArgs=String(m[2]!==undefined?m[2]:(m[3]||"")).trim();
             const args={};
             if(rawArgs){
-                const kvRe=/([a-zA-Z_][a-zA-Z0-9_]*)\s*=\s*(?:"([^"]*)"|'([^']*)'|(true|false|True|False|-?\d+(?:\.\d+)?))/g;
+                const kvRe=/([a-zA-Z_][a-zA-Z0-9_]*)\s*[:=]\s*(?:"([^"]*)"|'([^']*)'|(true|false|True|False|-?\d+(?:\.\d+)?))/g;
                 let km;let matchedKw=false;
                 while((km=kvRe.exec(rawArgs))!==null){
                     matchedKw=true;
@@ -876,7 +877,7 @@ Item {
                         return;
                     }
                     let reply=content.trim();
-                    if(turnWeb && toolCount===0 && retries<1 && /(?:\*\([^)]*(?:tarayıcı|yönlen|açıl|tıkla)|\b(?:browser_(?:open|read|click|type|scroll|back)|web_(?:search|fetch))\s*\(|\b(?:açıyorum|açılıyor|geçiyorum|geçiliyor|yönlendiriyorum|yönleniyor|aratıyorum|arıyorum|çalıştırmalıyım|kullanmalısın)\b)/i.test(reply)){
+                    if(turnWeb && toolCount===0 && retries<1 && /(?:\*\([^)]*(?:tarayıcı|yönlen|açıl|tıkla)|\b(?:browser_(?:open|read|click|type|scroll|back)|web_(?:search|fetch))\s*[\(\{]|\b(?:açıyorum|açılıyor|geçiyorum|geçiliyor|yönlendiriyorum|yönleniyor|aratıyorum|arıyorum|çalıştırmalıyım|kullanmalısın)\b)/i.test(reply)){
                         retries++;
                         retryAsst=reply;
                         retryHint="Sadece düz metin yazdın, hiçbir araç çalışmadı! Düz metin yazma; yalnızca tool_call olarak ilgili tarayıcı aracını çağır.";
