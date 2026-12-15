@@ -742,10 +742,37 @@ RowLayout {
         }
     }
 
-    Rectangle {
+    // Draggable divider to resize/scale the inline browser pane smoothly.
+    Item {
+        id:browserSplitter
         visible:!!assistant.browserOpen
-        Layout.preferredWidth:1;Layout.fillHeight:true
-        color:chat.edge
+        Layout.preferredWidth:8;Layout.fillHeight:true
+        Rectangle {
+            anchors.horizontalCenter:parent.horizontalCenter
+            anchors.verticalCenter:parent.verticalCenter
+            width:splitterMouse.containsMouse || splitterMouse.pressed?3:1
+            height:splitterMouse.containsMouse || splitterMouse.pressed?48:parent.height
+            radius:1.5
+            color:splitterMouse.containsMouse || splitterMouse.pressed?chat.gold:chat.edge
+        }
+        MouseArea {
+            id:splitterMouse
+            anchors.fill:parent
+            hoverEnabled:true
+            cursorShape:Qt.SizeHorCursor
+            property real startX:0
+            property int startW:560
+            onPressed:function(mouse){
+                startX=mapToGlobal(mouse.x,mouse.y).x;
+                startW=inlineBrowserPane.paneWidth;
+            }
+            onPositionChanged:function(mouse){
+                if(!pressed)return;
+                const gx=mapToGlobal(mouse.x,mouse.y).x;
+                const nextW=Math.max(360,Math.min(880,Math.round(startW+(startX-gx))));
+                inlineBrowserPane.setPaneWidth(nextW);
+            }
+        }
     }
 
     // Embedded Google/WebEngine browser side-by-side beside the Local AI chat (0 MB idle RAM when closed).
@@ -753,27 +780,51 @@ RowLayout {
         id:inlineBrowserPane
         objectName:"aiInlineBrowserPane"
         visible:!!assistant.browserOpen
-        Layout.preferredWidth:Math.min(620,Math.max(440,Math.round(chat.width*0.56)))
+        property int _localPaneW:560
+        readonly property int paneWidth:(rootItem && typeof rootItem.setting==="function")?Math.max(360,Math.min(880,Number(rootItem.setting("assistantBrowserWidth",560))||560)):_localPaneW
+        function setPaneWidth(w){
+            const clamped=Math.max(360,Math.min(880,Math.round(w)));
+            _localPaneW=clamped;
+            if(rootItem && typeof rootItem.setSetting==="function")rootItem.setSetting("assistantBrowserWidth",clamped);
+        }
+        Layout.preferredWidth:paneWidth
         Layout.fillHeight:true
         clip:true
         radius:Style.radiusCard
         color:"#121216"
         border.width:1;border.color:browserUrlInput.activeFocus?chat.gold:chat.edge
         property int frameTick:0
+        property int activeBursts:0
+
+        function pulseRefresh(){activeBursts=14;frameTick++;}
 
         Timer {
-            interval:100;repeat:true;running:!!assistant.browserOpen && chat.visible
+            interval:90;repeat:true;running:!!assistant.browserOpen && chat.visible && (inlineBrowserPane.activeBursts>0 || !!assistant.browserLoading)
+            onTriggered:{
+                if(inlineBrowserPane.activeBursts>0)inlineBrowserPane.activeBursts--;
+                inlineBrowserPane.frameTick++;
+            }
+        }
+        Timer {
+            interval:480;repeat:true;running:!!assistant.browserOpen && chat.visible && inlineBrowserPane.activeBursts<=0 && !assistant.browserLoading
             onTriggered:inlineBrowserPane.frameTick++
         }
         Connections {
             target:chat.assistant
-            function onBrowserUpdated(){inlineBrowserPane.frameTick++;}
-            function onBrowserOpenChanged(){if(assistant.browserOpen)browserResizeTimer.restart();}
+            function onBrowserUpdated(){inlineBrowserPane.pulseRefresh();}
+            function onBrowserOpenChanged(){
+                if(assistant.browserOpen){
+                    inlineBrowserPane.pulseRefresh();
+                    browserResizeTimer.restart();
+                    if(typeof assistant.setBrowserZoom==="function")assistant.setBrowserZoom(Number(assistant.browserZoom||1.0));
+                }
+            }
         }
         Timer {
-            id:browserResizeTimer;interval:260;repeat:false
-            onTriggered:if(assistant.browserOpen && typeof assistant.resizeBrowser==="function" && browserViewport.width>=260 && browserViewport.height>=260){
-                assistant.resizeBrowser(browserViewport.width*1.35, browserViewport.height*1.35);
+            id:browserResizeTimer;interval:220;repeat:false
+            onTriggered:if(assistant.browserOpen && typeof assistant.resizeBrowser==="function" && browserViewport.width>=240 && browserViewport.height>=200){
+                assistant.resizeBrowser(browserViewport.width, browserViewport.height);
+                inlineBrowserPane.pulseRefresh();
             }
         }
 
@@ -783,15 +834,15 @@ RowLayout {
                 Layout.fillWidth:true;spacing:4
                 IconTap {
                     implicitWidth:24;implicitHeight:24;text:"Geri";iconName:"back";reducedMotion:rootItem.reduceMotion
-                    onClicked:assistant.browserNav("back")
+                    onClicked:{assistant.browserNav("back");inlineBrowserPane.pulseRefresh();}
                 }
                 IconTap {
                     implicitWidth:24;implicitHeight:24;text:"İleri";iconName:"back";iconRotation:180;reducedMotion:rootItem.reduceMotion
-                    onClicked:assistant.browserNav("forward")
+                    onClicked:{assistant.browserNav("forward");inlineBrowserPane.pulseRefresh();}
                 }
                 IconTap {
                     implicitWidth:24;implicitHeight:24;text:"Yenile";iconName:"reset";reducedMotion:rootItem.reduceMotion
-                    onClicked:assistant.browserNav("reload")
+                    onClicked:{assistant.browserNav("reload");inlineBrowserPane.pulseRefresh();}
                 }
                 Rectangle {
                     Layout.fillWidth:true;Layout.preferredHeight:28;radius:Style.radiusField;clip:true
@@ -803,8 +854,34 @@ RowLayout {
                         placeholderText:"Google'da ara veya URL yaz…";placeholderTextColor:chat.muted
                         color:chat.ink;font.pixelSize:chat.fs(11);background:Item{}
                         selectByMouse:true
-                        onAccepted:assistant.openBrowser(browserUrlInput.text)
+                        onAccepted:{assistant.openBrowser(browserUrlInput.text);inlineBrowserPane.pulseRefresh();}
                     }
+                }
+                // Page zoom controls (- / 100% / +)
+                C.AbstractButton {
+                    implicitWidth:22;implicitHeight:24;hoverEnabled:true;Accessible.name:"Sayfayı küçült"
+                    onClicked:if(typeof assistant.setBrowserZoom==="function"){assistant.setBrowserZoom((Number(assistant.browserZoom||1.0))-0.1);inlineBrowserPane.pulseRefresh();}
+                    background:Rectangle{radius:6;color:parent.hovered?Style.fillHover:"#1c1c22";border.width:1;border.color:chat.edge}
+                    contentItem:Text{text:"−";color:chat.ink;font.pixelSize:chat.fs(11);horizontalAlignment:Text.AlignHCenter;verticalAlignment:Text.AlignVCenter}
+                }
+                C.AbstractButton {
+                    implicitWidth:36;implicitHeight:24;hoverEnabled:true;Accessible.name:"Yakınlaştırmayı sıfırla"
+                    onClicked:if(typeof assistant.setBrowserZoom==="function"){assistant.setBrowserZoom(1.0);inlineBrowserPane.pulseRefresh();}
+                    background:Rectangle{radius:6;color:parent.hovered?Style.fillHover:"#1c1c22";border.width:1;border.color:chat.edge}
+                    contentItem:Text{text:Math.round((Number(assistant.browserZoom||1.0))*100)+"%";color:chat.steel;font.pixelSize:chat.fs(10);horizontalAlignment:Text.AlignHCenter;verticalAlignment:Text.AlignVCenter}
+                }
+                C.AbstractButton {
+                    implicitWidth:22;implicitHeight:24;hoverEnabled:true;Accessible.name:"Sayfayı büyüt"
+                    onClicked:if(typeof assistant.setBrowserZoom==="function"){assistant.setBrowserZoom((Number(assistant.browserZoom||1.0))+0.1);inlineBrowserPane.pulseRefresh();}
+                    background:Rectangle{radius:6;color:parent.hovered?Style.fillHover:"#1c1c22";border.width:1;border.color:chat.edge}
+                    contentItem:Text{text:"+";color:chat.ink;font.pixelSize:chat.fs(11);horizontalAlignment:Text.AlignHCenter;verticalAlignment:Text.AlignVCenter}
+                }
+                // Pane size toggle (560 <-> 760, or drag divider left/right anytime)
+                C.AbstractButton {
+                    implicitWidth:24;implicitHeight:24;hoverEnabled:true;Accessible.name:"Tarayıcı boyutunu büyüt/küçült"
+                    onClicked:inlineBrowserPane.setPaneWidth(inlineBrowserPane.paneWidth>640?500:inlineBrowserPane.paneWidth+140)
+                    background:Rectangle{radius:6;color:parent.hovered?Style.fillHover:"#1c1c22";border.width:1;border.color:chat.edge}
+                    contentItem:Text{text:inlineBrowserPane.paneWidth>640?"▸◂":"◂▸";color:chat.gold;font.pixelSize:chat.fs(10);horizontalAlignment:Text.AlignHCenter;verticalAlignment:Text.AlignVCenter}
                 }
                 IconTap {
                     objectName:"aiInlineBrowserCloseBtn"
@@ -836,17 +913,25 @@ RowLayout {
                             browserViewport.forceActiveFocus();
                             if(width>0 && height>0){
                                 assistant.browserMouseClick(mouse.x/width, mouse.y/height);
+                                inlineBrowserPane.pulseRefresh();
                             }
                         }
                     }
                     WheelHandler {
                         onWheel:function(event){
-                            assistant.browserWheel(event.angleDelta.y);
+                            if((event.modifiers & Qt.ControlModifier) && typeof assistant.setBrowserZoom==="function"){
+                                const dz=event.angleDelta.y>0?0.1:-0.1;
+                                assistant.setBrowserZoom((Number(assistant.browserZoom||1.0))+dz);
+                            }else{
+                                assistant.browserWheel(event.angleDelta.y);
+                            }
+                            inlineBrowserPane.pulseRefresh();
                         }
                     }
                     Keys.onPressed:function(event){
                         if(event.key===Qt.Key_Return || event.key===Qt.Key_Enter || event.key===Qt.Key_Backspace || event.key===Qt.Key_Tab || event.key===Qt.Key_Escape || event.text){
                             assistant.browserKey(event.text||"", event.key);
+                            inlineBrowserPane.pulseRefresh();
                             event.accepted=true;
                         }
                     }

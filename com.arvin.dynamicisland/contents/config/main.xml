@@ -298,6 +298,14 @@
       <label>OpenClaw yerel gateway token</label>
       <default></default>
     </entry>
+    <entry name="assistantBrowserWidth" type="Int">
+      <label>Dahili tarayıcı panel genişliği (px)</label>
+      <default>560</default>
+    </entry>
+    <entry name="assistantBrowserZoom" type="Double">
+      <label>Dahili tarayıcı yakınlaştırma oranı</label>
+      <default>1.0</default>
+    </entry>
     <entry name="backgroundImageEnabled" type="Bool">
       <label>Açık adanın arkasında resim</label>
       <default>true</default>

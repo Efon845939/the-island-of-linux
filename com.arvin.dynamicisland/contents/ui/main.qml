@@ -2498,6 +2498,7 @@ PlasmoidItem {
         autonomousMode: root.setting("assistantAutonomous",false)
         thinkingMode: root.setting("assistantThinking",false)
         webMode: root.setting("assistantWeb",false)
+        browserZoom: Number(root.setting("assistantBrowserZoom", 1.0)) || 1.0
         model: root.setting("assistantModel","qwen3.5:9b")
         configuredServer: String(root.setting("assistantServer","ollama") || "ollama")
         savedModels: root.parseModels(root.setting("assistantServerModels",""))
@@ -2532,6 +2533,9 @@ PlasmoidItem {
         }
         onWebToggled: function(enabled) {
             root.setSetting("assistantWeb", enabled === true);
+        }
+        onBrowserZoomChangedExternally: function(z) {
+            root.setSetting("assistantBrowserZoom", z);
         }
         onModelChanged: if(model && serverId==="ollama")Plasmoid.configuration.assistantModel=model
         onServerPicked: function(server, model) {

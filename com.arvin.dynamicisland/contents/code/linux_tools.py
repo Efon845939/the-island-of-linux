@@ -1997,33 +1997,74 @@ def web_tool(identifier: str) -> dict[str, Any]:
     except (TypeError, ValueError): raise ValueError('Geçersiz web isteği.') from None
     if not isinstance(arguments, dict): raise ValueError('Geçersiz web isteği.')
     tool = str(arguments.get('tool') or '')
-    headers = {'User-Agent': 'Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 Chrome/128.0 Safari/537.36'}
+    headers = {'User-Agent': 'DynamicIslandAssistant/1.0 (Fedora KDE)'}
     if tool == 'web_search':
         query = str(arguments.get('query') or '').strip()
         if not query:
             raise ValueError('Arama sorgusu boş olamaz.')
-        url = 'https://html.duckduckgo.com/html/?q=' + urllib.parse.quote_plus(query)
-        req = urllib.request.Request(url, headers=headers)
-        try:
-            with urllib.request.urlopen(req, timeout=10) as resp:
-                raw = resp.read(512 * 1024).decode('utf-8', errors='replace')
-        except Exception as exc:
-            return {'tool': tool, 'error': f'Arama başarısız: {exc}'}
+        q_enc = urllib.parse.quote_plus(query)
         results = []
-        blocks = re.findall(r'<a[^>]*class="result__a"[^>]*href="([^"]+)"[^>]*>(.*?)</a>.*?<a[^>]*class="result__snippet"[^>]*>(.*?)</a>', raw, flags=re.S)
-        if not blocks:
-            blocks = [(h, t, '') for h, t in re.findall(r'<a[^>]*class="result__a"[^>]*href="([^"]+)"[^>]*>(.*?)</a>', raw, flags=re.S)]
-        for href, title_raw, snip_raw in blocks[:6]:
-            if 'uddg=' in href:
-                qs = urllib.parse.parse_qs(urllib.parse.urlparse(href).query)
-                href = qs.get('uddg', [href])[0]
-            elif href.startswith('//'):
-                href = 'https:' + href
-            clean_title = html.unescape(re.sub(r'<[^>]+>', '', title_raw)).strip()
-            clean_snip = html.unescape(re.sub(r'<[^>]+>', '', snip_raw)).strip()
-            if clean_title and href:
-                results.append({'title': clean_title[:140], 'url': href[:260], 'snippet': clean_snip[:280]})
-        return {'tool': tool, 'query': query, 'results': results}
+        seen_urls = set()
+
+        def _add(title_s: str, url_s: str, snip_s: str, source: str) -> None:
+            u = str(url_s or '').strip()[:260]
+            if not u or u in seen_urls:
+                return
+            seen_urls.add(u)
+            results.append({
+                'title': str(title_s or '')[:140],
+                'url': u,
+                'snippet': str(snip_s or '')[:300],
+                'source': source,
+            })
+
+        # 1) DuckDuckGo Instant Answer API (structured public JSON, no bot gate)
+        try:
+            req = urllib.request.Request(f'https://api.duckduckgo.com/?q={q_enc}&format=json&no_html=1&skip_disambig=1', headers=headers)
+            with urllib.request.urlopen(req, timeout=7) as resp:
+                ddg = json.loads(resp.read(256 * 1024).decode('utf-8', errors='replace'))
+            if ddg.get('AbstractText') and ddg.get('AbstractURL'):
+                _add(ddg.get('Heading') or query, ddg['AbstractURL'], ddg['AbstractText'], 'duckduckgo')
+            for rel in (ddg.get('RelatedTopics') or [])[:4]:
+                if isinstance(rel, dict) and rel.get('FirstURL') and rel.get('Text'):
+                    _add(rel['Text'].split(' - ')[0], rel['FirstURL'], rel['Text'], 'duckduckgo')
+        except Exception:
+            pass
+
+        # 2) Turkish & English Wikipedia Search API
+        for lang in ('tr', 'en'):
+            if len(results) >= 7:
+                break
+            try:
+                wp_url = f'https://{lang}.wikipedia.org/w/api.php?action=query&list=search&srsearch={q_enc}&srlimit=3&format=json'
+                req = urllib.request.Request(wp_url, headers=headers)
+                with urllib.request.urlopen(req, timeout=7) as resp:
+                    wp = json.loads(resp.read(256 * 1024).decode('utf-8', errors='replace'))
+                for hit in ((wp.get('query') or {}).get('search') or []):
+                    t = str(hit.get('title') or '').strip()
+                    if not t:
+                        continue
+                    snip = html.unescape(re.sub(r'<[^>]+>', '', str(hit.get('snippet') or ''))).strip()
+                    page_url = f'https://{lang}.wikipedia.org/wiki/' + urllib.parse.quote(t.replace(' ', '_'))
+                    _add(t, page_url, snip, f'wikipedia-{lang}')
+            except Exception:
+                pass
+
+        # 3) Hacker News / web link search API for current discussions & articles
+        if len(results) < 7:
+            try:
+                hn_url = f'https://hn.algolia.com/api/v1/search?query={q_enc}&hitsPerPage=3'
+                req = urllib.request.Request(hn_url, headers=headers)
+                with urllib.request.urlopen(req, timeout=6) as resp:
+                    hn = json.loads(resp.read(256 * 1024).decode('utf-8', errors='replace'))
+                for hit in (hn.get('hits') or []):
+                    u = hit.get('url') or (f"https://news.ycombinator.com/item?id={hit.get('objectID')}" if hit.get('objectID') else '')
+                    if hit.get('title') and u:
+                        _add(hit['title'], u, f"Points: {hit.get('points', 0)} | {hit.get('author', '')}", 'hn-search')
+            except Exception:
+                pass
+
+        return {'tool': tool, 'query': query, 'results': results[:8]}
     if tool == 'web_fetch':
         try:
             url = _validate_public_url(str(arguments.get('url') or ''))
@@ -2032,10 +2073,14 @@ def web_tool(identifier: str) -> dict[str, Any]:
         req = urllib.request.Request(url, headers=headers)
         try:
             with urllib.request.urlopen(req, timeout=10) as resp:
+                status = getattr(resp, 'status', 200)
                 raw = resp.read(512 * 1024).decode('utf-8', errors='replace')
         except Exception as exc:
             return {'tool': tool, 'error': f'Sayfa okunamadı: {exc}'}
         title, text = _html_to_text(raw)
+        low = (title + ' ' + text[:600]).lower()
+        if status == 202 or any(k in low for k in ('confirm you are not a robot', 'verify you are human', 'g-recaptcha', 'cf-turnstile', 'attention required! | cloudflare')):
+            return {'tool': tool, 'url': url, 'blocked': True, 'error': 'Bu sayfa bot doğrulaması / CAPTCHA koruması arkasında; otomatik geçilemez.'}
         return {'tool': tool, 'url': url, 'title': title, 'content': text}
     raise ValueError('Desteklenmeyen web aracı.')
 

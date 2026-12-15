@@ -93,6 +93,8 @@ QQC2.ScrollView {
     property bool cfg_assistantAutonomous: false
     property bool cfg_assistantThinking: false
     property bool cfg_assistantWeb: false
+    property int cfg_assistantBrowserWidth: 560
+    property double cfg_assistantBrowserZoom: 1.0
     property string cfg_windowContext: ""
     property bool cfg_contextMediaEnabled: true
     property bool cfg_contextGameEnabled: true
@@ -174,7 +176,7 @@ QQC2.ScrollView {
     property var cfg_compactRestDefault; property var cfg_compactRestDelayDefault; property var cfg_showPrivacyDotsDefault
     property var cfg_accessoryAlertsDefault; property var cfg_headerGesturesDefault; property var cfg_openHeightExtraDefault; property var cfg_glassCoverageDefault
     property var cfg_assistantFoldersDefault; property var cfg_assistantModelDefault; property var cfg_assistantServerDefault; property var cfg_assistantServerModelsDefault
-    property var cfg_assistantJanKeyDefault; property var cfg_assistantOpenClawTokenDefault; property var cfg_assistantAutonomousDefault; property var cfg_assistantThinkingDefault; property var cfg_assistantWebDefault
+    property var cfg_assistantJanKeyDefault; property var cfg_assistantOpenClawTokenDefault; property var cfg_assistantAutonomousDefault; property var cfg_assistantThinkingDefault; property var cfg_assistantWebDefault; property var cfg_assistantBrowserWidthDefault; property var cfg_assistantBrowserZoomDefault
     property var cfg_backgroundImageEnabledDefault; property var cfg_backgroundImageDefault; property var cfg_backgroundOpacityDefault; property var cfg_backgroundSizeDefault
     property var cfg_backgroundPositionDefault; property var cfg_launcherRequestDefault; property var cfg_emojiRequestDefault; property var cfg_emojiRecentDefault; property var cfg_gestureRequestDefault; property var cfg_touchpadGesturesEnabledDefault; property var cfg_fanModeDefault; property var cfg_gameHudLayoutsDefault
     property var cfg_waBridgeEnabledDefault; property var cfg_muteWaDefaultSoundDefault; property var cfg_waCustomSoundModeDefault; property var cfg_waCustomSoundPathDefault

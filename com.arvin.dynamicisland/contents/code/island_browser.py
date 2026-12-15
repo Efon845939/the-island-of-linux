@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Offscreen QtWebEngine browser for Dynamic Island: renders frames for inline island pane & accepts user+AI input."""
+"""Offscreen QtWebEngine browser for Dynamic Island: renders frames in RAM tmpfs & accepts user+AI input."""
 from __future__ import annotations
 
 import json
@@ -11,6 +11,7 @@ import sys
 import threading
 import time
 import urllib.parse
+import zlib
 
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 os.environ.setdefault("QT_QUICK_BACKEND", "software")
@@ -19,15 +20,16 @@ os.environ.setdefault(
     "--disable-gpu --disable-gpu-compositing --disable-vulkan",
 )
 
-from PySide6.QtCore import QEvent, QPointF, QTimer, QUrl, Qt
+from PySide6.QtCore import QBuffer, QByteArray, QEvent, QIODevice, QPointF, QTimer, QUrl, Qt
 from PySide6.QtGui import QColor, QKeyEvent, QMouseEvent
 from PySide6.QtWebEngineCore import QWebEngineProfile, QWebEngineSettings
 from PySide6.QtWebEngineWidgets import QWebEngineView
 from PySide6.QtWidgets import QApplication
 
+RUNTIME_DIR = Path(os.environ.get("XDG_RUNTIME_DIR") or (Path.home() / ".cache"))
 SOCK_PATH = Path.home() / ".cache" / "efon-island-browser.sock"
-FRAME_PATH = Path.home() / ".cache" / "efon-island-browser-frame.jpg"
-FRAME_TMP = Path.home() / ".cache" / "efon-island-browser-frame.tmp.jpg"
+FRAME_PATH = RUNTIME_DIR / "efon-island-browser-frame.jpg"
+FRAME_TMP = RUNTIME_DIR / "efon-island-browser-frame.tmp.jpg"
 PROFILE_DIR = Path.home() / ".cache" / "efon-island-browser"
 DEFAULT_HOME = "https://www.google.com"
 
@@ -67,7 +69,6 @@ JSON.stringify((() => {
 })())
 """
 
-
 SITE_SHORTCUTS = {
     "web": "https://www.google.com",
     "webe": "https://www.google.com",
@@ -106,15 +107,14 @@ def normalize_url(raw: str) -> str:
 class IslandBrowserEngine:
     def __init__(self, initial_url: str = DEFAULT_HOME) -> None:
         PROFILE_DIR.mkdir(parents=True, exist_ok=True)
+        RUNTIME_DIR.mkdir(parents=True, exist_ok=True)
         self.profile = QWebEngineProfile("IslandBrowser")
         self.profile.setPersistentStoragePath(str(PROFILE_DIR))
         self.profile.setCachePath(str(PROFILE_DIR / "cache"))
-        self.profile.setHttpUserAgent(
-            "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36"
-        )
 
         self.view = QWebEngineView()
-        self.view.resize(780, 580)
+        self.view.resize(1024, 720)
+        self.view.setZoomFactor(1.0)
         self.view.page().setBackgroundColor(QColor("#121216"))
         s = self.view.settings()
         s.setAttribute(QWebEngineSettings.JavascriptEnabled, True)
@@ -124,21 +124,49 @@ class IslandBrowserEngine:
         self._load_waiters: list[tuple[threading.Event, dict]] = []
         self._loading = False
         self._last_frame_at = 0.0
-        self.view.loadStarted.connect(lambda: setattr(self, "_loading", True))
+        self._dirty_until = time.monotonic() + 2.0
+        self._last_crc = 0
+        self.frame_seq = 0
+        self.view.loadStarted.connect(self._on_load_started)
+        self.view.loadProgress.connect(lambda _p: self.mark_dirty(0.6))
         self.view.loadFinished.connect(self._on_load_finished)
         self.view.show()
         self.navigate(initial_url)
 
+    def mark_dirty(self, seconds: float = 1.0) -> None:
+        deadline = time.monotonic() + max(0.2, seconds)
+        if deadline > self._dirty_until:
+            self._dirty_until = deadline
+
+    def _on_load_started(self) -> None:
+        self._loading = True
+        self.mark_dirty(1.5)
+
     def grab_frame(self, force: bool = False) -> None:
         now = time.monotonic()
-        if not force and (now - self._last_frame_at) < 0.09:
+        active = self._loading or now < self._dirty_until
+        min_gap = 0.055 if active else 0.55
+        if not force and (now - self._last_frame_at) < min_gap:
             return
         self._last_frame_at = now
         try:
             pm = self.view.grab()
-            if not pm.isNull():
-                pm.save(str(FRAME_TMP), "JPG", 84)
-                os.replace(FRAME_TMP, FRAME_PATH)
+            if pm.isNull():
+                return
+            ba = QByteArray()
+            buf = QBuffer(ba)
+            buf.open(QIODevice.WriteOnly)
+            pm.save(buf, "JPG", 80)
+            buf.close()
+            raw = bytes(ba)
+            crc = zlib.crc32(raw)
+            if not force and crc == self._last_crc and FRAME_PATH.exists():
+                return
+            self._last_crc = crc
+            with open(FRAME_TMP, "wb") as fh:
+                fh.write(raw)
+            os.replace(FRAME_TMP, FRAME_PATH)
+            self.frame_seq += 1
         except Exception:
             pass
 
@@ -161,6 +189,7 @@ class IslandBrowserEngine:
 
     def _on_load_finished(self, ok: bool) -> None:
         self._loading = False
+        self.mark_dirty(0.8)
         self.grab_frame(force=True)
         waiters = self._load_waiters[:]
         self._load_waiters.clear()
@@ -172,49 +201,73 @@ class IslandBrowserEngine:
 
     def navigate(self, raw_url: str) -> None:
         url = normalize_url(raw_url)
+        self.mark_dirty(1.5)
         self.view.setUrl(QUrl(url))
-        QTimer.singleShot(140, lambda: self.grab_frame(force=True))
+        QTimer.singleShot(80, lambda: self.grab_frame(force=True))
 
     def _target_widget(self):
         return self.view.focusProxy() or self.view
+
+    def _state_payload(self, extra: dict | None = None) -> dict:
+        out = {
+            "ok": True,
+            "running": True,
+            "url": self.view.url().toString(),
+            "title": self.view.title(),
+            "zoom": round(float(self.view.zoomFactor()), 2),
+            "loading": bool(self._loading),
+            "frame": str(FRAME_PATH),
+            "seq": self.frame_seq,
+        }
+        if extra:
+            out.update(extra)
+        return out
 
     def handle_command(self, req: dict, done_cb) -> None:
         cmd = str(req.get("cmd") or "").strip().lower()
         if cmd in ("ping", "status", "show"):
             self.grab_frame()
-            done_cb({
-                "running": True,
-                "ok": True,
-                "url": self.view.url().toString(),
-                "title": self.view.title(),
-                "frame": str(FRAME_PATH),
-            })
+            done_cb(self._state_payload())
             return
         if cmd == "close":
             done_cb({"ok": True, "closed": True})
             QTimer.singleShot(40, QApplication.quit)
             return
         if cmd == "resize":
-            w = max(360, min(1400, int(req.get("width") or 780)))
-            h = max(280, min(1000, int(req.get("height") or 580)))
-            self.view.resize(w, h)
-            QTimer.singleShot(60, lambda: self.grab_frame(force=True))
-            done_cb({"ok": True, "width": w, "height": h})
+            w = max(260, min(1400, int(req.get("width") or 560)))
+            h = max(220, min(1000, int(req.get("height") or 420)))
+            # Keep desktop layout width (>=960) while matching exact pane aspect ratio so pages are never zoomed-in.
+            rw = max(960, min(1440, int(round(w * 1.45))))
+            rh = max(460, min(1150, int(round(rw * h / w))))
+            self.view.resize(rw, rh)
+            self.mark_dirty(0.6)
+            QTimer.singleShot(40, lambda: self.grab_frame(force=True))
+            done_cb({"ok": True, "width": rw, "height": rh})
+            return
+        if cmd == "zoom":
+            z = max(0.5, min(2.0, float(req.get("factor") or 1.0)))
+            self.view.setZoomFactor(z)
+            self.mark_dirty(0.6)
+            QTimer.singleShot(40, lambda: self.grab_frame(force=True))
+            done_cb(self._state_payload({"zoom": round(z, 2)}))
             return
         if cmd == "back":
+            self.mark_dirty(1.2)
             self.view.back()
-            QTimer.singleShot(250, lambda: self.grab_frame(force=True))
-            done_cb({"ok": True, "url": self.view.url().toString(), "title": self.view.title()})
+            QTimer.singleShot(120, lambda: self.grab_frame(force=True))
+            done_cb(self._state_payload())
             return
         if cmd == "forward":
+            self.mark_dirty(1.2)
             self.view.forward()
-            QTimer.singleShot(250, lambda: self.grab_frame(force=True))
-            done_cb({"ok": True, "url": self.view.url().toString(), "title": self.view.title()})
+            QTimer.singleShot(120, lambda: self.grab_frame(force=True))
+            done_cb(self._state_payload())
             return
         if cmd == "reload":
+            self.mark_dirty(1.5)
             self.view.reload()
-            QTimer.singleShot(250, lambda: self.grab_frame(force=True))
-            done_cb({"ok": True, "url": self.view.url().toString(), "title": self.view.title()})
+            QTimer.singleShot(120, lambda: self.grab_frame(force=True))
+            done_cb(self._state_payload())
             return
         if cmd == "mouse_click":
             nx = max(0.0, min(1.0, float(req.get("nx") or 0.5)))
@@ -228,15 +281,17 @@ class IslandBrowserEngine:
             rel = QMouseEvent(QEvent.MouseButtonRelease, pos, QPointF(gpos), Qt.LeftButton, Qt.NoButton, Qt.NoModifier)
             QApplication.sendEvent(w, press)
             QApplication.sendEvent(w, rel)
-            QTimer.singleShot(140, lambda: self.grab_frame(force=True))
-            done_cb({"ok": True, "url": self.view.url().toString(), "title": self.view.title()})
+            self.mark_dirty(1.2)
+            QTimer.singleShot(70, lambda: self.grab_frame(force=True))
+            done_cb(self._state_payload())
             return
         if cmd == "wheel":
             dy = float(req.get("dy") or 0.0)
             step = -int(dy) if dy else 240
+            self.mark_dirty(0.8)
             self.view.page().runJavaScript(f"window.scrollBy(0, {step});")
-            QTimer.singleShot(80, lambda: self.grab_frame(force=True))
-            done_cb({"ok": True})
+            QTimer.singleShot(45, lambda: self.grab_frame(force=True))
+            done_cb({"ok": True, "seq": self.frame_seq})
             return
         if cmd == "key":
             text = str(req.get("text") or "")
@@ -246,8 +301,9 @@ class IslandBrowserEngine:
             ev_r = QKeyEvent(QEvent.KeyRelease, key, Qt.NoModifier, text)
             QApplication.sendEvent(w, ev_p)
             QApplication.sendEvent(w, ev_r)
-            QTimer.singleShot(100, lambda: self.grab_frame(force=True))
-            done_cb({"ok": True, "url": self.view.url().toString(), "title": self.view.title()})
+            self.mark_dirty(0.8)
+            QTimer.singleShot(55, lambda: self.grab_frame(force=True))
+            done_cb(self._state_payload())
             return
         if cmd == "open":
             url = normalize_url(str(req.get("url") or DEFAULT_HOME))
@@ -259,24 +315,15 @@ class IslandBrowserEngine:
                     return
                 finished[0] = True
                 self.grab_frame(force=True)
-                out = {
-                    "ok": True,
-                    "url": self.view.url().toString(),
-                    "title": self.view.title(),
-                    "frame": str(FRAME_PATH),
-                }
-                if loaded is None:
-                    out["loading"] = True
-                else:
-                    out["loaded"] = bool(loaded)
-                done_cb(out)
+                extra = {"loaded": bool(loaded)} if loaded is not None else {"loading": True}
+                done_cb(self._state_payload(extra))
 
             class _Waiter:
                 def set(self):
                     finish_open(True)
 
             self._load_waiters.append((_Waiter(), {}))
-            QTimer.singleShot(3500, lambda: finish_open(None))
+            QTimer.singleShot(2200, lambda: finish_open(None))
             return
         if cmd == "read":
             def _do_read():
@@ -289,7 +336,7 @@ class IslandBrowserEngine:
                     fallback={"url": self.view.url().toString(), "title": self.view.title(), "text": "", "elements": []},
                 )
             if self._loading:
-                QTimer.singleShot(1200, _do_read)
+                QTimer.singleShot(900, _do_read)
             else:
                 _do_read()
             return
@@ -316,7 +363,8 @@ class IslandBrowserEngine:
             }})())
             """
             def _on_click(data):
-                QTimer.singleShot(250, lambda: self.grab_frame(force=True))
+                self.mark_dirty(1.2)
+                QTimer.singleShot(140, lambda: self.grab_frame(force=True))
                 done_cb(data)
             self._run_js(js, _on_click)
             return
@@ -361,7 +409,8 @@ class IslandBrowserEngine:
             }})())
             """
             def _on_type(data):
-                QTimer.singleShot(250, lambda: self.grab_frame(force=True))
+                self.mark_dirty(1.2)
+                QTimer.singleShot(140, lambda: self.grab_frame(force=True))
                 done_cb(data)
             self._run_js(js, _on_type)
             return
@@ -376,7 +425,8 @@ class IslandBrowserEngine:
             else:
                 js = "window.scrollBy(0, Math.round(window.innerHeight * 0.75)); JSON.stringify({ok: true, y: window.scrollY})"
             def _on_scroll(data):
-                QTimer.singleShot(100, lambda: self.grab_frame(force=True))
+                self.mark_dirty(0.8)
+                QTimer.singleShot(60, lambda: self.grab_frame(force=True))
                 done_cb(data)
             self._run_js(js, _on_scroll, fallback={"ok": True})
             return
@@ -391,7 +441,7 @@ def main() -> int:
 
     frame_timer = QTimer()
     frame_timer.timeout.connect(engine.grab_frame)
-    frame_timer.start(140)
+    frame_timer.start(60)
 
     cmd_queue: queue.Queue[tuple[dict, threading.Event, dict]] = queue.Queue()
 
@@ -407,7 +457,7 @@ def main() -> int:
 
     timer = QTimer()
     timer.timeout.connect(pump_queue)
-    timer.start(25)
+    timer.start(20)
 
     if SOCK_PATH.exists():
         try:
