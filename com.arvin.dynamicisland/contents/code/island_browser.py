@@ -22,7 +22,7 @@ os.environ.setdefault(
 
 from PySide6.QtCore import QBuffer, QByteArray, QEvent, QIODevice, QPointF, QTimer, QUrl, Qt
 from PySide6.QtGui import QColor, QKeyEvent, QMouseEvent
-from PySide6.QtWebEngineCore import QWebEngineProfile, QWebEngineSettings
+from PySide6.QtWebEngineCore import QWebEnginePage, QWebEngineProfile, QWebEngineSettings
 from PySide6.QtWebEngineWidgets import QWebEngineView
 from PySide6.QtWidgets import QApplication
 
@@ -37,33 +37,61 @@ EXTRACT_JS = r"""
 JSON.stringify((() => {
   const title = document.title || '';
   const url = location.href || '';
-  const rawText = document.body ? (document.body.innerText || document.body.textContent || '') : '';
-  const text = rawText.replace(/\n{3,}/g, '\n\n').trim().slice(0, 4500);
+  const mainRoot = document.querySelector('#rso, #search, #contents, main, article') || document.body;
+  const rawText = mainRoot ? (mainRoot.innerText || mainRoot.textContent || '') : '';
+  const text = rawText.replace(/\n{3,}/g, '\n\n').trim().slice(0, 3000);
   const items = [];
   const seen = new Set();
-  const els = document.querySelectorAll('textarea, input:not([type="hidden"]), [role="searchbox"], button, a[href], select, [role="button"]');
-  for (let i = 0; i < els.length && items.length < 25; i++) {
-    const el = els[i];
+  const isNavBoilerplate = (el, label) => {
+    const h = (el.href || '').toLowerCase();
+    if (h && (h.includes('support.google.') || h.includes('accounts.google.') || h.includes('policies.google.') || h.includes('/intl/') || h.includes('preferences'))) return true;
+    const low = label.toLowerCase();
+    return low === 'erişilebilirlik yardımı' || low === 'oturum açın' || low === 'google uygulamaları' || low === 'temizle' || low === 'harf çevirme aracı' || low === 'sesle arama yapın' || low === 'görselle arama';
+  };
+  let nextId = 1;
+  const addEl = (el, customLabel) => {
+    if (!el || items.length >= 22) return;
     const r = el.getBoundingClientRect();
-    if (r.width <= 0 || r.height <= 0) continue;
+    if (r.width <= 0 || r.height <= 0) return;
     const tag = el.tagName.toLowerCase();
-    const label = (el.innerText || el.getAttribute('aria-label') || el.getAttribute('placeholder') || el.getAttribute('value') || el.getAttribute('title') || el.getAttribute('name') || '').replace(/\s+/g, ' ').trim().slice(0, 80);
-    if (!label && tag !== 'input' && tag !== 'textarea') continue;
-    let sel = tag;
-    try {
-      if (el.id) sel = '#' + CSS.escape(el.id);
-      else if (el.getAttribute('name')) sel = tag + '[name="' + el.getAttribute('name').replace(/"/g, '\\"') + '"]';
-    } catch (e) {}
-    const key = tag + '|' + label + '|' + sel;
-    if (seen.has(key)) continue;
+    const label = (customLabel || el.innerText || el.getAttribute('aria-label') || el.getAttribute('placeholder') || el.getAttribute('value') || el.getAttribute('title') || el.getAttribute('name') || '').replace(/\s+/g, ' ').trim().slice(0, 90);
+    if (!label && tag !== 'input' && tag !== 'textarea') return;
+    if (isNavBoilerplate(el, label)) return;
+    const href = tag === 'a' ? (el.href || '').slice(0, 140) : '';
+    const key = tag + '|' + label + '|' + href;
+    if (seen.has(key)) return;
     seen.add(key);
+    const idVal = String(nextId++);
+    el.setAttribute('data-island-id', idVal);
     items.push({
       tag,
-      type: el.getAttribute('type') || '',
       label,
-      selector: sel,
-      href: tag === 'a' ? (el.href || '').slice(0, 180) : ''
+      selector: '[data-island-id="' + idVal + '"]',
+      href
     });
+  };
+  // 1) Primary inputs first
+  for (const inp of document.querySelectorAll('textarea[name="q"], input[name="q"], input[name="search_query"], input[type="search"], input[type="text"], textarea')) {
+    if (items.length >= 2) break;
+    addEl(inp);
+  }
+  // 2) Google / YouTube / article result links (prioritize real links with headings or content region)
+  for (const h3 of document.querySelectorAll('#rso h3, #search h3, main h3')) {
+    const a = h3.closest('a[href]');
+    if (a) addEl(a, h3.innerText);
+  }
+  for (const a of document.querySelectorAll('#contents a#video-title, #rso a[href], #search a[href], main a[href], article a[href]')) {
+    if (a.closest('[role="navigation"]')) continue;
+    const h = (a.getAttribute('href') || '');
+    if (!h || h.startsWith('#') || h.startsWith('/search?')) continue;
+    addEl(a);
+  }
+  // 3) Fallback buttons and remaining visible links
+  if (items.length < 14) {
+    for (const el of document.querySelectorAll('a[href], button, input[type="submit"], [role="button"]')) {
+      if (items.length >= 20) break;
+      addEl(el);
+    }
   }
   return { url, title, text, elements: items };
 })())
@@ -104,6 +132,21 @@ def normalize_url(raw: str) -> str:
     return "https://www.google.com/search?q=" + urllib.parse.quote_plus(s)
 
 
+class IslandWebPage(QWebEnginePage):
+    def createWindow(self, _type):
+        tmp = QWebEnginePage(self.profile(), self)
+
+        def _redirect(u):
+            s = u.toString()
+            if s and s != "about:blank":
+                self.setUrl(u)
+                QTimer.singleShot(0, tmp.deleteLater)
+
+        tmp.urlChanged.connect(_redirect)
+        QTimer.singleShot(3000, tmp.deleteLater)
+        return tmp
+
+
 class IslandBrowserEngine:
     def __init__(self, initial_url: str = DEFAULT_HOME) -> None:
         PROFILE_DIR.mkdir(parents=True, exist_ok=True)
@@ -113,6 +156,7 @@ class IslandBrowserEngine:
         self.profile.setCachePath(str(PROFILE_DIR / "cache"))
 
         self.view = QWebEngineView()
+        self.view.setPage(IslandWebPage(self.profile, self.view))
         self.view.resize(1024, 720)
         self.view.setZoomFactor(1.0)
         self.view.page().setBackgroundColor(QColor("#121216"))
@@ -350,22 +394,38 @@ class IslandBrowserEngine:
               try {{ el = document.querySelector(q); }} catch (e) {{}}
               if (!el) {{
                 const ql = q.toLowerCase();
-                const els = document.querySelectorAll('a, button, input[type="submit"], input[type="button"], [role="button"]');
-                for (const c of els) {{
-                  const t = (c.innerText || c.getAttribute('aria-label') || c.value || '').replace(/\\s+/g, ' ').trim().toLowerCase();
-                  if (t === ql || t.includes(ql)) {{ el = c; break; }}
+                // Prioritize real links with href and headings over Chrome headings like "Arama Sonuçları"
+                const links = Array.from(document.querySelectorAll('#rso a[href], #search a[href], a[href]'));
+                for (const c of links) {{
+                  const h3 = c.querySelector('h3');
+                  const t = ((h3 ? h3.innerText : '') + ' ' + (c.innerText || '') + ' ' + (c.href || '')).replace(/\\s+/g, ' ').trim().toLowerCase();
+                  if (t.includes(ql)) {{ el = c; break; }}
+                }}
+                if (!el) {{
+                  const els = document.querySelectorAll('button, input[type="submit"], input[type="button"], [role="button"]');
+                  for (const c of els) {{
+                    const t = (c.innerText || c.getAttribute('aria-label') || c.value || '').replace(/\\s+/g, ' ').trim().toLowerCase();
+                    if (t === ql || t.includes(ql)) {{ el = c; break; }}
+                  }}
                 }}
               }}
               if (!el) return {{ok: false, error: 'Element not found: ' + q}};
-              el.scrollIntoView({{block: 'center'}});
-              el.click();
-              return {{ok: true, clicked: (el.innerText || el.getAttribute('aria-label') || q).trim().slice(0, 80)}};
+              const anchor = el.closest ? (el.closest('a[href]') || el) : el;
+              anchor.scrollIntoView({{block: 'center'}});
+              const href = anchor.href || '';
+              anchor.click();
+              return {{ok: true, clicked: (anchor.innerText || anchor.getAttribute('aria-label') || q).trim().slice(0, 90), href: href.slice(0, 140)}};
             }})())
             """
             def _on_click(data):
-                self.mark_dirty(1.2)
-                QTimer.singleShot(140, lambda: self.grab_frame(force=True))
-                done_cb(data)
+                self.mark_dirty(1.5)
+                if data.get("ok"):
+                    def _finish_click():
+                        self.grab_frame(force=True)
+                        done_cb(self._state_payload(data))
+                    QTimer.singleShot(850, _finish_click)
+                else:
+                    done_cb(data)
             self._run_js(js, _on_click)
             return
         if cmd == "type":
@@ -420,9 +480,15 @@ class IslandBrowserEngine:
             }})())
             """
             def _on_type(data):
-                self.mark_dirty(1.2)
-                QTimer.singleShot(140, lambda: self.grab_frame(force=True))
-                done_cb(data)
+                self.mark_dirty(1.5)
+                if data.get("ok") and req.get("submit"):
+                    def _finish_type():
+                        self.grab_frame(force=True)
+                        done_cb(self._state_payload(data))
+                    QTimer.singleShot(950, _finish_type)
+                else:
+                    QTimer.singleShot(140, lambda: self.grab_frame(force=True))
+                    done_cb(data)
             self._run_js(js, _on_type)
             return
         if cmd == "scroll":

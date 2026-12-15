@@ -207,6 +207,7 @@ Item {
         + "Bulguyu ve tek bir sonraki adımı kısa yaz; çözüldü demek için kanıt gerekir."
     readonly property string webPrompt: "İnternet ve tarayıcı araçları açık. Sağdaki tarayıcı zaten açıksa ve kullanıcı bir kelime veya konu yazarsa ya da sitede işlem/arama isterse "
         + "doğrudan tool_call ile browser_type(submit=true), browser_click veya browser_open çağır. "
+        + "Arama sonuçlarında hangi linke tıklayacağını seçerken canlı verideki elements listesinin label ve href alanlarına bak (haber/gazete yerine kullanıcının istediği siteyi seç) ve ilgili selector ([data-island-id=...]) ile browser_click çağır. "
         + "Kullanıcı 'araştır', 'bilgi bul', 'arka planda ara', 'özetle' derse tarayıcı açmadan web_search ve web_fetch ile arka planda araştır. "
         + "Hiçbir araç çağırmadan ASLA açtım, yazdım, arattım, tıkladım, sonuçlar aşağıda veya başlatalım deme; önce gerçek tool_call üret. "
         + "Bir site CAPTCHA veya 'robot olmadığınızı doğrulayın' engeli çıkarırsa otomatik geçmeye çalışma, kullanıcıya elle doğrulaması gerektiğini söyle."
@@ -360,9 +361,13 @@ Item {
             else if(d.running!==undefined){assistant.browserOpen=!!d.running;assistant.browserLoading=!!d.loading;if(d.url!==undefined)assistant.browserUrl=String(d.url||"");if(d.title!==undefined)assistant.browserTitle=String(d.title||"");if(d.frame)assistant.browserFramePath=String(d.frame);}
             else if(d.ok && (d.url!==undefined || d.title!==undefined || d.frame)){assistant.browserOpen=true;assistant.browserLoading=!!d.loading;if(d.url!==undefined)assistant.browserUrl=String(d.url||"");if(d.title!==undefined)assistant.browserTitle=String(d.title||"");if(d.frame)assistant.browserFramePath=String(d.frame);}
             if(!d.closed && (d.text!==undefined || (d.elements && d.elements.length) || d.url!==undefined)){
-                const rawElems=Array.isArray(d.elements)?d.elements.slice(0,12):[];
-                const compactElems=rawElems.map(e=>({tag:String(e.tag||""),label:String(e.label||"").slice(0,60),selector:String(e.selector||"")}));
-                assistant.browserSnapshot={url:String(d.url||assistant.browserUrl||""),title:String(d.title||assistant.browserTitle||""),text:String(d.text||"").slice(0,700),elements:compactElems};
+                const rawElems=Array.isArray(d.elements)?d.elements.slice(0,18):[];
+                const compactElems=rawElems.map(e=>{
+                    const obj={tag:String(e.tag||""),label:String(e.label||"").slice(0,70),selector:String(e.selector||"")};
+                    if(e.href)obj.href=String(e.href).slice(0,110);
+                    return obj;
+                });
+                assistant.browserSnapshot={url:String(d.url||assistant.browserUrl||""),title:String(d.title||assistant.browserTitle||""),text:String(d.text||"").slice(0,1200),elements:compactElems};
             }
             assistant.browserUpdated();
             if(assistant.pendingPreRead){
