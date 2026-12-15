@@ -41,7 +41,7 @@ JSON.stringify((() => {
   const text = rawText.replace(/\n{3,}/g, '\n\n').trim().slice(0, 4500);
   const items = [];
   const seen = new Set();
-  const els = document.querySelectorAll('a[href], button, input, textarea, select, [role="button"]');
+  const els = document.querySelectorAll('textarea, input:not([type="hidden"]), [role="searchbox"], button, a[href], select, [role="button"]');
   for (let i = 0; i < els.length && items.length < 25; i++) {
     const el = els[i];
     const r = el.getBoundingClientRect();
@@ -382,10 +382,21 @@ class IslandBrowserEngine:
               }}
               if (!el) {{
                 const ql = q.toLowerCase();
-                const els = document.querySelectorAll('input:not([type="hidden"]), textarea, [contenteditable="true"]');
+                const els = document.querySelectorAll('textarea, input:not([type="hidden"]):not([type="submit"]):not([type="button"]):not([type="checkbox"]):not([type="radio"]), [contenteditable="true"]');
                 for (const c of els) {{
-                  const meta = ((c.getAttribute('placeholder') || '') + ' ' + (c.getAttribute('name') || '') + ' ' + (c.getAttribute('aria-label') || '')).toLowerCase();
+                  const r = c.getBoundingClientRect();
+                  if (r.width <= 0 || r.height <= 0) continue;
+                  const meta = ((c.getAttribute('placeholder') || '') + ' ' + (c.getAttribute('name') || '') + ' ' + (c.getAttribute('aria-label') || '') + ' ' + (c.getAttribute('title') || '')).toLowerCase();
                   if (!ql || meta.includes(ql)) {{ el = c; break; }}
+                }}
+                if (!el) {{
+                  el = document.querySelector('textarea[name="q"], input[name="q"], input[name="search_query"], input[type="search"], textarea, input[type="text"]');
+                  if (!el) {{
+                    for (const c of els) {{
+                      const r = c.getBoundingClientRect();
+                      if (r.width > 0 && r.height > 0) {{ el = c; break; }}
+                    }}
+                  }}
                 }}
               }}
               if (!el) return {{ok: false, error: 'Input not found: ' + q}};
