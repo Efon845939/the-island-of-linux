@@ -41,7 +41,11 @@ JSON.stringify((() => {
   const rawText = mainRoot ? (mainRoot.innerText || mainRoot.textContent || '') : '';
   const text = rawText.replace(/\n{3,}/g, '\n\n').trim().slice(0, 3000);
   const items = [];
+  for (const old of document.querySelectorAll('[data-island-id]')) old.removeAttribute('data-island-id');
   const seen = new Set();
+  const seenEls = new WeakSet();
+  const targets = {};
+  window.__islandTargets = targets;
   const isNavBoilerplate = (el, label) => {
     const h = (el.href || '').toLowerCase();
     if (h && (h.includes('support.google.') || h.includes('accounts.google.') || h.includes('policies.google.') || h.includes('/intl/') || h.includes('preferences'))) return true;
@@ -50,20 +54,23 @@ JSON.stringify((() => {
   };
   let nextId = 1;
   const addEl = (el, customLabel, customSite) => {
-    if (!el || items.length >= 22) return;
+    if (!el || seenEls.has(el) || items.length >= 22) return;
     const r = el.getBoundingClientRect();
     if (r.width <= 0 || r.height <= 0) return;
     const tag = el.tagName.toLowerCase();
     const label = (customLabel || el.innerText || el.getAttribute('aria-label') || el.getAttribute('placeholder') || el.getAttribute('value') || el.getAttribute('title') || el.getAttribute('name') || '').replace(/\s+/g, ' ').trim().slice(0, 90);
     if (!label && tag !== 'input' && tag !== 'textarea') return;
     if (isNavBoilerplate(el, label)) return;
-    const rawHref = tag === 'a' ? (el.href || '').slice(0, 140) : '';
+    const fullHref = tag === 'a' ? (el.href || '') : '';
+    const rawHref = fullHref.slice(0, 140);
     const site = (customSite || '').replace(/\s+/g, ' ').trim().slice(0, 80);
-    const key = tag + '|' + label + '|' + (site || rawHref);
+    const key = tag + '|' + label + '|' + (site || fullHref);
     if (seen.has(key)) return;
     seen.add(key);
+    seenEls.add(el);
     const idVal = String(nextId++);
     el.setAttribute('data-island-id', idVal);
+    targets[idVal] = { el, href: fullHref, label, site };
     const entry = {
       tag,
       label,
@@ -397,14 +404,43 @@ class IslandBrowserEngine:
               const q = {target}.trim();
               if (!q) return {{ok: false, error: 'Empty target'}};
               let el = null;
-              try {{ el = document.querySelector(q); }} catch (e) {{}}
+              let fallbackHref = '';
+              let fallbackLabel = '';
+              const idMatch = q.match(/^\\[?data-island-id\\s*=\\s*["']?(\\d+)["']?\\]?$/i) || (/^\\d+$/.test(q) ? [q, q] : null);
+              const cached = window.__islandTargets || {{}};
+              if (idMatch && cached[idMatch[1]]) {{
+                const rec = cached[idMatch[1]];
+                if (rec.el && rec.el.isConnected) el = rec.el;
+                if (rec.href) fallbackHref = rec.href;
+                if (rec.label) fallbackLabel = rec.label;
+              }}
               if (!el) {{
+                try {{ el = document.querySelector(q); }} catch (e) {{}}
+              }}
+              if (!el && idMatch && fallbackHref) {{
+                for (const a of document.querySelectorAll('a[href]')) {{
+                  if (a.href === fallbackHref) {{ el = a; break; }}
+                }}
+              }}
+              if (!el && !idMatch) {{
+                const ql = q.toLowerCase();
+                for (const rec of Object.values(cached)) {{
+                  const t = ((rec.label || '') + ' ' + (rec.site || '') + ' ' + (rec.href || '')).toLowerCase();
+                  if (t.includes(ql)) {{
+                    if (rec.el && rec.el.isConnected) {{ el = rec.el; break; }}
+                    if (rec.href && !fallbackHref) {{ fallbackHref = rec.href; fallbackLabel = rec.label || q; }}
+                  }}
+                }}
+              }}
+              if (!el && !fallbackHref) {{
                 const ql = q.toLowerCase();
                 // Prioritize real links with href and headings over Chrome headings like "Arama Sonuçları"
                 const links = Array.from(document.querySelectorAll('#rso a[href], #search a[href], a[href]'));
                 for (const c of links) {{
                   const h3 = c.querySelector('h3');
-                  const t = ((h3 ? h3.innerText : '') + ' ' + (c.innerText || '') + ' ' + (c.href || '')).replace(/\\s+/g, ' ').trim().toLowerCase();
+                  const box = c.closest('.MjjYud, .g, [data-hveid]') || c.parentElement;
+                  const cite = box ? box.querySelector('cite') : null;
+                  const t = ((h3 ? h3.innerText : '') + ' ' + (cite ? cite.innerText : '') + ' ' + (c.innerText || '') + ' ' + (c.href || '')).replace(/\\s+/g, ' ').trim().toLowerCase();
                   if (t.includes(ql)) {{ el = c; break; }}
                 }}
                 if (!el) {{
@@ -414,6 +450,10 @@ class IslandBrowserEngine:
                     if (t === ql || t.includes(ql)) {{ el = c; break; }}
                   }}
                 }}
+              }}
+              if (!el && fallbackHref) {{
+                window.location.href = fallbackHref;
+                return {{ok: true, clicked: (fallbackLabel || q).trim().slice(0, 90), href: fallbackHref.slice(0, 140)}};
               }}
               if (!el) return {{ok: false, error: 'Element not found: ' + q}};
               const anchor = el.closest ? (el.closest('a[href]') || el) : el;
