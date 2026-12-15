@@ -739,13 +739,15 @@ Item {
             else note="Bu model görüntü okuyamıyor; ekran görüntüsü gönderilmedi.";
         }
         turnTools=modelUsesTools && networkPattern.test(clean);
+        turnWeb=webMode && modelUsesTools && automatic!==true;
+        const sysIntent=fileIntent(clean) || /(^|[^a-zçğıöşü0-9])(terminal|shell|kabuk|sudo|systemd|systemctl|paket|dnf|rpm|pacman|git|pip|npm|chmod|chown|mkdir|servis|sistem|ayarlar?|komut(?:u|lar)?(?![a-zçğıöşü]))/i.test(clean);
         // Network turns carry SSIDs and log lines (untrusted text), so they never get the file tools as well.
+        // Pure web/browser turns skip dumping file/exec schemas unless the prompt actually asks about files or shell commands.
         const localOk=filesLocal();
-        const aboutFiles=filesOpen && automatic!==true && !turnTools && (autonomousMode || fileIntent(clean));
+        const aboutFiles=filesOpen && automatic!==true && !turnTools && (fileIntent(clean) || (autonomousMode && (!turnWeb || sysIntent)));
         const local=aboutFiles && localOk;
         turnFiles=modelUsesTools && aboutFiles && local;
-        turnAutonomous=autonomousMode && modelUsesTools && automatic!==true && localOk;
-        turnWeb=webMode && modelUsesTools && automatic!==true;
+        turnAutonomous=autonomousMode && modelUsesTools && automatic!==true && localOk && (!turnWeb || sysIntent);
         if(aboutFiles && !modelUsesTools)note=model+" dosya araçlarını kullanamıyor. Dosyalar için araç destekli bir model seç.";
         else if((aboutFiles || (autonomousMode && automatic!==true)) && !localOk)note=serverName+(model?" · "+model:"")+" bu bilgisayarda çalışan bir model olarak doğrulanamadı; otonom ve dosya araçları kapalı.";
         working=contextHistory().concat([userMessage]);
@@ -822,6 +824,9 @@ Item {
         }
         return found;
     }
+    function isFakeWebReply(reply){
+        return /(?:\*\([^)]*(?:tarayıcı|yönlen|açıl|tıkla)|browser_|web_|\b(?:açıyorum|açılıyor|geçiyorum|geçiliyor|yönlendiriyorum|yönleniyor|aratıyorum|arıyorum|çalıştırmalıyım|kullanmalısın|başlatalım|arayalım|açalım|gidelim|bakalım|yapalım|gönderelim|tıklayalım|başlatıyorum)\b)/i.test(String(reply||""));
+    }
     function nextRequest(){
         if(!busy)return;
         // Ollama answers 400 "model is required" to an empty name, so nothing goes out without one.
@@ -886,10 +891,10 @@ Item {
                         return;
                     }
                     let reply=content.trim();
-                    if(turnWeb && toolCount===0 && retries<1 && /(?:\*\([^)]*(?:tarayıcı|yönlen|açıl|tıkla)|\b(?:browser_(?:open|read|click|type|scroll|back)|web_(?:search|fetch))\s*[\(\{]|\b(?:açıyorum|açılıyor|geçiyorum|geçiliyor|yönlendiriyorum|yönleniyor|aratıyorum|arıyorum|çalıştırmalıyım|kullanmalısın)\b)/i.test(reply)){
+                    if(turnWeb && toolCount===0 && retries<1 && isFakeWebReply(reply)){
                         retries++;
                         retryAsst=reply;
-                        retryHint="Sadece düz metin yazdın, hiçbir araç çalışmadı! Düz metin yazma; yalnızca tool_call olarak ilgili tarayıcı aracını çağır.";
+                        retryHint="Sadece düz metin yazdın, hiçbir araç çalışmadı! Onay sorma veya 'başlatalım/arayalım' deme; doğrudan tool_call ile web_search, web_fetch, browser_open, browser_click veya browser_type aracını çağır.";
                         nextRequest();return;
                     }
                     if(!reply && toolCount>0 && retries<1){
@@ -1097,6 +1102,16 @@ Item {
                 return;
             }
             let reply=st.content.trim();
+            if(turnWeb && toolCount===0 && retries<1 && isFakeWebReply(reply)){
+                retries++;
+                retryAsst=reply;
+                retryHint="Sadece düz metin yazdın, hiçbir araç çalışmadı! Onay sorma veya 'başlatalım/arayalım' deme; doğrudan tool_call ile web_search, web_fetch, browser_open, browser_click veya browser_type aracını çağır.";
+                nextOpenAI();return;
+            }
+            if(!reply && toolCount>0 && retries<1){
+                retries++;
+                nextOpenAI();return;
+            }
             if(st.finish==="length"){
                 if(reply)reply+=" …";
                 note=reply?"Yanıt uzunluk sınırına takıldı. Devamı için “devam” yaz.":"Model düşünürken uzunluk sınırını doldurdu ve yanıt yazamadı. Daha kısa sor veya düşünmeyen bir model seç.";
