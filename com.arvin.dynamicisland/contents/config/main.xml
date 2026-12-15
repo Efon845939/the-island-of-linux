@@ -300,7 +300,7 @@
     </entry>
     <entry name="assistantBrowserWidth" type="Int">
       <label>Dahili tarayıcı panel genişliği (px)</label>
-      <default>560</default>
+      <default>450</default>
     </entry>
     <entry name="assistantBrowserZoom" type="Double">
       <label>Dahili tarayıcı yakınlaştırma oranı</label>

@@ -39,8 +39,8 @@ Item {
     readonly property real ccSideExtra: 0
     readonly property real expandedWidth: indicatorOnly ? 320
         : alertOnly ? (alertWebPreview ? (gameAlertMode ? 404 : 480) : compactGameAlert ? 208 : (gameAlertMode ? 320 : (alertExpanded ? 460 : 370)))
-        : (rootItem.activeTab === 5 && ((rootItem.assistant && rootItem.assistant.browserOpen === true) || rootItem.assistantTerminalOpen === true || (rootItem.assistantSideMode !== undefined && rootItem.assistantSideMode !== "")))
-            ? Math.min(Math.max(rootItem.expandedWidth + Math.max(360, Math.min(900, Number(rootItem.setting("assistantBrowserWidth", 560)) || 560)) + 24, 920), Math.max(rootItem.expandedWidth, (rootItem.screenWidth || 1920) - 36))
+        : (rootItem.activeTab === 5 && ((rootItem.assistant && rootItem.assistant.browserOpen === true && rootItem.assistantSideMode === "browser") || rootItem.assistantTerminalOpen === true || (rootItem.assistantSideMode !== undefined && rootItem.assistantSideMode !== "")))
+            ? Math.min(Math.max(rootItem.expandedWidth + Math.max(260, Math.min(840, Number(rootItem.assistantSidePanelWidth || 300))) + 16, 760), Math.max(rootItem.expandedWidth, (rootItem.screenWidth || 1920) - 36))
             : rootItem.expandedWidth
     readonly property real reveal: phase
     signal collapsed()

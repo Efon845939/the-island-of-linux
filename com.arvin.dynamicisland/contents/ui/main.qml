@@ -667,6 +667,7 @@ PlasmoidItem {
     property int reopenLastTabId: -1
     property bool assistantTerminalOpen: false
     property string assistantSideMode: ""
+    property int assistantSidePanelWidth: 300
     onAssistantTerminalOpenChanged: {
         if (assistantTerminalOpen) {
             if (assistantSideMode !== "terminal") assistantSideMode = "terminal";

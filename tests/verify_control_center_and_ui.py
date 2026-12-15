@@ -209,6 +209,7 @@ Window {{
         property int reopenLastTabId: -1
         property bool assistantTerminalOpen: false
         property string assistantSideMode: ""
+        property int assistantSidePanelWidth: 300
         onAssistantTerminalOpenChanged: {{
             if (assistantTerminalOpen) {{ if (assistantSideMode !== "terminal") assistantSideMode = "terminal"; }}
             else if (assistantSideMode === "terminal") assistantSideMode = "";
@@ -803,39 +804,67 @@ wait_ms(180)
 sd2.setProperty("hoverExpanded", False)
 assert int(scene.property("shownTab")) == 5, f"Expected direct AI dot click to open tab 5, got {scene.property('shownTab')}"
 
-# Inline Terminal inside Local AI side-by-side
+# Unified Single-Button Side Panel (Launcher Menu -> Terminal / Files / Side Question / Website Browser w/ wheel & adaptive width)
 base_ai_w = float(scene.property("expandedWidth"))
-term_btn = find_child(scene, "assistantTerminalBtn")
-assert term_btn is not None and term_btn.property("visible") is True
-QMetaObject.invokeMethod(term_btn, "clicked")
-wait_ms(180)
+assert find_child(scene, "assistantBrowserBtn") is None and find_child(scene, "assistantTerminalBtn") is None, "Header must use single unified side-panel button"
+sp_btn = find_child(scene, "assistantSidePanelBtn")
+assert sp_btn is not None and sp_btn.property("visible") is True
+QMetaObject.invokeMethod(sp_btn, "clicked")
+wait_ms(140)
+side_pane = find_child(scene, "aiSideWorkspacePane")
+launcher_pane = find_child(scene, "aiSideLauncherPane")
+assert side_pane is not None and bool(side_pane.property("visible")) is True
+assert launcher_pane is not None and bool(launcher_pane.property("visible")) is True
+assert find_child(scene, "aiSideLauncherSearchInput") is not None
+slim_w = int(side_pane.property("paneWidth"))
+assert slim_w <= 340, f"Side panel launcher must be slim (<=340px), got {slim_w}"
+
+# Launch Terminal from Launcher (stays slim + preserves terminal functionality)
+l_term_btn = find_child(scene, "aiSideLauncherTerminalBtn")
+assert l_term_btn is not None
+QMetaObject.invokeMethod(l_term_btn, "clicked")
+wait_ms(160)
 assert bool(mock_root.property("assistantTerminalOpen")) is True
-assert float(scene.property("expandedWidth")) > base_ai_w + 200, "Scene must widen side-by-side when inline terminal opens"
+assert int(side_pane.property("paneWidth")) <= 340
+assert float(scene.property("expandedWidth")) > base_ai_w + 200
 term_pane = find_child(scene, "aiInlineTerminalPane")
 term_inp = find_child(scene, "aiInlineTerminalInput")
 term_out = find_child(scene, "aiInlineTerminalOutput")
 assert term_pane is not None and bool(term_pane.property("visible")) is True
-assert term_inp is not None and term_out is not None
 term_inp.setProperty("text", "echo hello_inline")
 QMetaObject.invokeMethod(term_inp, "accepted")
 wait_ms(80)
 assert "hello_inline" in str(term_out.property("text"))
-QMetaObject.invokeMethod(term_btn, "clicked")
-wait_ms(120)
-assert bool(mock_root.property("assistantTerminalOpen")) is False
 
-# Unified Side Panel (Browser w/ wheel + DPI + tabs, Files, Side Chat)
-browser_btn = find_child(scene, "assistantBrowserBtn")
-assert browser_btn is not None
-QMetaObject.invokeMethod(browser_btn, "clicked")
+# '+' New Tab -> Open File Explorer (stays slim)
+new_tab_btn = find_child(scene, "aiSideNewTabBtn")
+assert new_tab_btn is not None
+QMetaObject.invokeMethod(new_tab_btn, "clicked")
+wait_ms(80)
+assert bool(launcher_pane.property("visible")) is True
+QMetaObject.invokeMethod(find_child(scene, "aiSideLauncherFilesBtn"), "clicked")
+wait_ms(80)
+assert bool(find_child(scene, "aiInlineFilesPane").property("visible")) is True
+assert int(side_pane.property("paneWidth")) <= 340
+
+# '+' New Tab -> Side Question (stays slim)
+QMetaObject.invokeMethod(new_tab_btn, "clicked")
+wait_ms(80)
+QMetaObject.invokeMethod(find_child(scene, "aiSideLauncherSideChatBtn"), "clicked")
+wait_ms(80)
+assert bool(find_child(scene, "aiInlineSideChatPane").property("visible")) is True
+assert int(side_pane.property("paneWidth")) <= 340
+
+# '+' New Tab -> Browser (widens specifically for website + delivers QWheelEvent)
+QMetaObject.invokeMethod(new_tab_btn, "clicked")
+wait_ms(80)
+QMetaObject.invokeMethod(find_child(scene, "aiSideLauncherBrowserBtn"), "clicked")
 wait_ms(180)
 assert bool(mock_root.property("assistant").property("browserOpen")) is True
-side_pane = find_child(scene, "aiSideWorkspacePane")
 b_pane = find_child(scene, "aiInlineBrowserPane")
-assert side_pane is not None and bool(side_pane.property("visible")) is True
 assert b_pane is not None and bool(b_pane.property("visible")) is True
-assert float(scene.property("expandedWidth")) > base_ai_w + 200
-assert find_child(scene, "aiBrowserNewTabBtn") is not None
+web_w = int(side_pane.property("paneWidth"))
+assert web_w > slim_w + 80, f"Website mode must adapt wider than slim mode ({web_w} vs {slim_w})"
 assert find_child(scene, "aiBrowserDpiBtn") is not None
 wheel_handler = find_child(scene, "aiBrowserWheelHandler")
 assert wheel_handler is not None
@@ -847,24 +876,14 @@ wait_ms(60)
 wheel_calls = js_val(mock_root.property("assistant").property("lastWheelCalls"))
 assert len(wheel_calls) >= 1 and float(wheel_calls[0]["dy"]) < 0, f"Browser wheel event was not delivered: {wheel_calls}"
 
-files_tab = find_child(scene, "aiSideTabFiles")
-assert files_tab is not None
-QMetaObject.invokeMethod(files_tab, "clicked")
-wait_ms(80)
-assert bool(find_child(scene, "aiInlineFilesPane").property("visible")) is True
-
-sidechat_tab = find_child(scene, "aiSideTabSideChat")
-assert sidechat_tab is not None
-QMetaObject.invokeMethod(sidechat_tab, "clicked")
-wait_ms(80)
-assert bool(find_child(scene, "aiInlineSideChatPane").property("visible")) is True
-
+# Close Side Panel
 close_side_btn = find_child(scene, "aiInlineBrowserCloseBtn")
 assert close_side_btn is not None
 QMetaObject.invokeMethod(close_side_btn, "clicked")
 wait_ms(120)
 assert bool(side_pane.property("visible")) is False
 assert bool(mock_root.property("assistant").property("browserOpen")) is False
+assert bool(mock_root.property("assistantTerminalOpen")) is False
 
 # Game Mode replay strip visibility + backend FFmpeg stitching unit test
 find_child(scene, "scenePagerDots").entrySelected.emit("game", 10, 1)

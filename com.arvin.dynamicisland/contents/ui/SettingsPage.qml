@@ -93,7 +93,7 @@ QQC2.ScrollView {
     property bool cfg_assistantAutonomous: false
     property bool cfg_assistantThinking: false
     property bool cfg_assistantWeb: false
-    property int cfg_assistantBrowserWidth: 560
+    property int cfg_assistantBrowserWidth: 450
     property double cfg_assistantBrowserZoom: 1.0
     property string cfg_windowContext: ""
     property bool cfg_contextMediaEnabled: true

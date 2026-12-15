@@ -16,12 +16,26 @@ RowLayout {
     property string armedChat:""
     property bool _localTerminalOpen:false
     property string _localSideMode:""
+    property var openedToolTabs:[]
     readonly property string sideMode:(rootItem && "assistantSideMode" in rootItem)?String(rootItem.assistantSideMode||""):_localSideMode
     readonly property bool terminalOpen:(rootItem && "assistantTerminalOpen" in rootItem)?(rootItem.assistantTerminalOpen===true):_localTerminalOpen
     readonly property string activeSideTab:(sideMode!=="")?sideMode:(chat.terminalOpen?"terminal":((assistant && assistant.browserOpen)?"browser":""))
     readonly property bool sidePanelVisible:activeSideTab!==""
+    function _ensureToolTab(kind){
+        if(!kind || kind==="browser")return;
+        if(openedToolTabs.indexOf(kind)<0)openedToolTabs=openedToolTabs.concat([kind]);
+    }
+    function _removeToolTab(kind){
+        const idx=openedToolTabs.indexOf(kind);
+        if(idx>=0){
+            const copy=openedToolTabs.slice();
+            copy.splice(idx,1);
+            openedToolTabs=copy;
+        }
+    }
     function setSideMode(m){
         const next=String(m||"");
+        if(next && next!=="browser")_ensureToolTab(next);
         if(rootItem && "assistantSideMode" in rootItem)rootItem.assistantSideMode=next;
         else _localSideMode=next;
         if(rootItem && "assistantTerminalOpen" in rootItem){
@@ -33,16 +47,81 @@ RowLayout {
         if(next==="browser" && assistant && !assistant.browserOpen && typeof assistant.openBrowser==="function"){
             assistant.openBrowser("__restore__");
         }
+        if(next==="launcher")Qt.callLater(function(){if(launcherUrlInput.visible)launcherUrlInput.forceActiveFocus();});
+    }
+    function openSideLauncher(){
+        if(sideMode==="launcher"){return;}
+        _ensureToolTab("launcher");
+        setSideMode("launcher");
+    }
+    function chooseFromLauncher(targetKind, urlOrQuery){
+        const wasLauncher=(activeSideTab==="launcher");
+        if(wasLauncher)_removeToolTab("launcher");
+        if(targetKind==="browser"){
+            const q=String(urlOrQuery||"").trim();
+            if(q && assistant.browserOpen && typeof assistant.browserNewTab==="function")assistant.browserNewTab(q);
+            else if(q && typeof assistant.openBrowser==="function")assistant.openBrowser(q);
+            else if(assistant && !assistant.browserOpen && typeof assistant.openBrowser==="function")assistant.openBrowser("__restore__");
+            setSideMode("browser");
+            return;
+        }
+        setSideMode(targetKind);
+    }
+    function closeSideTab(kind, browserIdx){
+        if(kind==="browser"){
+            const bTabs=(assistant && assistant.browserTabs)?assistant.browserTabs:[];
+            if(bTabs.length>1 && typeof assistant.browserCloseTab==="function"){
+                assistant.browserCloseTab(browserIdx);
+                return;
+            }
+            if(assistant && assistant.browserOpen && typeof assistant.closeBrowser==="function")assistant.closeBrowser();
+            if(openedToolTabs.length>0)setSideMode(openedToolTabs[openedToolTabs.length-1]);
+            else setSideMode("launcher");
+            return;
+        }
+        _removeToolTab(kind);
+        if(activeSideTab===kind){
+            if(openedToolTabs.length>0)setSideMode(openedToolTabs[openedToolTabs.length-1]);
+            else if(assistant && assistant.browserOpen)setSideMode("browser");
+            else closeSidePanel();
+        }
+    }
+    function closeSidePanel(){
+        if(assistant && assistant.browserOpen && typeof assistant.closeBrowser==="function")assistant.closeBrowser();
+        openedToolTabs=[];
+        setSideMode("");
+    }
+    readonly property var sideTabModel:{
+        const list=[];
+        if(assistant && assistant.browserOpen && Array.isArray(assistant.browserTabs)){
+            for(let i=0;i<assistant.browserTabs.length;i++){
+                const b=assistant.browserTabs[i]||{};
+                list.push({
+                    kind:"browser",
+                    browserIndex:Number(b.index!==undefined?b.index:i),
+                    title:String(b.title||b.url||"Tarayıcı"),
+                    active:chat.activeSideTab==="browser" && !!b.active
+                });
+            }
+        }
+        for(let j=0;j<openedToolTabs.length;j++){
+            const k=openedToolTabs[j];
+            list.push({
+                kind:k,
+                browserIndex:-1,
+                title:k==="terminal"?"Terminal":(k==="files"?"Dosyalar":(k==="sidechat"?"Yan Sohbet":"Yeni Sekme")),
+                active:chat.activeSideTab===k
+            });
+        }
+        return list;
     }
     function toggleInlineTerminal(){
-        if(chat.terminalOpen){
-            setSideMode("");
-        }else{
-            setSideMode("terminal");
-        }
+        if(chat.terminalOpen)closeSideTab("terminal",-1);
+        else setSideMode("terminal");
     }
     onTerminalOpenChanged:{
         if(terminalOpen){
+            _ensureToolTab("terminal");
             if(sideMode!=="terminal"){
                 if(rootItem && "assistantSideMode" in rootItem)rootItem.assistantSideMode="terminal";
                 else _localSideMode="terminal";
@@ -61,7 +140,8 @@ RowLayout {
             if(assistant.browserOpen && chat.activeSideTab===""){
                 chat.setSideMode("browser");
             }else if(!assistant.browserOpen && chat.sideMode==="browser"){
-                chat.setSideMode("");
+                if(chat.openedToolTabs.length>0)chat.setSideMode(chat.openedToolTabs[chat.openedToolTabs.length-1]);
+                else chat.setSideMode("");
             }
         }
     }
@@ -159,27 +239,12 @@ RowLayout {
             }
         }
         IconTap {
-            objectName:"assistantBrowserBtn"
-            text:I18n.t(rootItem,"ai.open_browser");iconName:"network";active:chat.activeSideTab==="browser";reducedMotion:rootItem.reduceMotion
+            objectName:"assistantSidePanelBtn"
+            text:"Yan Panel";glyphName:"sidepanel";active:chat.sidePanelVisible;reducedMotion:rootItem.reduceMotion
             onClicked:{
-                if(chat.activeSideTab==="browser" && assistant.browserOpen){assistant.closeBrowser();chat.setSideMode("");}
-                else chat.setSideMode("browser");
+                if(chat.sidePanelVisible)chat.closeSidePanel();
+                else chat.openSideLauncher();
             }
-        }
-        IconTap {
-            objectName:"assistantTerminalBtn"
-            text:I18n.t(rootItem,"ai.open_terminal");iconName:"terminal";active:chat.activeSideTab==="terminal";reducedMotion:rootItem.reduceMotion
-            onClicked:chat.toggleInlineTerminal()
-        }
-        IconTap {
-            objectName:"assistantFilesBtn"
-            text:"Dosya Gezgini";iconName:"folder";active:chat.activeSideTab==="files";reducedMotion:rootItem.reduceMotion
-            onClicked:chat.setSideMode(chat.activeSideTab==="files"?"":"files")
-        }
-        IconTap {
-            objectName:"assistantSideChatBtn"
-            text:"Yan Sohbet";glyphName:"compose";active:chat.activeSideTab==="sidechat";reducedMotion:rootItem.reduceMotion
-            onClicked:chat.setSideMode(chat.activeSideTab==="sidechat"?"":"sidechat")
         }
         IconTap {
             visible:!chat.cleanArmed && aiCleaner.data.available===true
@@ -684,7 +749,7 @@ RowLayout {
             hoverEnabled:true
             cursorShape:Qt.SizeHorCursor
             property real startX:0
-            property int startW:560
+            property int startW:300
             onPressed:function(mouse){
                 startX=mapToGlobal(mouse.x,mouse.y).x;
                 startW=sideWorkspacePane.paneWidth;
@@ -692,80 +757,228 @@ RowLayout {
             onPositionChanged:function(mouse){
                 if(!pressed)return;
                 const gx=mapToGlobal(mouse.x,mouse.y).x;
-                const nextW=Math.max(360,Math.min(880,Math.round(startW+(startX-gx))));
-                sideWorkspacePane.setPaneWidth(nextW);
+                sideWorkspacePane.setPaneWidth(Math.round(startW+(startX-gx)));
             }
         }
     }
 
-    // Unified Right Side Panel (Web Browser w/ tabs & DPI + Terminal + File Explorer + Side Chat)
+    // Unified Slim Right Side Panel (adaptive width: slim 300px for Launcher/SideChat/Terminal/Files, 450px for Websites)
     Rectangle {
         id:sideWorkspacePane
         objectName:"aiSideWorkspacePane"
         visible:chat.sidePanelVisible
-        property int _localPaneW:560
-        readonly property int paneWidth:(rootItem && typeof rootItem.setting==="function")?Math.max(360,Math.min(880,Number(rootItem.setting("assistantBrowserWidth",560))||560)):_localPaneW
+        property int _slimPaneW:300
+        property int _localWebW:450
+        readonly property int browserPaneW:(rootItem && typeof rootItem.setting==="function")?Math.max(340,Math.min(780,Number(rootItem.setting("assistantBrowserWidth",450))||450)):_localWebW
+        readonly property bool isWebMode:chat.activeSideTab==="browser"
+        readonly property int paneWidth:isWebMode?browserPaneW:_slimPaneW
+        function _syncSceneWidth(){
+            if(rootItem && "assistantSidePanelWidth" in rootItem)rootItem.assistantSidePanelWidth=paneWidth;
+        }
+        onPaneWidthChanged:_syncSceneWidth()
+        onVisibleChanged:if(visible)_syncSceneWidth()
+        Component.onCompleted:_syncSceneWidth()
         function setPaneWidth(w){
-            const clamped=Math.max(360,Math.min(880,Math.round(w)));
-            _localPaneW=clamped;
-            if(rootItem && typeof rootItem.setSetting==="function")rootItem.setSetting("assistantBrowserWidth",clamped);
+            if(isWebMode){
+                const clampedW=Math.max(340,Math.min(780,Math.round(w)));
+                _localWebW=clampedW;
+                if(rootItem && typeof rootItem.setSetting==="function")rootItem.setSetting("assistantBrowserWidth",clampedW);
+            }else{
+                _slimPaneW=Math.max(250,Math.min(460,Math.round(w)));
+            }
+            _syncSceneWidth();
         }
         Layout.preferredWidth:paneWidth
         Layout.fillHeight:true
         clip:true
         radius:Style.radiusCard
-        color:"#121216"
+        color:"#141418"
         border.width:1;border.color:chat.edge
 
         ColumnLayout {
             anchors.fill:parent;anchors.margins:8;spacing:6
 
-            // Unified mode switcher strip (like built-in browser / terminal / explorer / side chat dock)
+            // Top workspace tab bar (all open Browser tabs + Launcher / Terminal / Files / Side Chat tabs + '+')
             RowLayout {
                 Layout.fillWidth:true;spacing:4
-                Repeater {
-                    model:[
-                        {id:"browser",label:"Web",obj:"aiSideTabBrowser"},
-                        {id:"terminal",label:"Terminal",obj:"aiSideTabTerminal"},
-                        {id:"files",label:"Dosyalar",obj:"aiSideTabFiles"},
-                        {id:"sidechat",label:"Yan Sohbet",obj:"aiSideTabSideChat"}
-                    ]
-                    delegate:C.AbstractButton {
-                        required property var modelData
-                        objectName:modelData.obj
-                        implicitHeight:24
-                        Layout.preferredWidth:Math.max(66,tabLbl.implicitWidth+18)
-                        hoverEnabled:true
-                        onClicked:chat.setSideMode(modelData.id)
-                        background:Rectangle{
-                            radius:7
-                            color:chat.activeSideTab===modelData.id?Style.fillHover:(parent.hovered?"#1e1e26":"transparent")
-                            border.width:chat.activeSideTab===modelData.id?1:0
-                            border.color:chat.gold
-                        }
-                        contentItem:Text{
-                            id:tabLbl;text:modelData.label
-                            color:chat.activeSideTab===modelData.id?chat.gold:chat.steel
-                            font.pixelSize:chat.fs(10.5);font.weight:chat.activeSideTab===modelData.id?Font.DemiBold:Font.Normal
-                            horizontalAlignment:Text.AlignHCenter;verticalAlignment:Text.AlignVCenter
+                Flickable {
+                    Layout.fillWidth:true;Layout.preferredHeight:26;clip:true
+                    contentWidth:unifiedTabsRow.implicitWidth;contentHeight:26
+                    flickableDirection:Flickable.HorizontalFlick;boundsBehavior:Flickable.StopAtBounds
+                    Row {
+                        id:unifiedTabsRow;spacing:4
+                        Repeater {
+                            model:chat.sideTabModel
+                            delegate:Rectangle {
+                                required property var modelData
+                                height:24;width:Math.min(138,Math.max(70,uTabTxt.implicitWidth+30));radius:6
+                                color:modelData.active?"#23242d":"#18181f"
+                                border.width:1;border.color:modelData.active?chat.gold:chat.edge
+                                RowLayout {
+                                    anchors.fill:parent;anchors.leftMargin:7;anchors.rightMargin:4;spacing:3
+                                    Text {
+                                        id:uTabTxt;Layout.fillWidth:true
+                                        text:modelData.title
+                                        textFormat:Text.PlainText;elide:Text.ElideRight
+                                        color:modelData.active?chat.ink:chat.steel;font.pixelSize:chat.fs(9.5)
+                                    }
+                                    C.AbstractButton {
+                                        implicitWidth:14;implicitHeight:14;hoverEnabled:true
+                                        onClicked:chat.closeSideTab(modelData.kind,modelData.browserIndex)
+                                        background:Rectangle{radius:7;color:parent.hovered?Style.fillHover:"transparent"}
+                                        contentItem:Text{text:"×";color:chat.muted;font.pixelSize:chat.fs(9.5);horizontalAlignment:Text.AlignHCenter;verticalAlignment:Text.AlignVCenter}
+                                    }
+                                }
+                                MouseArea {
+                                    anchors.fill:parent;anchors.rightMargin:18
+                                    onClicked:{
+                                        if(modelData.kind==="browser" && typeof assistant.browserSwitchTab==="function")assistant.browserSwitchTab(modelData.browserIndex);
+                                        chat.setSideMode(modelData.kind);
+                                    }
+                                }
+                            }
                         }
                     }
                 }
-                Item {Layout.fillWidth:true}
                 C.AbstractButton {
-                    implicitWidth:24;implicitHeight:24;hoverEnabled:true;Accessible.name:"Yan panel boyutunu büyüt/küçült"
-                    onClicked:sideWorkspacePane.setPaneWidth(sideWorkspacePane.paneWidth>640?500:sideWorkspacePane.paneWidth+140)
+                    objectName:"aiSideNewTabBtn"
+                    implicitWidth:22;implicitHeight:24;hoverEnabled:true;Accessible.name:"Yeni yan panel sekmesi"
+                    onClicked:chat.openSideLauncher()
                     background:Rectangle{radius:6;color:parent.hovered?Style.fillHover:"#1c1c22";border.width:1;border.color:chat.edge}
-                    contentItem:Text{text:sideWorkspacePane.paneWidth>640?"▸◂":"◂▸";color:chat.gold;font.pixelSize:chat.fs(10);horizontalAlignment:Text.AlignHCenter;verticalAlignment:Text.AlignVCenter}
+                    contentItem:Text{text:"+";color:chat.gold;font.pixelSize:chat.fs(12);horizontalAlignment:Text.AlignHCenter;verticalAlignment:Text.AlignVCenter}
+                }
+                C.AbstractButton {
+                    objectName:"aiSideResizeBtn"
+                    implicitWidth:22;implicitHeight:24;hoverEnabled:true;Accessible.name:"Yan panel boyutunu ayarla"
+                    onClicked:{
+                        if(sideWorkspacePane.isWebMode)sideWorkspacePane.setPaneWidth(sideWorkspacePane.paneWidth>560?430:sideWorkspacePane.paneWidth+130);
+                        else sideWorkspacePane.setPaneWidth(sideWorkspacePane.paneWidth>360?290:sideWorkspacePane.paneWidth+80);
+                    }
+                    background:Rectangle{radius:6;color:parent.hovered?Style.fillHover:"#1c1c22";border.width:1;border.color:chat.edge}
+                    contentItem:Text{text:(sideWorkspacePane.isWebMode?sideWorkspacePane.paneWidth>560:sideWorkspacePane.paneWidth>360)?"▸◂":"◂▸";color:chat.gold;font.pixelSize:chat.fs(9.5);horizontalAlignment:Text.AlignHCenter;verticalAlignment:Text.AlignVCenter}
                 }
                 IconTap {
                     objectName:"aiInlineBrowserCloseBtn"
                     implicitWidth:24;implicitHeight:24
                     text:I18n.t(rootItem,"common.close");iconName:"close";reducedMotion:rootItem.reduceMotion
-                    onClicked:{
-                        if(assistant && assistant.browserOpen)assistant.closeBrowser();
-                        chat.setSideMode("");
-                        entry.forceActiveFocus();
+                    onClicked:{chat.closeSidePanel();entry.forceActiveFocus();}
+                }
+            }
+
+            // 0) Antigravity-style Side Panel Launcher Menu (Search or enter URL + Open File / Terminal / Browser / Side Question)
+            Item {
+                id:inlineLauncherPane
+                objectName:"aiSideLauncherPane"
+                visible:chat.activeSideTab==="launcher"
+                Layout.fillWidth:true;Layout.fillHeight:true
+
+                Flickable {
+                    anchors.fill:parent;clip:true
+                    contentWidth:width;contentHeight:launcherCol.implicitHeight+16
+                    boundsBehavior:Flickable.StopAtBounds
+                    ColumnLayout {
+                        id:launcherCol
+                        width:parent.width
+                        spacing:10
+
+                        Item {Layout.preferredHeight:8}
+
+                        // Pill search bar matching Antigravity launcher
+                        Rectangle {
+                            Layout.fillWidth:true;Layout.leftMargin:8;Layout.rightMargin:8;Layout.preferredHeight:34;radius:17
+                            color:"#1b1c22"
+                            border.width:1.5;border.color:launcherUrlInput.activeFocus?"#5582c4":chat.edge
+                            RowLayout {
+                                anchors.fill:parent;anchors.leftMargin:12;anchors.rightMargin:10;spacing:8
+                                ChatGlyph {Layout.preferredWidth:14;Layout.preferredHeight:14;iconName:"search";tint:chat.muted}
+                                C.TextField {
+                                    id:launcherUrlInput
+                                    objectName:"aiSideLauncherSearchInput"
+                                    Layout.fillWidth:true
+                                    placeholderText:"URL yaz veya web'de ara…";placeholderTextColor:chat.muted
+                                    color:chat.ink;font.pixelSize:chat.fs(11.5);background:Item{}
+                                    selectByMouse:true
+                                    onAccepted:{
+                                        const q=launcherUrlInput.text.trim();
+                                        if(q){launcherUrlInput.clear();chat.chooseFromLauncher("browser",q);}
+                                    }
+                                }
+                            }
+                        }
+
+                        // Sleek flat menu actions (Open File / Terminal / Browser / Side Question)
+                        ColumnLayout {
+                            Layout.fillWidth:true;Layout.leftMargin:10;Layout.rightMargin:10;spacing:2
+                            C.AbstractButton {
+                                objectName:"aiSideLauncherFilesBtn"
+                                Layout.fillWidth:true;implicitHeight:30;hoverEnabled:true
+                                onClicked:chat.chooseFromLauncher("files","")
+                                background:Rectangle{radius:7;color:parent.hovered?"#20222a":"transparent"}
+                                contentItem:RowLayout{
+                                    anchors.fill:parent;anchors.leftMargin:8;anchors.rightMargin:8;spacing:10
+                                    IslandIcon{Layout.preferredWidth:14;Layout.preferredHeight:14;iconName:"folder";tint:chat.steel}
+                                    Text{Layout.fillWidth:true;text:"Open File · Dosya Aç";color:chat.ink;font.pixelSize:chat.fs(11.5);elide:Text.ElideRight}
+                                }
+                            }
+                            C.AbstractButton {
+                                objectName:"aiSideLauncherTerminalBtn"
+                                Layout.fillWidth:true;implicitHeight:30;hoverEnabled:true
+                                onClicked:chat.chooseFromLauncher("terminal","")
+                                background:Rectangle{radius:7;color:parent.hovered?"#20222a":"transparent"}
+                                contentItem:RowLayout{
+                                    anchors.fill:parent;anchors.leftMargin:8;anchors.rightMargin:8;spacing:10
+                                    IslandIcon{Layout.preferredWidth:14;Layout.preferredHeight:14;iconName:"terminal";tint:chat.steel}
+                                    Text{Layout.fillWidth:true;text:"Terminal";color:chat.ink;font.pixelSize:chat.fs(11.5);elide:Text.ElideRight}
+                                }
+                            }
+                            C.AbstractButton {
+                                objectName:"aiSideLauncherBrowserBtn"
+                                Layout.fillWidth:true;implicitHeight:30;hoverEnabled:true
+                                onClicked:chat.chooseFromLauncher("browser","")
+                                background:Rectangle{radius:7;color:parent.hovered?"#20222a":"transparent"}
+                                contentItem:RowLayout{
+                                    anchors.fill:parent;anchors.leftMargin:8;anchors.rightMargin:8;spacing:10
+                                    IslandIcon{Layout.preferredWidth:14;Layout.preferredHeight:14;iconName:"network";tint:chat.steel}
+                                    Text{Layout.fillWidth:true;text:"Browser · Tarayıcı";color:chat.ink;font.pixelSize:chat.fs(11.5);elide:Text.ElideRight}
+                                }
+                            }
+                            C.AbstractButton {
+                                objectName:"aiSideLauncherSideChatBtn"
+                                Layout.fillWidth:true;implicitHeight:30;hoverEnabled:true
+                                onClicked:chat.chooseFromLauncher("sidechat","")
+                                background:Rectangle{radius:7;color:parent.hovered?"#20222a":"transparent"}
+                                contentItem:RowLayout{
+                                    anchors.fill:parent;anchors.leftMargin:8;anchors.rightMargin:8;spacing:10
+                                    ChatGlyph{Layout.preferredWidth:14;Layout.preferredHeight:14;iconName:"sidechat";tint:chat.steel}
+                                    Text{Layout.fillWidth:true;text:"Side Question · Yan Sohbet";color:chat.ink;font.pixelSize:chat.fs(11.5);elide:Text.ElideRight}
+                                }
+                            }
+                        }
+
+                        // Subtle quick shortcuts section below
+                        ColumnLayout {
+                            Layout.fillWidth:true;Layout.leftMargin:18;Layout.rightMargin:14;Layout.topMargin:6;spacing:4
+                            Text {text:"Hızlı Kısayollar";color:chat.muted;font.pixelSize:chat.fs(9.5);font.weight:Font.DemiBold}
+                            Repeater {
+                                model:[
+                                    {label:"Google",url:"https://www.google.com"},
+                                    {label:"Roblox",url:"https://www.roblox.com"},
+                                    {label:"YouTube",url:"https://www.youtube.com"},
+                                    {label:"GitHub",url:"https://github.com"}
+                                ]
+                                delegate:C.AbstractButton {
+                                    required property var modelData
+                                    Layout.fillWidth:true;implicitHeight:24;hoverEnabled:true
+                                    onClicked:chat.chooseFromLauncher("browser",modelData.url)
+                                    background:Rectangle{radius:6;color:parent.hovered?"#1e2027":"transparent"}
+                                    contentItem:RowLayout{
+                                        anchors.fill:parent;anchors.leftMargin:4;spacing:8
+                                        IslandIcon{Layout.preferredWidth:12;Layout.preferredHeight:12;iconName:"globe";tint:chat.muted}
+                                        Text{Layout.fillWidth:true;text:modelData.label;color:chat.steel;font.pixelSize:chat.fs(10.5);elide:Text.ElideRight}
+                                    }
+                                }
+                            }
+                        }
                     }
                 }
             }
@@ -883,56 +1096,6 @@ RowLayout {
                 ColumnLayout {
                     anchors.fill:parent;spacing:6
 
-                    // Browser Tabs Strip (+ new tab, switch tab, close tab)
-                    RowLayout {
-                        Layout.fillWidth:true;spacing:4
-                        visible:!!assistant.browserOpen
-                        Flickable {
-                            Layout.fillWidth:true;Layout.preferredHeight:26;clip:true
-                            contentWidth:tabsRow.implicitWidth;contentHeight:26
-                            flickableDirection:Flickable.HorizontalFlick;boundsBehavior:Flickable.StopAtBounds
-                            Row {
-                                id:tabsRow;spacing:4
-                                Repeater {
-                                    model:(assistant.browserTabs && assistant.browserTabs.length)?assistant.browserTabs:[]
-                                    delegate:Rectangle {
-                                        required property var modelData
-                                        height:24;width:Math.min(150,Math.max(76,tabTitleTxt.implicitWidth+30));radius:6
-                                        color:modelData.active?"#23242c":"#18181f"
-                                        border.width:1;border.color:modelData.active?chat.gold:chat.edge
-                                        RowLayout {
-                                            anchors.fill:parent;anchors.leftMargin:7;anchors.rightMargin:4;spacing:3
-                                            Text {
-                                                id:tabTitleTxt;Layout.fillWidth:true
-                                                text:String(modelData.title||modelData.url||"Sekme")
-                                                textFormat:Text.PlainText;elide:Text.ElideRight
-                                                color:modelData.active?chat.ink:chat.steel;font.pixelSize:chat.fs(9.5)
-                                            }
-                                            C.AbstractButton {
-                                                implicitWidth:15;implicitHeight:15;hoverEnabled:true
-                                                visible:(assistant.browserTabs||[]).length>1
-                                                onClicked:if(typeof assistant.browserCloseTab==="function")assistant.browserCloseTab(modelData.index)
-                                                background:Rectangle{radius:7.5;color:parent.hovered?Style.fillHover:"transparent"}
-                                                contentItem:Text{text:"×";color:chat.muted;font.pixelSize:chat.fs(10);horizontalAlignment:Text.AlignHCenter;verticalAlignment:Text.AlignVCenter}
-                                            }
-                                        }
-                                        MouseArea {
-                                            anchors.fill:parent;anchors.rightMargin:(assistant.browserTabs||[]).length>1?18:0
-                                            onClicked:if(typeof assistant.browserSwitchTab==="function")assistant.browserSwitchTab(modelData.index)
-                                        }
-                                    }
-                                }
-                            }
-                        }
-                        C.AbstractButton {
-                            objectName:"aiBrowserNewTabBtn"
-                            implicitWidth:24;implicitHeight:24;hoverEnabled:true;Accessible.name:"Yeni sekme aç"
-                            onClicked:if(typeof assistant.browserNewTab==="function")assistant.browserNewTab("")
-                            background:Rectangle{radius:6;color:parent.hovered?Style.fillHover:"#1c1c22";border.width:1;border.color:chat.edge}
-                            contentItem:Text{text:"+";color:chat.gold;font.pixelSize:chat.fs(12);horizontalAlignment:Text.AlignHCenter;verticalAlignment:Text.AlignVCenter}
-                        }
-                    }
-
                     // Address + Navigation + DPI + Zoom Bar
                     RowLayout {
                         Layout.fillWidth:true;spacing:4
@@ -1037,6 +1200,12 @@ RowLayout {
                             fillMode:Image.PreserveAspectFit;smooth:true;cache:false;asynchronous:false
                             visible:slot0.status!==Image.Ready && slot1.status!==Image.Ready && Number(assistant._httpPort||0)<=0 && !!assistant.browserFramePath
                             source:(visible && assistant.browserFramePath)?("file://"+assistant.browserFramePath+"?t="+inlineBrowserPane.frameTick):""
+                        }
+                        Text {
+                            anchors.centerIn:parent
+                            visible:slot0.status!==Image.Ready && slot1.status!==Image.Ready && !fallbackView.visible
+                            text:assistant.browserLoading?"Sayfa yükleniyor…":"Tarayıcı açılıyor…"
+                            color:chat.muted;font.pixelSize:chat.fs(11)
                         }
 
                         MouseArea {
