@@ -68,10 +68,34 @@ JSON.stringify((() => {
 """
 
 
+SITE_SHORTCUTS = {
+    "web": "https://www.google.com",
+    "webe": "https://www.google.com",
+    "google": "https://www.google.com",
+    "anasayfa": "https://www.google.com",
+    "ana sayfa": "https://www.google.com",
+    "youtube": "https://www.youtube.com",
+    "yt": "https://www.youtube.com",
+    "gmail": "https://mail.google.com",
+    "mail": "https://mail.google.com",
+    "github": "https://github.com",
+    "reddit": "https://www.reddit.com",
+    "twitch": "https://www.twitch.tv",
+    "x": "https://x.com",
+    "twitter": "https://x.com",
+    "wikipedia": "https://tr.wikipedia.org",
+    "vikipedi": "https://tr.wikipedia.org",
+    "instagram": "https://www.instagram.com",
+}
+
+
 def normalize_url(raw: str) -> str:
     s = str(raw or "").strip()
     if not s:
         return DEFAULT_HOME
+    low = s.lower()
+    if low in SITE_SHORTCUTS:
+        return SITE_SHORTCUTS[low]
     if "://" in s:
         return s
     if " " not in s and "." in s:

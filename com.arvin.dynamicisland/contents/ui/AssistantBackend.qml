@@ -176,6 +176,8 @@ Item {
     // One automatic retry per turn when Ollama rejects a feature the model lacks (tools, thinking, images).
     property bool turnNoThink: false
     property int retries: 0
+    property string retryHint: ""
+    property string retryAsst: ""
     property int refreshTries: 0
     // Saved chats (ChatHistory.qml). chatId "" means the current chat has not been saved yet.
     property string chatId: ""
@@ -639,7 +641,7 @@ Item {
     // request in the background (QML's abort does not always close the socket at once).
     function cancel(){
         const wasBusy=busy;const partial=busy?response.trim():"";
-        generation++;timeout.stop();if(request)request.abort();request=null;waitingTool=null;waitingFile=null;waitingApplyCall=null;waitingRun=null;waitingWeb=null;waitingBrowser=null;pendingPreRead=false;waitingRepairTool=null;calls=[];busy=false;status="";response="";thinkingText="";waitingFirst=false;loadingModel=false;
+        generation++;timeout.stop();if(request)request.abort();request=null;waitingTool=null;waitingFile=null;waitingApplyCall=null;waitingRun=null;waitingWeb=null;waitingBrowser=null;pendingPreRead=false;waitingRepairTool=null;calls=[];busy=false;status="";response="";thinkingText="";retryHint="";retryAsst="";waitingFirst=false;loadingModel=false;
         if(!wasBusy)return;
         if(partial)messages=withoutImages(working).concat([{role:"assistant",content:partial+" …"}]);
         persist();
@@ -719,7 +721,7 @@ Item {
         if(busy || repairing || capturing || applyingEdit || !clean)return;
         if(!model)model=pickModel();
         if(!model){error=noModelText();refresh();return;}
-        error="";note="";response="";thinkingText="";busy=true;status="Yerel model yanıtlıyor…";pendingRepair=null;pendingEdit=null;toolCount=0;retries=0;turnNoThink=false;generation++;
+        error="";note="";response="";thinkingText="";retryHint="";retryAsst="";busy=true;status="Yerel model yanıtlıyor…";pendingRepair=null;pendingEdit=null;toolCount=0;retries=0;turnNoThink=false;generation++;
         const userMessage={role:"user",content:clean};
         const shot=attachment;
         if(shot){
@@ -764,15 +766,51 @@ Item {
     }
     Timer{interval:1000;repeat:true;running:assistant.busy && assistant.waitingFirst;onTriggered:assistant.status=assistant.waitText()}
     function finishTurn(reply){
-        busy=false;status="";response=reply;waitingFirst=false;loadingModel=false;
+        busy=false;status="";response=reply;waitingFirst=false;loadingModel=false;retryHint="";retryAsst="";
         if(!openai && loadedModels.indexOf(model)<0)loadedModels=loadedModels.concat([model]);
         messages=withoutImages(working).concat([{role:"assistant",content:reply}]);
         persist();
     }
     // The question is already in messages (send() put it there); keep it and save the chat.
     function failTurn(text){
-        busy=false;status="";waitingFirst=false;loadingModel=false;error=text;
+        busy=false;status="";waitingFirst=false;loadingModel=false;retryHint="";retryAsst="";error=text;
         persist();
+    }
+    // Fallback parser ONLY for web/browser calls emitted as plain text (e.g. `browser_open(url="youtube")`) by small models.
+    function parseTextToolCalls(rawText,offeredTools){
+        if(!turnWeb || !rawText)return [];
+        const allowed={};
+        for(const t of offeredTools||[]){const n=t&&t["function"]&&t["function"].name;if(n && /^(web_|browser_)/.test(n))allowed[n]=true;}
+        const primaryParam={browser_open:"url",web_fetch:"url",web_search:"query",browser_click:"target",browser_type:"text",browser_scroll:"direction"};
+        const found=[];
+        const re=/`?(browser_(?:open|read|click|type|scroll|back)|web_(?:search|fetch))\s*\(([^)\n]*)\)`?/g;
+        let m;let idx=0;
+        while((m=re.exec(String(rawText)))!==null){
+            const fn=m[1];
+            if(!allowed[fn])continue;
+            const rawArgs=String(m[2]||"").trim();
+            const args={};
+            if(rawArgs){
+                const kvRe=/([a-zA-Z_][a-zA-Z0-9_]*)\s*=\s*(?:"([^"]*)"|'([^']*)'|(true|false|True|False|-?\d+(?:\.\d+)?))/g;
+                let km;let matchedKw=false;
+                while((km=kvRe.exec(rawArgs))!==null){
+                    matchedKw=true;
+                    const k=km[1];
+                    if(km[2]!==undefined)args[k]=km[2];
+                    else if(km[3]!==undefined)args[k]=km[3];
+                    else{
+                        const lit=km[4].toLowerCase();
+                        args[k]=lit==="true"?true:lit==="false"?false:Number(lit);
+                    }
+                }
+                if(!matchedKw && primaryParam[fn]){
+                    const unq=rawArgs.replace(/^['"]|['"]$/g,"").trim();
+                    if(unq)args[primaryParam[fn]]=unq;
+                }
+            }
+            found.push({id:"call_txt_"+(idx++),"function":{name:fn,arguments:args}});
+        }
+        return found;
     }
     function nextRequest(){
         if(!busy)return;
@@ -781,6 +819,7 @@ Item {
         if(!model){failTurn(noModelText());return;}
         if(openai){nextOpenAI();return;}
         const serial=generation;const name=model;
+        const offered=(turnTools?tools:[]).concat(turnWeb?webTools:[]).concat(turnFiles?fileTools:[]).concat(turnAutonomous?execTools:[]);
         const xhr=new XMLHttpRequest();request=xhr;let consumed=0;let pending="";let completed=false;let doneReason="";let content="";let incoming=[];let streamError="";
         waitingFirst=true;waitStarted=Date.now();loadingModel=!isLoaded(name);status=waitText();
         // /api/ps answers in milliseconds; it corrects the guess above while the chat request waits.
@@ -827,12 +866,20 @@ Item {
                 if(streamError || !completed){failTurn(streamError||"Yanıt yarıda kesildi; yeniden deneyebilirsin.");return;}
                 if(incoming.length && toolCount<maxTools && doneReason!=="length"){
                     // Assistant messages with tool_calls must keep content empty so Ollama gemma4 does not emit 1-token EOS on the next turn.
+                    retryHint="";retryAsst="";
                     working=working.concat([{role:"assistant",content:"",tool_calls:incoming}]);calls=incoming;processTool();
                 }else{
+                    const txtCalls=(!incoming.length && toolCount<maxTools)?parseTextToolCalls(content,offered):[];
+                    if(txtCalls.length){
+                        retryHint="";retryAsst="";response="";
+                        working=working.concat([{role:"assistant",content:"",tool_calls:txtCalls}]);calls=txtCalls;processTool();
+                        return;
+                    }
                     let reply=content.trim();
                     if(turnWeb && toolCount===0 && retries<1 && /(?:\*\([^)]*(?:tarayıcı|yönlen|açıl|tıkla)|\b(?:browser_(?:open|read|click|type|scroll|back)|web_(?:search|fetch))\s*\(|\b(?:açıyorum|açılıyor|geçiyorum|geçiliyor|yönlendiriyorum|yönleniyor|aratıyorum|arıyorum|çalıştırmalıyım|kullanmalısın)\b)/i.test(reply)){
                         retries++;
-                        working=working.concat([{role:"assistant",content:reply},{role:"user",content:"Sadece düz metin yazdın, hiçbir araç çalışmadı! Metin yazma; yalnızca tool_call olarak browser_open, browser_click veya browser_type aracını çağır."}]);
+                        retryAsst=reply;
+                        retryHint="Sadece düz metin yazdın, hiçbir araç çalışmadı! Düz metin yazma; yalnızca tool_call olarak ilgili tarayıcı aracını çağır.";
                         nextRequest();return;
                     }
                     if(!reply && toolCount>0 && retries<1){
@@ -871,8 +918,11 @@ Item {
             if(m.tool_call_id)item.tool_call_id=m.tool_call_id;
             return item;
         });
+        if(retryHint){
+            if(retryAsst)outgoing.push({role:"assistant",content:retryAsst});
+            outgoing.push({role:"user",content:retryHint});
+        }
         const thinkOn=thinkingMode===true && modelThinks && !turnNoThink;
-        const offered=(turnTools?tools:[]).concat(turnWeb?webTools:[]).concat(turnFiles?fileTools:[]).concat(turnAutonomous?execTools:[]);
         const payload={model:name,messages:[{role:"system",content:system}].concat(outgoing),stream:true,keep_alive:keepAlive,options:{num_predict:thinkOn?Math.max(2400,(turnFiles||turnAutonomous)?1400:replyTokens):((turnFiles||turnAutonomous)?1400:replyTokens),num_ctx:contextTokens,temperature:offered.length?0.15:0.3}};
         if(offered.length && toolCount<maxTools)payload.tools=offered;
         if(modelThinks && !turnNoThink)payload.think=thinkOn;
@@ -913,6 +963,10 @@ Item {
             if(m.tool_calls)item.tool_calls=m.tool_calls.map((c,i)=>({id:String(c.id||("call_"+i)),type:"function",function:{name:String((c.function||{}).name||""),arguments:JSON.stringify((c.function||{}).arguments||{})}}));
             out.push(item);
         });
+        if(retryHint){
+            if(retryAsst)out.push({role:"assistant",content:retryAsst});
+            out.push({role:"user",content:retryHint});
+        }
         return out;
     }
     // One OpenAI chunk (stream delta or full message). Tool call pieces are joined per index.
@@ -1020,8 +1074,16 @@ Item {
                 incoming.push({id:c.id||("call_"+i),"function":{name:c.name,arguments:bad||typeof args!=="object"||!args?{}:args},badArgs:bad});
             });
             if(incoming.length && toolCount<maxTools && st.finish!=="length"){
+                retryHint="";retryAsst="";
                 working=working.concat([{role:"assistant",content:"",tool_calls:incoming.map(c=>({id:c.id,"function":c["function"]}))}]);
                 calls=incoming;processTool();
+                return;
+            }
+            const txtCalls=(!incoming.length && toolCount<maxTools)?parseTextToolCalls(st.content,offered):[];
+            if(txtCalls.length){
+                retryHint="";retryAsst="";response="";
+                working=working.concat([{role:"assistant",content:"",tool_calls:txtCalls}]);
+                calls=txtCalls;processTool();
                 return;
             }
             let reply=st.content.trim();
