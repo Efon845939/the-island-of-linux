@@ -8,8 +8,8 @@ from pathlib import Path
 
 os.environ.update(QT_QPA_PLATFORM="offscreen", QT_QUICK_BACKEND="software", QT_QUICK_CONTROLS_STYLE="Basic")
 
-from PySide6.QtCore import QEventLoop, QMetaObject, QObject, QPointF, QTimer, QUrl, Qt, qInstallMessageHandler
-from PySide6.QtGui import QGuiApplication
+from PySide6.QtCore import QEventLoop, QMetaObject, QObject, QPoint, QPointF, QTimer, QUrl, Qt, qInstallMessageHandler
+from PySide6.QtGui import QGuiApplication, QWheelEvent
 from PySide6.QtQml import QQmlComponent, QQmlEngine, QQmlProperty
 from PySide6.QtQuick import QQuickItem
 from PySide6.QtTest import QTest
@@ -208,6 +208,15 @@ Window {{
         property string reopenLastGroupId: ""
         property int reopenLastTabId: -1
         property bool assistantTerminalOpen: false
+        property string assistantSideMode: ""
+        onAssistantTerminalOpenChanged: {{
+            if (assistantTerminalOpen) {{ if (assistantSideMode !== "terminal") assistantSideMode = "terminal"; }}
+            else if (assistantSideMode === "terminal") assistantSideMode = "";
+        }}
+        onAssistantSideModeChanged: {{
+            if (assistantSideMode === "terminal") {{ if (!assistantTerminalOpen) assistantTerminalOpen = true; }}
+            else if (assistantTerminalOpen) assistantTerminalOpen = false;
+        }}
         property bool gameReplayActive: false
         property var gameReplayBackend: QtObject {{
             property bool armed: false
@@ -275,6 +284,39 @@ Window {{
             property string serverName: "Ollama"
             property var servers: [{{ id: "ollama", name: "Ollama", port: 11434, up: true, models: ["qwen3.5:4b"] }}]
             property bool modelSeesImages: false
+            property bool thinkingMode: false
+            property bool webMode: true
+            property bool browserOpen: false
+            property string browserUrl: "https://www.google.com"
+            property string browserTitle: "Google"
+            property string browserFramePath: ""
+            property bool browserLoading: false
+            property double browserZoom: 1.0
+            property bool browserDpi: true
+            property int browserDpiProxyPort: 1081
+            property int browserFrameSeq: 0
+            property int browserMetaEpoch: 0
+            property int _httpPort: 0
+            property string _httpToken: ""
+            property var browserTabs: [{{ id: "tab_1", index: 0, url: "https://www.google.com", title: "Google", active: true }}]
+            property int browserActiveTab: 0
+            property var lastWheelCalls: []
+            property int newTabCount: 0
+            function openBrowser() {{ browserOpen = true; }}
+            function closeBrowser() {{ browserOpen = false; }}
+            function toggleBrowser() {{ browserOpen = !browserOpen; }}
+            function setBrowserZoom(z) {{ browserZoom = z; }}
+            function browserWheel(dy, dx, nx, ny) {{ lastWheelCalls = lastWheelCalls.concat([{{ dy: dy, dx: dx, nx: nx, ny: ny }}]); }}
+            function browserMouseClick() {{}}
+            function browserKey() {{}}
+            function browserNav() {{}}
+            function browserNewTab() {{ newTabCount += 1; }}
+            function browserSwitchTab(i) {{ browserActiveTab = i; }}
+            function browserCloseTab() {{}}
+            function toggleBrowserDpi() {{ browserDpi = !browserDpi; }}
+            function browserFrameSrc() {{ return ""; }}
+            function _applyBrowserState() {{}}
+            function askQuickSide(_q, _h, cb) {{ if (cb) cb("Yan sohbet test yaniti", true); }}
             function selectServer() {{}}
             function detectServers() {{}}
             function pickModelByUser() {{}}
@@ -781,6 +823,48 @@ assert "hello_inline" in str(term_out.property("text"))
 QMetaObject.invokeMethod(term_btn, "clicked")
 wait_ms(120)
 assert bool(mock_root.property("assistantTerminalOpen")) is False
+
+# Unified Side Panel (Browser w/ wheel + DPI + tabs, Files, Side Chat)
+browser_btn = find_child(scene, "assistantBrowserBtn")
+assert browser_btn is not None
+QMetaObject.invokeMethod(browser_btn, "clicked")
+wait_ms(180)
+assert bool(mock_root.property("assistant").property("browserOpen")) is True
+side_pane = find_child(scene, "aiSideWorkspacePane")
+b_pane = find_child(scene, "aiInlineBrowserPane")
+assert side_pane is not None and bool(side_pane.property("visible")) is True
+assert b_pane is not None and bool(b_pane.property("visible")) is True
+assert float(scene.property("expandedWidth")) > base_ai_w + 200
+assert find_child(scene, "aiBrowserNewTabBtn") is not None
+assert find_child(scene, "aiBrowserDpiBtn") is not None
+wheel_handler = find_child(scene, "aiBrowserWheelHandler")
+assert wheel_handler is not None
+vp_box = wheel_handler.parent()
+vp_center = vp_box.mapToScene(QPointF(vp_box.width() / 2.0, vp_box.height() / 2.0))
+wheel_ev = QWheelEvent(vp_center, vp_center, QPoint(0, 0), QPoint(0, -120), Qt.NoButton, Qt.NoModifier, Qt.NoScrollPhase, False)
+QGuiApplication.sendEvent(win, wheel_ev)
+wait_ms(60)
+wheel_calls = js_val(mock_root.property("assistant").property("lastWheelCalls"))
+assert len(wheel_calls) >= 1 and float(wheel_calls[0]["dy"]) < 0, f"Browser wheel event was not delivered: {wheel_calls}"
+
+files_tab = find_child(scene, "aiSideTabFiles")
+assert files_tab is not None
+QMetaObject.invokeMethod(files_tab, "clicked")
+wait_ms(80)
+assert bool(find_child(scene, "aiInlineFilesPane").property("visible")) is True
+
+sidechat_tab = find_child(scene, "aiSideTabSideChat")
+assert sidechat_tab is not None
+QMetaObject.invokeMethod(sidechat_tab, "clicked")
+wait_ms(80)
+assert bool(find_child(scene, "aiInlineSideChatPane").property("visible")) is True
+
+close_side_btn = find_child(scene, "aiInlineBrowserCloseBtn")
+assert close_side_btn is not None
+QMetaObject.invokeMethod(close_side_btn, "clicked")
+wait_ms(120)
+assert bool(side_pane.property("visible")) is False
+assert bool(mock_root.property("assistant").property("browserOpen")) is False
 
 # Game Mode replay strip visibility + backend FFmpeg stitching unit test
 find_child(scene, "scenePagerDots").entrySelected.emit("game", 10, 1)

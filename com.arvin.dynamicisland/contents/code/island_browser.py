@@ -1,11 +1,13 @@
 #!/usr/bin/env python3
-"""Offscreen QtWebEngine browser for Dynamic Island: renders frames in RAM tmpfs & accepts user+AI input."""
+"""Offscreen QtWebEngine browser for Dynamic Island: multi-tab, persistent session, DPI proxy, RAM HTTP streaming & AI automation."""
 from __future__ import annotations
 
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 import json
 import os
 from pathlib import Path
 import queue
+import secrets
 import socket
 import sys
 import threading
@@ -13,25 +15,69 @@ import time
 import urllib.parse
 import zlib
 
-os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
-os.environ.setdefault("QT_QUICK_BACKEND", "software")
-os.environ.setdefault(
-    "QTWEBENGINE_CHROMIUM_FLAGS",
-    "--disable-gpu --disable-gpu-compositing --disable-vulkan",
-)
-
-from PySide6.QtCore import QBuffer, QByteArray, QEvent, QIODevice, QPointF, QTimer, QUrl, Qt
-from PySide6.QtGui import QColor, QKeyEvent, QMouseEvent
-from PySide6.QtWebEngineCore import QWebEnginePage, QWebEngineProfile, QWebEngineSettings
-from PySide6.QtWebEngineWidgets import QWebEngineView
-from PySide6.QtWidgets import QApplication
-
 RUNTIME_DIR = Path(os.environ.get("XDG_RUNTIME_DIR") or (Path.home() / ".cache"))
 SOCK_PATH = Path.home() / ".cache" / "efon-island-browser.sock"
 FRAME_PATH = RUNTIME_DIR / "efon-island-browser-frame.jpg"
 FRAME_TMP = RUNTIME_DIR / "efon-island-browser-frame.tmp.jpg"
 PROFILE_DIR = Path.home() / ".cache" / "efon-island-browser"
+SESSION_DIR = Path.home() / ".local/share/efon-island"
+SESSION_PATH = SESSION_DIR / "browser_session.json"
 DEFAULT_HOME = "https://www.google.com"
+
+
+def _probe_local_proxy(ports: tuple[int, ...] = (1081, 1080)) -> int:
+    for port in ports:
+        try:
+            with socket.create_connection(("127.0.0.1", port), timeout=0.08):
+                return port
+        except OSError:
+            continue
+    return 0
+
+
+def _load_initial_session() -> dict:
+    try:
+        if SESSION_PATH.is_file():
+            data = json.loads(SESSION_PATH.read_text(encoding="utf-8", errors="replace"))
+            if isinstance(data, dict):
+                return data
+    except Exception:
+        pass
+    return {}
+
+
+_BOOT_SESSION = _load_initial_session()
+_BOOT_DPI = bool(_BOOT_SESSION.get("dpi", True))
+for _arg in sys.argv[2:]:
+    if _arg == "--dpi=1":
+        _BOOT_DPI = True
+    elif _arg == "--dpi=0":
+        _BOOT_DPI = False
+
+_ACTIVE_PROXY_PORT = _probe_local_proxy() if _BOOT_DPI else 0
+
+_chromium_flags = [
+    "--disable-gpu",
+    "--disable-gpu-compositing",
+    "--disable-vulkan",
+]
+if _BOOT_DPI:
+    if _ACTIVE_PROXY_PORT:
+        _chromium_flags.append(f"--proxy-server=socks5://127.0.0.1:{_ACTIVE_PROXY_PORT}")
+        _chromium_flags.append("--proxy-bypass-list=127.0.0.1;localhost;::1")
+    else:
+        _chromium_flags.append("--dns-over-https-mode=secure")
+        _chromium_flags.append("--dns-over-https-templates=https://cloudflare-dns.com/dns-query")
+
+os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
+os.environ.setdefault("QT_QUICK_BACKEND", "software")
+os.environ["QTWEBENGINE_CHROMIUM_FLAGS"] = " ".join(_chromium_flags)
+
+from PySide6.QtCore import QBuffer, QByteArray, QEvent, QIODevice, QPoint, QPointF, QTimer, QUrl, Qt
+from PySide6.QtGui import QColor, QKeyEvent, QMouseEvent, QWheelEvent
+from PySide6.QtWebEngineCore import QWebEnginePage, QWebEngineProfile, QWebEngineSettings
+from PySide6.QtWebEngineWidgets import QWebEngineView
+from PySide6.QtWidgets import QApplication
 
 EXTRACT_JS = r"""
 JSON.stringify((() => {
@@ -39,7 +85,7 @@ JSON.stringify((() => {
   const url = location.href || '';
   const mainRoot = document.querySelector('#rso, #search, #contents, main, article') || document.body;
   const rawText = mainRoot ? (mainRoot.innerText || mainRoot.textContent || '') : '';
-  const text = rawText.replace(/\n{3,}/g, '\n\n').trim().slice(0, 3000);
+  const text = rawText.replace(/\n{3,}/g, '\n\n').trim().slice(0, 2200);
   const items = [];
   for (const old of document.querySelectorAll('[data-island-id]')) old.removeAttribute('data-island-id');
   const seen = new Set();
@@ -123,6 +169,8 @@ SITE_SHORTCUTS = {
     "github": "https://github.com",
     "reddit": "https://www.reddit.com",
     "twitch": "https://www.twitch.tv",
+    "roblox": "https://www.roblox.com",
+    "discord": "https://discord.com/app",
     "x": "https://x.com",
     "twitter": "https://x.com",
     "wikipedia": "https://tr.wikipedia.org",
@@ -133,7 +181,7 @@ SITE_SHORTCUTS = {
 
 def normalize_url(raw: str) -> str:
     s = str(raw or "").strip()
-    if not s:
+    if not s or s == "__restore__":
         return DEFAULT_HOME
     low = s.lower()
     if low in SITE_SHORTCUTS:
@@ -160,49 +208,202 @@ class IslandWebPage(QWebEnginePage):
         return tmp
 
 
+class _TabRecord:
+    def __init__(self, tab_id: str, url: str, title: str = "", page: IslandWebPage | None = None) -> None:
+        self.id = tab_id
+        self.url = url
+        self.title = title or url
+        self.page = page
+        self.loading = False
+
+
 class IslandBrowserEngine:
-    def __init__(self, initial_url: str = DEFAULT_HOME) -> None:
+    def __init__(self, initial_url: str = "__restore__") -> None:
         PROFILE_DIR.mkdir(parents=True, exist_ok=True)
         RUNTIME_DIR.mkdir(parents=True, exist_ok=True)
+        SESSION_DIR.mkdir(parents=True, exist_ok=True)
         self.profile = QWebEngineProfile("IslandBrowser")
         self.profile.setPersistentStoragePath(str(PROFILE_DIR))
         self.profile.setCachePath(str(PROFILE_DIR / "cache"))
 
         self.view = QWebEngineView()
-        self.view.setPage(IslandWebPage(self.profile, self.view))
         self.view.resize(1024, 720)
-        self.view.setZoomFactor(1.0)
-        self.view.page().setBackgroundColor(QColor("#121216"))
-        s = self.view.settings()
+        self._zoom = max(0.5, min(2.0, float(_BOOT_SESSION.get("zoom") or 1.0)))
+        self.dpi_enabled = _BOOT_DPI
+        self.proxy_port = _ACTIVE_PROXY_PORT
+        self.http_port = 0
+        self.http_token = secrets.token_urlsafe(24)
+
+        self._load_waiters: list[tuple[threading.Event, dict]] = []
+        self._frame_cond = threading.Condition()
+        self._frame_bytes: bytes = b""
+        self._last_frame_at = 0.0
+        self._last_disk_at = 0.0
+        self._dirty_until = time.monotonic() + 2.0
+        self._last_crc = 0
+        self.frame_seq = 0
+        self.meta_epoch = 1
+
+        self._next_tab_num = 1
+        self.tabs: list[_TabRecord] = []
+        self.active_tab = 0
+        self._save_pending = False
+
+        self._restore_or_init_tabs(initial_url)
+        self.view.show()
+
+    def _new_tab_id(self) -> str:
+        tid = f"tab_{self._next_tab_num}"
+        self._next_tab_num += 1
+        return tid
+
+    def _attach_page(self, tab: _TabRecord) -> IslandWebPage:
+        page = IslandWebPage(self.profile, self.view)
+        page.setBackgroundColor(QColor("#121216"))
+        s = page.settings()
         s.setAttribute(QWebEngineSettings.JavascriptEnabled, True)
         s.setAttribute(QWebEngineSettings.LocalStorageEnabled, True)
         s.setAttribute(QWebEngineSettings.PlaybackRequiresUserGesture, False)
 
-        self._load_waiters: list[tuple[threading.Event, dict]] = []
-        self._loading = False
-        self._last_frame_at = 0.0
-        self._dirty_until = time.monotonic() + 2.0
-        self._last_crc = 0
-        self.frame_seq = 0
-        self.view.loadStarted.connect(self._on_load_started)
-        self.view.loadProgress.connect(lambda _p: self.mark_dirty(0.6))
-        self.view.loadFinished.connect(self._on_load_finished)
-        self.view.show()
-        self.navigate(initial_url)
+        page.loadStarted.connect(lambda _t=tab: self._on_tab_load_started(_t))
+        page.loadProgress.connect(lambda _p, _t=tab: self._on_tab_progress(_t))
+        page.loadFinished.connect(lambda ok, _t=tab: self._on_tab_load_finished(_t, ok))
+        page.urlChanged.connect(lambda u, _t=tab: self._on_tab_url_changed(_t, u))
+        page.titleChanged.connect(lambda ttl, _t=tab: self._on_tab_title_changed(_t, ttl))
+        tab.page = page
+        return page
+
+    def _current_tab(self) -> _TabRecord:
+        if not self.tabs:
+            t = _TabRecord(self._new_tab_id(), DEFAULT_HOME)
+            self.tabs.append(t)
+            self.active_tab = 0
+        self.active_tab = max(0, min(len(self.tabs) - 1, self.active_tab))
+        return self.tabs[self.active_tab]
+
+    def _activate_tab(self, idx: int, load_if_lazy: bool = True) -> _TabRecord:
+        if not self.tabs:
+            self._current_tab()
+        self.active_tab = max(0, min(len(self.tabs) - 1, idx))
+        tab = self.tabs[self.active_tab]
+        created = tab.page is None
+        if created:
+            self._attach_page(tab)
+        self.view.setPage(tab.page)
+        self.view.setZoomFactor(self._zoom)
+        if created and load_if_lazy and tab.url:
+            tab.page.setUrl(QUrl(tab.url))
+        self.mark_dirty(1.5)
+        self._bump_meta()
+        self._schedule_save_session()
+        QTimer.singleShot(30, lambda: self.grab_frame(force=True))
+        return tab
+
+    def _restore_or_init_tabs(self, initial_url: str) -> None:
+        saved_tabs = _BOOT_SESSION.get("tabs")
+        if isinstance(saved_tabs, list):
+            for raw_t in saved_tabs[:12]:
+                if isinstance(raw_t, dict):
+                    u = str(raw_t.get("url") or "").strip()
+                    if u and not u.startswith("about:blank"):
+                        self.tabs.append(_TabRecord(self._new_tab_id(), u, str(raw_t.get("title") or u)))
+        if not self.tabs:
+            self.tabs.append(_TabRecord(self._new_tab_id(), DEFAULT_HOME, "Google"))
+            self.active_tab = 0
+        else:
+            saved_idx = int(_BOOT_SESSION.get("active") or 0)
+            self.active_tab = max(0, min(len(self.tabs) - 1, saved_idx))
+
+        raw_init = str(initial_url or "").strip()
+        if raw_init and raw_init not in ("__restore__", "about:blank"):
+            target_url = normalize_url(raw_init)
+            tab = self._current_tab()
+            tab.url = target_url
+        self._activate_tab(self.active_tab, load_if_lazy=True)
+
+    def _schedule_save_session(self) -> None:
+        if self._save_pending:
+            return
+        self._save_pending = True
+        QTimer.singleShot(250, self._save_session_now)
+
+    def _save_session_now(self) -> None:
+        self._save_pending = False
+        try:
+            SESSION_DIR.mkdir(parents=True, exist_ok=True)
+            data = {
+                "tabs": [{"url": t.url or DEFAULT_HOME, "title": t.title or t.url or "Yeni Sekme"} for t in self.tabs[:12]],
+                "active": int(self.active_tab),
+                "zoom": round(float(self._zoom), 2),
+                "dpi": bool(self.dpi_enabled),
+            }
+            tmp = SESSION_PATH.with_suffix(".tmp")
+            tmp.write_text(json.dumps(data, ensure_ascii=False), encoding="utf-8")
+            os.chmod(tmp, 0o600)
+            os.replace(tmp, SESSION_PATH)
+        except OSError:
+            pass
+
+    def _bump_meta(self) -> None:
+        with self._frame_cond:
+            self.meta_epoch += 1
+            self._frame_cond.notify_all()
+
+    def _on_tab_load_started(self, tab: _TabRecord) -> None:
+        tab.loading = True
+        if tab is self._current_tab():
+            self.mark_dirty(2.0)
+            self._bump_meta()
+
+    def _on_tab_progress(self, tab: _TabRecord) -> None:
+        if tab is self._current_tab():
+            self.mark_dirty(0.8)
+
+    def _on_tab_url_changed(self, tab: _TabRecord, u: QUrl) -> None:
+        s = u.toString()
+        if s and s != "about:blank":
+            tab.url = s
+            self._schedule_save_session()
+            if tab is self._current_tab():
+                self._bump_meta()
+
+    def _on_tab_title_changed(self, tab: _TabRecord, ttl: str) -> None:
+        if ttl:
+            tab.title = ttl[:80]
+            self._schedule_save_session()
+            if tab is self._current_tab():
+                self._bump_meta()
+
+    def _on_tab_load_finished(self, tab: _TabRecord, ok: bool) -> None:
+        tab.loading = False
+        cur_u = tab.page.url().toString() if tab.page else tab.url
+        if cur_u and cur_u != "about:blank":
+            tab.url = cur_u
+        cur_t = tab.page.title() if tab.page else tab.title
+        if cur_t:
+            tab.title = cur_t[:80]
+        self._schedule_save_session()
+        if tab is self._current_tab():
+            self.mark_dirty(0.9)
+            self.grab_frame(force=True)
+            waiters = self._load_waiters[:]
+            self._load_waiters.clear()
+            for ev, res in waiters:
+                res["loaded"] = bool(ok)
+                res["url"] = tab.url
+                res["title"] = tab.title
+                ev.set()
 
     def mark_dirty(self, seconds: float = 1.0) -> None:
-        deadline = time.monotonic() + max(0.2, seconds)
+        deadline = time.monotonic() + max(0.15, seconds)
         if deadline > self._dirty_until:
             self._dirty_until = deadline
 
-    def _on_load_started(self) -> None:
-        self._loading = True
-        self.mark_dirty(1.5)
-
     def grab_frame(self, force: bool = False) -> None:
         now = time.monotonic()
-        active = self._loading or now < self._dirty_until
-        min_gap = 0.055 if active else 0.55
+        tab = self._current_tab()
+        active = tab.loading or now < self._dirty_until
+        min_gap = 0.032 if active else 0.75
         if not force and (now - self._last_frame_at) < min_gap:
             return
         self._last_frame_at = now
@@ -213,17 +414,23 @@ class IslandBrowserEngine:
             ba = QByteArray()
             buf = QBuffer(ba)
             buf.open(QIODevice.WriteOnly)
-            pm.save(buf, "JPG", 80)
+            pm.save(buf, "JPG", 75)
             buf.close()
             raw = bytes(ba)
             crc = zlib.crc32(raw)
-            if not force and crc == self._last_crc and FRAME_PATH.exists():
+            if not force and crc == self._last_crc and self._frame_bytes:
                 return
             self._last_crc = crc
-            with open(FRAME_TMP, "wb") as fh:
-                fh.write(raw)
-            os.replace(FRAME_TMP, FRAME_PATH)
-            self.frame_seq += 1
+            with self._frame_cond:
+                self._frame_bytes = raw
+                self.frame_seq += 1
+                self._frame_cond.notify_all()
+            # Fallback frame file (throttled when HTTP loopback is serving QML cleanly)
+            if force or (now - self._last_disk_at) > 0.35 or not FRAME_PATH.exists():
+                self._last_disk_at = now
+                with open(FRAME_TMP, "wb") as fh:
+                    fh.write(raw)
+                os.replace(FRAME_TMP, FRAME_PATH)
         except Exception:
             pass
 
@@ -244,41 +451,73 @@ class IslandBrowserEngine:
 
         self.view.page().runJavaScript(script, _handle)
 
-    def _on_load_finished(self, ok: bool) -> None:
-        self._loading = False
-        self.mark_dirty(0.8)
-        self.grab_frame(force=True)
-        waiters = self._load_waiters[:]
-        self._load_waiters.clear()
-        for ev, res in waiters:
-            res["loaded"] = bool(ok)
-            res["url"] = self.view.url().toString()
-            res["title"] = self.view.title()
-            ev.set()
-
     def navigate(self, raw_url: str) -> None:
+        if str(raw_url or "").strip() == "__restore__":
+            return
         url = normalize_url(raw_url)
-        self.mark_dirty(1.5)
+        tab = self._current_tab()
+        tab.url = url
+        self.mark_dirty(1.8)
+        self._schedule_save_session()
         self.view.setUrl(QUrl(url))
-        QTimer.singleShot(80, lambda: self.grab_frame(force=True))
+        QTimer.singleShot(60, lambda: self.grab_frame(force=True))
 
     def _target_widget(self):
         return self.view.focusProxy() or self.view
 
+    def _tabs_payload(self) -> list[dict]:
+        return [
+            {
+                "id": t.id,
+                "index": idx,
+                "url": t.url,
+                "title": (t.title or t.url or "Yeni Sekme")[:42],
+                "loading": bool(t.loading),
+                "active": idx == self.active_tab,
+            }
+            for idx, t in enumerate(self.tabs)
+        ]
+
     def _state_payload(self, extra: dict | None = None) -> dict:
+        tab = self._current_tab()
+        live_url = self.view.url().toString() if self.view.page() else tab.url
+        live_title = self.view.title() if self.view.page() else tab.title
         out = {
             "ok": True,
             "running": True,
-            "url": self.view.url().toString(),
-            "title": self.view.title(),
-            "zoom": round(float(self.view.zoomFactor()), 2),
-            "loading": bool(self._loading),
+            "url": live_url if (live_url and live_url != "about:blank") else tab.url,
+            "title": live_title or tab.title,
+            "zoom": round(float(self._zoom), 2),
+            "loading": bool(tab.loading),
             "frame": str(FRAME_PATH),
             "seq": self.frame_seq,
+            "metaEpoch": self.meta_epoch,
+            "httpPort": self.http_port,
+            "httpToken": self.http_token,
+            "dpi": bool(self.dpi_enabled),
+            "dpiProxyPort": int(self.proxy_port),
+            "activeTab": int(self.active_tab),
+            "tabs": self._tabs_payload(),
         }
         if extra:
             out.update(extra)
         return out
+
+    def _finish_with_snapshot(self, done_cb, base_extra: dict | None = None) -> None:
+        def _after_extract(data):
+            self.grab_frame(force=True)
+            merged = dict(base_extra or {})
+            if isinstance(data, dict):
+                for k in ("url", "title", "text", "elements"):
+                    if k in data:
+                        merged[k] = data[k]
+            done_cb(self._state_payload(merged))
+
+        self._run_js(
+            EXTRACT_JS,
+            _after_extract,
+            fallback={"url": self._current_tab().url, "title": self._current_tab().title, "text": "", "elements": []},
+        )
 
     def handle_command(self, req: dict, done_cb) -> None:
         cmd = str(req.get("cmd") or "").strip().lower()
@@ -287,32 +526,84 @@ class IslandBrowserEngine:
             done_cb(self._state_payload())
             return
         if cmd == "close":
+            self._save_session_now()
             done_cb({"ok": True, "closed": True})
             QTimer.singleShot(40, QApplication.quit)
+            return
+        if cmd == "set_dpi":
+            want = bool(req.get("enabled", not self.dpi_enabled))
+            self.dpi_enabled = want
+            self._save_session_now()
+            self._bump_meta()
+            done_cb(self._state_payload({"dpi": want, "restarting": True}))
+            def _reexec():
+                try:
+                    if SOCK_PATH.exists():
+                        SOCK_PATH.unlink()
+                except OSError:
+                    pass
+                os.execv(sys.executable, [sys.executable, str(Path(__file__).resolve()), "__restore__", f"--dpi={1 if want else 0}"])
+            QTimer.singleShot(80, _reexec)
+            return
+        if cmd == "new_tab":
+            raw_u = str(req.get("url") or DEFAULT_HOME).strip() or DEFAULT_HOME
+            target_u = normalize_url(raw_u)
+            tab = _TabRecord(self._new_tab_id(), target_u, "Yeni Sekme")
+            self.tabs.append(tab)
+            self._activate_tab(len(self.tabs) - 1, load_if_lazy=True)
+            done_cb(self._state_payload())
+            return
+        if cmd == "switch_tab":
+            idx = req.get("index")
+            if idx is None and req.get("id"):
+                tid = str(req.get("id"))
+                idx = next((i for i, t in enumerate(self.tabs) if t.id == tid), self.active_tab)
+            idx = int(idx or 0)
+            self._activate_tab(idx, load_if_lazy=True)
+            self._finish_with_snapshot(done_cb)
+            return
+        if cmd == "close_tab":
+            idx = int(req.get("index", self.active_tab))
+            if 0 <= idx < len(self.tabs):
+                victim = self.tabs.pop(idx)
+                if not self.tabs:
+                    self.tabs.append(_TabRecord(self._new_tab_id(), DEFAULT_HOME, "Google"))
+                    self.active_tab = 0
+                elif idx <= self.active_tab:
+                    self.active_tab = max(0, self.active_tab - 1)
+                self._activate_tab(self.active_tab, load_if_lazy=True)
+                if victim.page is not None:
+                    p = victim.page
+                    victim.page = None
+                    QTimer.singleShot(0, p.deleteLater)
+            done_cb(self._state_payload())
             return
         if cmd == "resize":
             w = max(260, min(1400, int(req.get("width") or 560)))
             h = max(220, min(1000, int(req.get("height") or 420)))
-            # Keep desktop layout width (>=960) while matching exact pane aspect ratio so pages are never zoomed-in.
-            rw = max(960, min(1440, int(round(w * 1.45))))
-            rh = max(460, min(1150, int(round(rw * h / w))))
-            self.view.resize(rw, rh)
-            self.mark_dirty(0.6)
-            QTimer.singleShot(40, lambda: self.grab_frame(force=True))
-            done_cb({"ok": True, "width": rw, "height": rh})
+            # Keep desktop layout width (>=920) with lighter ceiling (<=1160) for crisp fast software rendering.
+            rw = max(920, min(1160, int(round(w * 1.12))))
+            rh = max(480, min(980, int(round(rw * h / w))))
+            if rw != self.view.width() or rh != self.view.height():
+                self.view.resize(rw, rh)
+                self.mark_dirty(0.6)
+                QTimer.singleShot(25, lambda: self.grab_frame(force=True))
+            done_cb(self._state_payload({"width": rw, "height": rh}))
             return
         if cmd == "zoom":
             z = max(0.5, min(2.0, float(req.get("factor") or 1.0)))
+            self._zoom = z
             self.view.setZoomFactor(z)
+            self._schedule_save_session()
             self.mark_dirty(0.6)
-            QTimer.singleShot(40, lambda: self.grab_frame(force=True))
+            self._bump_meta()
+            QTimer.singleShot(25, lambda: self.grab_frame(force=True))
             done_cb(self._state_payload({"zoom": round(z, 2)}))
             return
         if cmd == "back":
             self.mark_dirty(1.2)
             self.view.back()
-            QTimer.singleShot(120, lambda: self.grab_frame(force=True))
-            done_cb(self._state_payload())
+            QTimer.singleShot(220, lambda: self._finish_with_snapshot(done_cb))
             return
         if cmd == "forward":
             self.mark_dirty(1.2)
@@ -339,16 +630,69 @@ class IslandBrowserEngine:
             QApplication.sendEvent(w, press)
             QApplication.sendEvent(w, rel)
             self.mark_dirty(1.2)
-            QTimer.singleShot(70, lambda: self.grab_frame(force=True))
+            QTimer.singleShot(50, lambda: self.grab_frame(force=True))
             done_cb(self._state_payload())
             return
         if cmd == "wheel":
             dy = float(req.get("dy") or 0.0)
-            step = -int(dy) if dy else 240
-            self.mark_dirty(0.8)
-            self.view.page().runJavaScript(f"window.scrollBy(0, {step});")
-            QTimer.singleShot(45, lambda: self.grab_frame(force=True))
-            done_cb({"ok": True, "seq": self.frame_seq})
+            dx = float(req.get("dx") or 0.0)
+            nx = max(0.0, min(1.0, float(req.get("nx") if req.get("nx") is not None else 0.5)))
+            ny = max(0.0, min(1.0, float(req.get("ny") if req.get("ny") is not None else 0.5)))
+            px = nx * self.view.width()
+            py = ny * self.view.height()
+            step_y = int(round(-dy)) if dy else 0
+            step_x = int(round(-dx)) if dx else 0
+            if step_y == 0 and step_x == 0:
+                step_y = 220
+            self.mark_dirty(0.9)
+            js = f"""
+            JSON.stringify((() => {{
+              const dx = {step_x}, dy = {step_y}, px = {px:.1f}, py = {py:.1f};
+              let el = document.elementFromPoint(px, py);
+              while (el && el !== document.documentElement && el !== document.body) {{
+                const st = getComputedStyle(el);
+                const canY = dy !== 0 && (st.overflowY === 'auto' || st.overflowY === 'scroll') && el.scrollHeight > el.clientHeight + 2;
+                const canX = dx !== 0 && (st.overflowX === 'auto' || st.overflowX === 'scroll') && el.scrollWidth > el.clientWidth + 2;
+                if (canY || canX) {{
+                  const py0 = el.scrollTop, px0 = el.scrollLeft;
+                  if (canY) el.scrollTop += dy;
+                  if (canX) el.scrollLeft += dx;
+                  if (el.scrollTop !== py0 || el.scrollLeft !== px0) return {{moved: true, kind: 'container'}};
+                }}
+                el = el.parentElement;
+              }}
+              const se = document.scrollingElement || document.documentElement || document.body;
+              if (se) {{
+                const py0 = se.scrollTop, px0 = se.scrollLeft;
+                se.scrollTop += dy;
+                se.scrollLeft += dx;
+                window.scrollBy(dx, dy);
+                if (se.scrollTop !== py0 || se.scrollLeft !== px0) return {{moved: true, kind: 'root'}};
+              }}
+              return {{moved: false}};
+            }})())
+            """
+
+            def _after_wheel(data):
+                if not data.get("moved"):
+                    tgt = self._target_widget()
+                    pos = QPointF(px, py)
+                    gpos = QPointF(self.view.mapToGlobal(pos.toPoint()))
+                    ev = QWheelEvent(
+                        pos,
+                        gpos,
+                        QPoint(),
+                        QPoint(int(round(dx)), int(round(dy))),
+                        Qt.NoButton,
+                        Qt.NoModifier,
+                        Qt.NoScrollPhase,
+                        False,
+                    )
+                    QApplication.sendEvent(tgt, ev)
+                QTimer.singleShot(18, lambda: self.grab_frame(force=True))
+                done_cb({"ok": True, "seq": self.frame_seq, "moved": bool(data.get("moved"))})
+
+            self._run_js(js, _after_wheel, fallback={"moved": False})
             return
         if cmd == "key":
             text = str(req.get("text") or "")
@@ -359,41 +703,46 @@ class IslandBrowserEngine:
             QApplication.sendEvent(w, ev_p)
             QApplication.sendEvent(w, ev_r)
             self.mark_dirty(0.8)
-            QTimer.singleShot(55, lambda: self.grab_frame(force=True))
+            QTimer.singleShot(45, lambda: self.grab_frame(force=True))
             done_cb(self._state_payload())
             return
         if cmd == "open":
-            url = normalize_url(str(req.get("url") or DEFAULT_HOME))
-            self.navigate(url)
+            raw_u = str(req.get("url") or "").strip()
+            if not raw_u or raw_u == "__restore__":
+                self._finish_with_snapshot(done_cb, {"loaded": not self._current_tab().loading})
+                return
+            url = normalize_url(raw_u)
+            if req.get("new_tab"):
+                tab = _TabRecord(self._new_tab_id(), url, "Yeni Sekme")
+                self.tabs.append(tab)
+                self._activate_tab(len(self.tabs) - 1, load_if_lazy=True)
+            else:
+                self.navigate(url)
             finished = [False]
 
             def finish_open(loaded: bool | None = None):
                 if finished[0]:
                     return
                 finished[0] = True
-                self.grab_frame(force=True)
                 extra = {"loaded": bool(loaded)} if loaded is not None else {"loading": True}
-                done_cb(self._state_payload(extra))
+                self._finish_with_snapshot(done_cb, extra)
 
             class _Waiter:
                 def set(self):
                     finish_open(True)
 
             self._load_waiters.append((_Waiter(), {}))
-            QTimer.singleShot(2200, lambda: finish_open(None))
+            QTimer.singleShot(6500, lambda: finish_open(None))
             return
         if cmd == "read":
             def _do_read():
-                def _on_read(data):
-                    self.grab_frame()
-                    done_cb(data)
                 self._run_js(
                     EXTRACT_JS,
-                    _on_read,
-                    fallback={"url": self.view.url().toString(), "title": self.view.title(), "text": "", "elements": []},
+                    lambda data: done_cb(self._state_payload(data)),
+                    fallback={"url": self._current_tab().url, "title": self._current_tab().title, "text": "", "elements": []},
                 )
-            if self._loading:
-                QTimer.singleShot(900, _do_read)
+            if self._current_tab().loading:
+                QTimer.singleShot(800, _do_read)
             else:
                 _do_read()
             return
@@ -434,7 +783,6 @@ class IslandBrowserEngine:
               }}
               if (!el && !fallbackHref) {{
                 const ql = q.toLowerCase();
-                // Prioritize real links with href and headings over Chrome headings like "Arama Sonuçları"
                 const links = Array.from(document.querySelectorAll('#rso a[href], #search a[href], a[href]'));
                 for (const c of links) {{
                   const h3 = c.querySelector('h3');
@@ -473,20 +821,19 @@ class IslandBrowserEngine:
                         if finished[0]:
                             return
                         finished[0] = True
-                        self.grab_frame(force=True)
-                        done_cb(self._state_payload(data))
+                        self._finish_with_snapshot(done_cb, data)
 
                     if data.get("href"):
                         engine_ref = self
 
                         class _ClickWaiter:
                             def set(self):
-                                if engine_ref.view.url().toString() != start_url or not engine_ref._loading:
+                                if engine_ref.view.url().toString() != start_url or not engine_ref._current_tab().loading:
                                     _finish_click(True)
                         self._load_waiters.append((_ClickWaiter(), {}))
                         QTimer.singleShot(2200, lambda: _finish_click(None))
                     else:
-                        QTimer.singleShot(450, lambda: _finish_click(None))
+                        QTimer.singleShot(350, lambda: _finish_click(None))
                 else:
                     done_cb(data)
             self._run_js(js, _on_click)
@@ -545,19 +892,29 @@ class IslandBrowserEngine:
             def _on_type(data):
                 self.mark_dirty(1.5)
                 if data.get("ok") and req.get("submit"):
+                    finished = [False]
+
                     def _finish_type():
-                        self.grab_frame(force=True)
-                        done_cb(self._state_payload(data))
-                    QTimer.singleShot(950, _finish_type)
+                        if finished[0]:
+                            return
+                        finished[0] = True
+                        self._finish_with_snapshot(done_cb, data)
+
+                    class _TypeWaiter:
+                        def set(self):
+                            QTimer.singleShot(120, _finish_type)
+
+                    self._load_waiters.append((_TypeWaiter(), {}))
+                    QTimer.singleShot(1400, _finish_type)
                 else:
-                    QTimer.singleShot(140, lambda: self.grab_frame(force=True))
-                    done_cb(data)
+                    QTimer.singleShot(90, lambda: self.grab_frame(force=True))
+                    done_cb(self._state_payload(data))
             self._run_js(js, _on_type)
             return
         if cmd == "scroll":
             d = str(req.get("direction") or "down").lower()
             if d == "top":
-                js = "window.scrollTo(0, 0); JSON.stringify({ok: true, y: window.scrollY})"
+                js = "window.scrollTo(0, 0); if(document.scrollingElement) document.scrollingElement.scrollTop = 0; JSON.stringify({ok: true, y: window.scrollY})"
             elif d == "bottom":
                 js = "window.scrollTo(0, document.body.scrollHeight); JSON.stringify({ok: true, y: window.scrollY})"
             elif d == "up":
@@ -566,22 +923,21 @@ class IslandBrowserEngine:
                 js = "window.scrollBy(0, Math.round(window.innerHeight * 0.75)); JSON.stringify({ok: true, y: window.scrollY})"
             def _on_scroll(data):
                 self.mark_dirty(0.8)
-                QTimer.singleShot(60, lambda: self.grab_frame(force=True))
-                done_cb(data)
+                QTimer.singleShot(50, lambda: self._finish_with_snapshot(done_cb, data))
             self._run_js(js, _on_scroll, fallback={"ok": True})
             return
         done_cb({"ok": False, "error": f"Unknown command: {cmd}"})
 
 
 def main() -> int:
-    initial_url = sys.argv[1] if len(sys.argv) > 1 and sys.argv[1] else DEFAULT_HOME
+    initial_url = sys.argv[1] if len(sys.argv) > 1 and sys.argv[1] else "__restore__"
     app = QApplication(sys.argv)
     app.setApplicationName("DynamicIslandBrowser")
     engine = IslandBrowserEngine(initial_url)
 
     frame_timer = QTimer()
     frame_timer.timeout.connect(engine.grab_frame)
-    frame_timer.start(60)
+    frame_timer.start(35)
 
     cmd_queue: queue.Queue[tuple[dict, threading.Event, dict]] = queue.Queue()
 
@@ -597,7 +953,103 @@ def main() -> int:
 
     timer = QTimer()
     timer.timeout.connect(pump_queue)
-    timer.start(20)
+    timer.start(10)
+
+    def _run_cmd(req: dict, timeout: float = 12.0) -> dict:
+        ev = threading.Event()
+        holder: dict = {}
+        cmd_queue.put((req, ev, holder))
+        ev.wait(timeout=timeout)
+        return holder.get("res", {"ok": False, "error": "Browser timeout"})
+
+    # Fast authenticated local loopback HTTP server (0 subprocess spawn, RAM frame delivery, instant /wait push)
+    class _Handler(BaseHTTPRequestHandler):
+        protocol_version = "HTTP/1.1"
+
+        def log_message(self, *_args):
+            pass
+
+        def _authed(self, qs: dict) -> bool:
+            hdr = self.headers.get("X-Island-Token", "")
+            qtok = (qs.get("tok") or [""])[0]
+            return bool(hdr and secrets.compare_digest(hdr, engine.http_token)) or bool(qtok and secrets.compare_digest(qtok, engine.http_token))
+
+        def _send_bytes(self, code: int, ctype: str, data: bytes, cache: str = "no-store") -> None:
+            self.send_response(code)
+            self.send_header("Content-Type", ctype)
+            self.send_header("Content-Length", str(len(data)))
+            self.send_header("Cache-Control", cache)
+            self.end_headers()
+            self.wfile.write(data)
+
+        def do_GET(self):
+            parsed = urllib.parse.urlparse(self.path)
+            qs = urllib.parse.parse_qs(parsed.query)
+            if not self._authed(qs):
+                self._send_bytes(403, "application/json", b'{"error":"forbidden"}')
+                return
+            if parsed.path.startswith("/frame/"):
+                with engine._frame_cond:
+                    data = engine._frame_bytes
+                if not data and FRAME_PATH.exists():
+                    try:
+                        data = FRAME_PATH.read_bytes()
+                    except OSError:
+                        data = b""
+                if not data:
+                    self._send_bytes(404, "text/plain", b"no frame")
+                    return
+                self._send_bytes(200, "image/jpeg", data, cache="private, max-age=60")
+                return
+            if parsed.path == "/wait":
+                try:
+                    last_seq = int((qs.get("seq") or ["-1"])[0])
+                    last_meta = int((qs.get("meta") or ["-1"])[0])
+                except ValueError:
+                    last_seq, last_meta = -1, -1
+                with engine._frame_cond:
+                    if engine.frame_seq == last_seq and (last_meta < 0 or engine.meta_epoch == last_meta):
+                        engine._frame_cond.wait(timeout=2.5)
+                    payload = {
+                        "ok": True,
+                        "seq": engine.frame_seq,
+                        "metaEpoch": engine.meta_epoch,
+                        "url": engine._current_tab().url,
+                        "title": engine._current_tab().title,
+                        "loading": bool(engine._current_tab().loading),
+                        "zoom": round(float(engine._zoom), 2),
+                        "dpi": bool(engine.dpi_enabled),
+                        "dpiProxyPort": int(engine.proxy_port),
+                        "activeTab": int(engine.active_tab),
+                        "tabs": engine._tabs_payload(),
+                    }
+                self._send_bytes(200, "application/json", json.dumps(payload, ensure_ascii=False).encode("utf-8"))
+                return
+            self._send_bytes(404, "application/json", b'{"error":"not found"}')
+
+        def do_POST(self):
+            parsed = urllib.parse.urlparse(self.path)
+            qs = urllib.parse.parse_qs(parsed.query)
+            if not self._authed(qs):
+                self._send_bytes(403, "application/json", b'{"error":"forbidden"}')
+                return
+            if parsed.path != "/cmd":
+                self._send_bytes(404, "application/json", b'{"error":"not found"}')
+                return
+            length = min(262144, max(0, int(self.headers.get("Content-Length") or 0)))
+            raw = self.rfile.read(length).decode("utf-8", errors="replace")
+            try:
+                req = json.loads(raw) if raw else {}
+            except Exception:
+                self._send_bytes(400, "application/json", b'{"ok":false,"error":"bad json"}')
+                return
+            out = _run_cmd(req, timeout=12.0)
+            self._send_bytes(200, "application/json", json.dumps(out, ensure_ascii=False).encode("utf-8"))
+
+    http_srv = ThreadingHTTPServer(("127.0.0.1", 0), _Handler)
+    http_srv.daemon_threads = True
+    engine.http_port = int(http_srv.server_address[1])
+    threading.Thread(target=http_srv.serve_forever, daemon=True).start()
 
     if SOCK_PATH.exists():
         try:
@@ -619,11 +1071,7 @@ def main() -> int:
             try:
                 raw = conn.recv(65536).decode("utf-8", errors="replace").strip()
                 req = json.loads(raw) if raw else {}
-                ev = threading.Event()
-                holder: dict = {}
-                cmd_queue.put((req, ev, holder))
-                ev.wait(timeout=12.0)
-                out = holder.get("res", {"ok": False, "error": "Browser timeout"})
+                out = _run_cmd(req, timeout=12.0)
                 conn.sendall((json.dumps(out, ensure_ascii=False) + "\n").encode("utf-8"))
             except Exception as exc:
                 try:
@@ -636,12 +1084,17 @@ def main() -> int:
                 except OSError:
                     pass
 
-    t = threading.Thread(target=serve, daemon=True)
-    t.start()
+    threading.Thread(target=serve, daemon=True).start()
 
     try:
         return app.exec()
     finally:
+        engine._save_session_now()
+        try:
+            http_srv.shutdown()
+            http_srv.server_close()
+        except OSError:
+            pass
         try:
             srv.close()
         except OSError:

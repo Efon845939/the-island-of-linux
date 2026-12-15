@@ -2050,7 +2050,37 @@ def web_tool(identifier: str) -> dict[str, Any]:
             except Exception:
                 pass
 
-        # 3) Hacker News / web link search API for current discussions & articles
+        # 3) DuckDuckGo HTML general web results (strictly skip on HTTP != 200 or any bot/anomaly challenge)
+        if len(results) < 7:
+            try:
+                ddg_html_url = f'https://html.duckduckgo.com/html/?q={q_enc}'
+                ddg_headers = {'User-Agent': 'Mozilla/5.0 (X11; Linux x86_64) Gecko/20100101 Firefox/128.0'}
+                req = urllib.request.Request(ddg_html_url, headers=ddg_headers)
+                with urllib.request.urlopen(req, timeout=7) as resp:
+                    if getattr(resp, 'status', 200) == 200:
+                        raw_ddg = resp.read(512 * 1024).decode('utf-8', errors='replace')
+                        low_ddg = raw_ddg[:4000].lower()
+                        if not any(k in low_ddg for k in ('anomaly', 'captcha', 'verify you are human', 'robot')):
+                            for m in re.finditer(r'<a[^>]+class="[^"]*result__a[^"]*"[^>]+href="([^"]+)"[^>]*>(.*?)</a>', raw_ddg, re.S | re.I):
+                                raw_href, raw_title = m.group(1), m.group(2)
+                                if 'uddg=' in raw_href:
+                                    qs = urllib.parse.parse_qs(urllib.parse.urlparse(html.unescape(raw_href)).query)
+                                    real_url = (qs.get('uddg') or [''])[0]
+                                else:
+                                    real_url = html.unescape(raw_href)
+                                if real_url.startswith('//'):
+                                    real_url = 'https:' + real_url
+                                title_clean = html.unescape(re.sub(r'<[^>]+>', '', raw_title)).strip()
+                                snip_m = re.search(r'<a[^>]+class="[^"]*result__snippet[^"]*"[^>]*>(.*?)</a>', raw_ddg[m.end():m.end() + 1800], re.S | re.I)
+                                snip_clean = html.unescape(re.sub(r'<[^>]+>', '', snip_m.group(1))).strip() if snip_m else ''
+                                if real_url.startswith(('http://', 'https://')) and 'duckduckgo.com/y.js' not in real_url and title_clean:
+                                    _add(title_clean, real_url, snip_clean, 'duckduckgo-web')
+                                if len(results) >= 8:
+                                    break
+            except Exception:
+                pass
+
+        # 4) Hacker News / web link search API for current discussions & articles
         if len(results) < 7:
             try:
                 hn_url = f'https://hn.algolia.com/api/v1/search?query={q_enc}&hitsPerPage=3'
@@ -2103,12 +2133,12 @@ def _send_browser_cmd(payload: dict[str, Any], timeout: float = 12.0) -> dict[st
     finally:
         s.close()
 
-def _launch_browser(initial_url: str) -> dict[str, Any]:
+def _launch_browser(initial_url: str, new_tab: bool = False) -> dict[str, Any]:
     if BROWSER_SOCK.exists():
         try: BROWSER_SOCK.unlink()
         except OSError: pass
     subprocess.Popen(
-        [sys.executable, str(BROWSER_SCRIPT), 'about:blank'],
+        [sys.executable, str(BROWSER_SCRIPT), '__restore__'],
         stdin=subprocess.DEVNULL,
         stdout=subprocess.DEVNULL,
         stderr=subprocess.DEVNULL,
@@ -2120,11 +2150,11 @@ def _launch_browser(initial_url: str) -> dict[str, Any]:
             try:
                 res = _send_browser_cmd({'cmd': 'ping'}, timeout=1.5)
                 if res.get('running'):
-                    loaded = _send_browser_cmd({'cmd': 'open', 'url': initial_url}, timeout=10.0)
+                    loaded = _send_browser_cmd({'cmd': 'open', 'url': initial_url, 'new_tab': bool(new_tab)}, timeout=10.0)
                     return {'items': [], 'ok': True, **loaded}
             except OSError:
                 pass
-        time.sleep(0.15)
+        time.sleep(0.12)
     return {'items': [], 'ok': False, 'error': 'Dahili tarayıcı başlatılamadı.'}
 
 def browser_tool(identifier: str) -> dict[str, Any]:
@@ -2151,8 +2181,8 @@ def browser_tool(identifier: str) -> dict[str, Any]:
             try: BROWSER_SOCK.unlink()
             except OSError: pass
     if cmd in ('open', 'show'):
-        initial = str(arguments.get('url') or 'https://www.google.com')
-        return _launch_browser(initial)
+        initial = str(arguments.get('url') or '').strip() or '__restore__'
+        return _launch_browser(initial, new_tab=bool(arguments.get('new_tab')))
     if cmd == 'type' and str(arguments.get('text') or '').strip():
         import urllib.parse
         q = urllib.parse.quote_plus(str(arguments.get('text') or '').strip())

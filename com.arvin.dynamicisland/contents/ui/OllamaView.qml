@@ -15,21 +15,54 @@ RowLayout {
     // Chat whose delete button was pressed once; a second press within 3 s deletes it.
     property string armedChat:""
     property bool _localTerminalOpen:false
+    property string _localSideMode:""
+    readonly property string sideMode:(rootItem && "assistantSideMode" in rootItem)?String(rootItem.assistantSideMode||""):_localSideMode
     readonly property bool terminalOpen:(rootItem && "assistantTerminalOpen" in rootItem)?(rootItem.assistantTerminalOpen===true):_localTerminalOpen
-    function toggleInlineTerminal(){
+    readonly property string activeSideTab:(sideMode!=="")?sideMode:(chat.terminalOpen?"terminal":((assistant && assistant.browserOpen)?"browser":""))
+    readonly property bool sidePanelVisible:activeSideTab!==""
+    function setSideMode(m){
+        const next=String(m||"");
+        if(rootItem && "assistantSideMode" in rootItem)rootItem.assistantSideMode=next;
+        else _localSideMode=next;
         if(rootItem && "assistantTerminalOpen" in rootItem){
-            rootItem.assistantTerminalOpen=!(rootItem.assistantTerminalOpen===true);
+            if(next==="terminal" && !rootItem.assistantTerminalOpen)rootItem.assistantTerminalOpen=true;
+            else if(next!=="terminal" && rootItem.assistantTerminalOpen)rootItem.assistantTerminalOpen=false;
         }else{
-            _localTerminalOpen=!_localTerminalOpen;
+            _localTerminalOpen=(next==="terminal");
+        }
+        if(next==="browser" && assistant && !assistant.browserOpen && typeof assistant.openBrowser==="function"){
+            assistant.openBrowser("__restore__");
+        }
+    }
+    function toggleInlineTerminal(){
+        if(chat.terminalOpen){
+            setSideMode("");
+        }else{
+            setSideMode("terminal");
         }
     }
     onTerminalOpenChanged:{
         if(terminalOpen){
+            if(sideMode!=="terminal"){
+                if(rootItem && "assistantSideMode" in rootItem)rootItem.assistantSideMode="terminal";
+                else _localSideMode="terminal";
+            }
             const rootDir=(assistant && assistant.fileRoots && assistant.fileRoots.length)?String(assistant.fileRoots[0]):"";
             if(!inlineTerm.running)inlineTerm.start(rootDir);
             Qt.callLater(function(){if(chat.terminalOpen && termInput.visible)termInput.forceActiveFocus();});
         }else{
             inlineTerm.stop();
+        }
+    }
+    Connections {
+        target:chat.assistant
+        ignoreUnknownSignals:true
+        function onBrowserOpenChanged(){
+            if(assistant.browserOpen && chat.activeSideTab===""){
+                chat.setSideMode("browser");
+            }else if(!assistant.browserOpen && chat.sideMode==="browser"){
+                chat.setSideMode("");
+            }
         }
     }
     Component.onDestruction:inlineTerm.stop()
@@ -63,7 +96,7 @@ RowLayout {
     readonly property color muted:Style.textTertiary
     // Red only for real errors (Style.danger); everything else stays black and white.
     readonly property color alert:Style.danger
-    spacing:(chat.terminalOpen || !!assistant.browserOpen)?12:0
+    spacing:chat.sidePanelVisible?10:0
 
     // Icon-only control. Inline components cannot see this file's ids, so colours come from Style here.
     component IconTap: C.AbstractButton {
@@ -127,13 +160,26 @@ RowLayout {
         }
         IconTap {
             objectName:"assistantBrowserBtn"
-            text:I18n.t(rootItem,"ai.open_browser");iconName:"network";active:!!assistant.browserOpen;reducedMotion:rootItem.reduceMotion
-            onClicked:{if(!assistant.browserOpen && chat.terminalOpen)chat.toggleInlineTerminal();assistant.toggleBrowser();}
+            text:I18n.t(rootItem,"ai.open_browser");iconName:"network";active:chat.activeSideTab==="browser";reducedMotion:rootItem.reduceMotion
+            onClicked:{
+                if(chat.activeSideTab==="browser" && assistant.browserOpen){assistant.closeBrowser();chat.setSideMode("");}
+                else chat.setSideMode("browser");
+            }
         }
         IconTap {
             objectName:"assistantTerminalBtn"
-            text:I18n.t(rootItem,"ai.open_terminal");iconName:"terminal";active:chat.terminalOpen;reducedMotion:rootItem.reduceMotion
-            onClicked:{if(!chat.terminalOpen && assistant.browserOpen)assistant.closeBrowser();chat.toggleInlineTerminal();}
+            text:I18n.t(rootItem,"ai.open_terminal");iconName:"terminal";active:chat.activeSideTab==="terminal";reducedMotion:rootItem.reduceMotion
+            onClicked:chat.toggleInlineTerminal()
+        }
+        IconTap {
+            objectName:"assistantFilesBtn"
+            text:"Dosya Gezgini";iconName:"folder";active:chat.activeSideTab==="files";reducedMotion:rootItem.reduceMotion
+            onClicked:chat.setSideMode(chat.activeSideTab==="files"?"":"files")
+        }
+        IconTap {
+            objectName:"assistantSideChatBtn"
+            text:"Yan Sohbet";glyphName:"compose";active:chat.activeSideTab==="sidechat";reducedMotion:rootItem.reduceMotion
+            onClicked:chat.setSideMode(chat.activeSideTab==="sidechat"?"":"sidechat")
         }
         IconTap {
             visible:!chat.cleanArmed && aiCleaner.data.available===true
@@ -619,133 +665,10 @@ RowLayout {
     }
     }
 
-    Rectangle {
-        visible:chat.terminalOpen
-        Layout.preferredWidth:1;Layout.fillHeight:true
-        color:chat.edge
-    }
-
-    // Embedded interactive PTY terminal side-by-side beside the Local AI chat (0 MB idle RAM when closed).
-    Rectangle {
-        id:inlineTermPane
-        objectName:"aiInlineTerminalPane"
-        visible:chat.terminalOpen
-        Layout.preferredWidth:Math.max(290,Math.round(chat.width*0.42))
-        Layout.fillHeight:true
-        radius:Style.radiusCard
-        color:"#0e0e12"
-        border.width:1;border.color:termInput.activeFocus?chat.gold:chat.edge
-        property var cmdHistory:[]
-        property int histIndex:-1
-
-        ColumnLayout {
-            anchors.fill:parent;anchors.margins:8;spacing:6
-            RowLayout {
-                Layout.fillWidth:true;spacing:6
-                IslandIcon {Layout.preferredWidth:14;Layout.preferredHeight:14;iconName:"terminal";tint:chat.gold}
-                Text {
-                    Layout.fillWidth:true;elide:Text.ElideMiddle;textFormat:Text.PlainText
-                    text:I18n.t(rootItem,"ai.terminal_title")+(inlineTerm.cwd?(" · "+inlineTerm.cwd.split("/").pop()):"")
-                    color:chat.ink;font.pixelSize:chat.fs(11);font.weight:Font.DemiBold
-                }
-                IconTap {
-                    implicitWidth:24;implicitHeight:24
-                    text:I18n.t(rootItem,"ai.terminal_interrupt");iconName:"close";reducedMotion:rootItem.reduceMotion
-                    enabled:inlineTerm.running
-                    onClicked:{inlineTerm.sendInterrupt();termInput.forceActiveFocus();}
-                }
-                IconTap {
-                    implicitWidth:24;implicitHeight:24
-                    text:I18n.t(rootItem,"ai.terminal_clear");iconName:"trash";reducedMotion:rootItem.reduceMotion
-                    onClicked:{inlineTerm.clear();termInput.forceActiveFocus();}
-                }
-                IconTap {
-                    objectName:"aiInlineTerminalCloseBtn"
-                    implicitWidth:24;implicitHeight:24
-                    text:I18n.t(rootItem,"common.close");iconName:"go-previous";reducedMotion:rootItem.reduceMotion
-                    onClicked:{if(chat.terminalOpen)chat.toggleInlineTerminal();entry.forceActiveFocus();}
-                }
-            }
-
-            Flickable {
-                id:termScroll
-                Layout.fillWidth:true;Layout.fillHeight:true
-                clip:true;contentWidth:width;contentHeight:termOutText.implicitHeight
-                boundsBehavior:Flickable.StopAtBounds;flickableDirection:Flickable.VerticalFlick
-                TextEdit {
-                    id:termOutText
-                    objectName:"aiInlineTerminalOutput"
-                    width:termScroll.width
-                    readOnly:true;selectByMouse:true;wrapMode:TextEdit.WrapAnywhere
-                    text:inlineTerm.outputText
-                    textFormat:TextEdit.PlainText
-                    color:"#d9dde4"
-                    selectionColor:Style.fillPress;selectedTextColor:chat.ink
-                    font.family:Style.fontMono;font.pixelSize:chat.fs(10.5)
-                }
-            }
-
-            Rectangle {
-                Layout.fillWidth:true;Layout.preferredHeight:32;radius:8
-                color:chat.panel;border.width:1;border.color:termInput.activeFocus?chat.gold:chat.edge
-                RowLayout {
-                    anchors.fill:parent;anchors.leftMargin:8;anchors.rightMargin:6;spacing:4
-                    Text {text:"$";color:chat.gold;font.family:Style.fontMono;font.pixelSize:chat.fs(11);font.weight:Font.DemiBold}
-                    C.TextField {
-                        id:termInput
-                        objectName:"aiInlineTerminalInput"
-                        Layout.fillWidth:true
-                        placeholderText:I18n.t(rootItem,"ai.terminal_placeholder");placeholderTextColor:chat.muted
-                        color:chat.ink;selectionColor:Style.fillPress;selectedTextColor:chat.ink
-                        font.family:Style.fontMono;font.pixelSize:chat.fs(11);background:Item{}
-                        selectByMouse:true
-                        onAccepted:{
-                            const c=termInput.text;
-                            if(c.trim()){
-                                const nxt=inlineTermPane.cmdHistory.slice(-40);
-                                if(!nxt.length || nxt[nxt.length-1]!==c)nxt.push(c);
-                                inlineTermPane.cmdHistory=nxt;
-                            }
-                            inlineTermPane.histIndex=-1;
-                            if(!inlineTerm.running){
-                                const rdir=(assistant && assistant.fileRoots && assistant.fileRoots.length)?String(assistant.fileRoots[0]):"";
-                                inlineTerm.start(rdir);
-                            }
-                            inlineTerm.sendCommand(c);
-                            termInput.clear();
-                        }
-                        Keys.onPressed:function(ev){
-                            if((ev.modifiers & Qt.ControlModifier) && ev.key===Qt.Key_C){inlineTerm.sendInterrupt();ev.accepted=true;return;}
-                            if((ev.modifiers & Qt.ControlModifier) && ev.key===Qt.Key_L){inlineTerm.clear();ev.accepted=true;return;}
-                            if(ev.key===Qt.Key_Up && inlineTermPane.cmdHistory.length>0){
-                                const nextIdx=inlineTermPane.histIndex<0?inlineTermPane.cmdHistory.length-1:Math.max(0,inlineTermPane.histIndex-1);
-                                inlineTermPane.histIndex=nextIdx;
-                                termInput.text=inlineTermPane.cmdHistory[nextIdx]||"";
-                                termInput.cursorPosition=termInput.length;
-                                ev.accepted=true;
-                            }else if(ev.key===Qt.Key_Down && inlineTermPane.histIndex>=0){
-                                const nextIdx=inlineTermPane.histIndex+1;
-                                if(nextIdx>=inlineTermPane.cmdHistory.length){
-                                    inlineTermPane.histIndex=-1;
-                                    termInput.clear();
-                                }else{
-                                    inlineTermPane.histIndex=nextIdx;
-                                    termInput.text=inlineTermPane.cmdHistory[nextIdx]||"";
-                                    termInput.cursorPosition=termInput.length;
-                                }
-                                ev.accepted=true;
-                            }
-                        }
-                    }
-                }
-            }
-        }
-    }
-
-    // Draggable divider to resize/scale the inline browser pane smoothly.
+    // Draggable divider to resize/scale the unified right side panel smoothly.
     Item {
         id:browserSplitter
-        visible:!!assistant.browserOpen
+        visible:chat.sidePanelVisible
         Layout.preferredWidth:8;Layout.fillHeight:true
         Rectangle {
             anchors.horizontalCenter:parent.horizontalCenter
@@ -764,22 +687,22 @@ RowLayout {
             property int startW:560
             onPressed:function(mouse){
                 startX=mapToGlobal(mouse.x,mouse.y).x;
-                startW=inlineBrowserPane.paneWidth;
+                startW=sideWorkspacePane.paneWidth;
             }
             onPositionChanged:function(mouse){
                 if(!pressed)return;
                 const gx=mapToGlobal(mouse.x,mouse.y).x;
                 const nextW=Math.max(360,Math.min(880,Math.round(startW+(startX-gx))));
-                inlineBrowserPane.setPaneWidth(nextW);
+                sideWorkspacePane.setPaneWidth(nextW);
             }
         }
     }
 
-    // Embedded Google/WebEngine browser side-by-side beside the Local AI chat (0 MB idle RAM when closed).
+    // Unified Right Side Panel (Web Browser w/ tabs & DPI + Terminal + File Explorer + Side Chat)
     Rectangle {
-        id:inlineBrowserPane
-        objectName:"aiInlineBrowserPane"
-        visible:!!assistant.browserOpen
+        id:sideWorkspacePane
+        objectName:"aiSideWorkspacePane"
+        visible:chat.sidePanelVisible
         property int _localPaneW:560
         readonly property int paneWidth:(rootItem && typeof rootItem.setting==="function")?Math.max(360,Math.min(880,Number(rootItem.setting("assistantBrowserWidth",560))||560)):_localPaneW
         function setPaneWidth(w){
@@ -792,147 +715,707 @@ RowLayout {
         clip:true
         radius:Style.radiusCard
         color:"#121216"
-        border.width:1;border.color:browserUrlInput.activeFocus?chat.gold:chat.edge
-        property int frameTick:0
-        property int activeBursts:0
-
-        function pulseRefresh(){activeBursts=14;frameTick++;}
-
-        Timer {
-            interval:90;repeat:true;running:!!assistant.browserOpen && chat.visible && (inlineBrowserPane.activeBursts>0 || !!assistant.browserLoading)
-            onTriggered:{
-                if(inlineBrowserPane.activeBursts>0)inlineBrowserPane.activeBursts--;
-                inlineBrowserPane.frameTick++;
-            }
-        }
-        Timer {
-            interval:480;repeat:true;running:!!assistant.browserOpen && chat.visible && inlineBrowserPane.activeBursts<=0 && !assistant.browserLoading
-            onTriggered:inlineBrowserPane.frameTick++
-        }
-        Connections {
-            target:chat.assistant
-            function onBrowserUpdated(){inlineBrowserPane.pulseRefresh();}
-            function onBrowserOpenChanged(){
-                if(assistant.browserOpen){
-                    inlineBrowserPane.pulseRefresh();
-                    browserResizeTimer.restart();
-                    if(typeof assistant.setBrowserZoom==="function")assistant.setBrowserZoom(Number(assistant.browserZoom||1.0));
-                }
-            }
-        }
-        Timer {
-            id:browserResizeTimer;interval:220;repeat:false
-            onTriggered:if(assistant.browserOpen && typeof assistant.resizeBrowser==="function" && browserViewport.width>=240 && browserViewport.height>=200){
-                assistant.resizeBrowser(browserViewport.width, browserViewport.height);
-                inlineBrowserPane.pulseRefresh();
-            }
-        }
+        border.width:1;border.color:chat.edge
 
         ColumnLayout {
             anchors.fill:parent;anchors.margins:8;spacing:6
+
+            // Unified mode switcher strip (like built-in browser / terminal / explorer / side chat dock)
             RowLayout {
                 Layout.fillWidth:true;spacing:4
-                IconTap {
-                    implicitWidth:24;implicitHeight:24;text:"Geri";iconName:"back";reducedMotion:rootItem.reduceMotion
-                    onClicked:{assistant.browserNav("back");inlineBrowserPane.pulseRefresh();}
-                }
-                IconTap {
-                    implicitWidth:24;implicitHeight:24;text:"İleri";iconName:"back";iconRotation:180;reducedMotion:rootItem.reduceMotion
-                    onClicked:{assistant.browserNav("forward");inlineBrowserPane.pulseRefresh();}
-                }
-                IconTap {
-                    implicitWidth:24;implicitHeight:24;text:"Yenile";iconName:"reset";reducedMotion:rootItem.reduceMotion
-                    onClicked:{assistant.browserNav("reload");inlineBrowserPane.pulseRefresh();}
-                }
-                Rectangle {
-                    Layout.fillWidth:true;Layout.preferredHeight:28;radius:Style.radiusField;clip:true
-                    color:"#1c1c22";border.width:1;border.color:browserUrlInput.activeFocus?chat.gold:chat.edge
-                    C.TextField {
-                        id:browserUrlInput
-                        anchors.fill:parent;anchors.leftMargin:8;anchors.rightMargin:8;clip:true
-                        text:String(assistant.browserUrl || "https://www.google.com")
-                        placeholderText:"Google'da ara veya URL yaz…";placeholderTextColor:chat.muted
-                        color:chat.ink;font.pixelSize:chat.fs(11);background:Item{}
-                        selectByMouse:true
-                        onAccepted:{assistant.openBrowser(browserUrlInput.text);inlineBrowserPane.pulseRefresh();}
+                Repeater {
+                    model:[
+                        {id:"browser",label:"Web",obj:"aiSideTabBrowser"},
+                        {id:"terminal",label:"Terminal",obj:"aiSideTabTerminal"},
+                        {id:"files",label:"Dosyalar",obj:"aiSideTabFiles"},
+                        {id:"sidechat",label:"Yan Sohbet",obj:"aiSideTabSideChat"}
+                    ]
+                    delegate:C.AbstractButton {
+                        required property var modelData
+                        objectName:modelData.obj
+                        implicitHeight:24
+                        Layout.preferredWidth:Math.max(66,tabLbl.implicitWidth+18)
+                        hoverEnabled:true
+                        onClicked:chat.setSideMode(modelData.id)
+                        background:Rectangle{
+                            radius:7
+                            color:chat.activeSideTab===modelData.id?Style.fillHover:(parent.hovered?"#1e1e26":"transparent")
+                            border.width:chat.activeSideTab===modelData.id?1:0
+                            border.color:chat.gold
+                        }
+                        contentItem:Text{
+                            id:tabLbl;text:modelData.label
+                            color:chat.activeSideTab===modelData.id?chat.gold:chat.steel
+                            font.pixelSize:chat.fs(10.5);font.weight:chat.activeSideTab===modelData.id?Font.DemiBold:Font.Normal
+                            horizontalAlignment:Text.AlignHCenter;verticalAlignment:Text.AlignVCenter
+                        }
                     }
                 }
-                // Page zoom controls (- / 100% / +)
+                Item {Layout.fillWidth:true}
                 C.AbstractButton {
-                    implicitWidth:22;implicitHeight:24;hoverEnabled:true;Accessible.name:"Sayfayı küçült"
-                    onClicked:if(typeof assistant.setBrowserZoom==="function"){assistant.setBrowserZoom((Number(assistant.browserZoom||1.0))-0.1);inlineBrowserPane.pulseRefresh();}
+                    implicitWidth:24;implicitHeight:24;hoverEnabled:true;Accessible.name:"Yan panel boyutunu büyüt/küçült"
+                    onClicked:sideWorkspacePane.setPaneWidth(sideWorkspacePane.paneWidth>640?500:sideWorkspacePane.paneWidth+140)
                     background:Rectangle{radius:6;color:parent.hovered?Style.fillHover:"#1c1c22";border.width:1;border.color:chat.edge}
-                    contentItem:Text{text:"−";color:chat.ink;font.pixelSize:chat.fs(11);horizontalAlignment:Text.AlignHCenter;verticalAlignment:Text.AlignVCenter}
-                }
-                C.AbstractButton {
-                    implicitWidth:36;implicitHeight:24;hoverEnabled:true;Accessible.name:"Yakınlaştırmayı sıfırla"
-                    onClicked:if(typeof assistant.setBrowserZoom==="function"){assistant.setBrowserZoom(1.0);inlineBrowserPane.pulseRefresh();}
-                    background:Rectangle{radius:6;color:parent.hovered?Style.fillHover:"#1c1c22";border.width:1;border.color:chat.edge}
-                    contentItem:Text{text:Math.round((Number(assistant.browserZoom||1.0))*100)+"%";color:chat.steel;font.pixelSize:chat.fs(10);horizontalAlignment:Text.AlignHCenter;verticalAlignment:Text.AlignVCenter}
-                }
-                C.AbstractButton {
-                    implicitWidth:22;implicitHeight:24;hoverEnabled:true;Accessible.name:"Sayfayı büyüt"
-                    onClicked:if(typeof assistant.setBrowserZoom==="function"){assistant.setBrowserZoom((Number(assistant.browserZoom||1.0))+0.1);inlineBrowserPane.pulseRefresh();}
-                    background:Rectangle{radius:6;color:parent.hovered?Style.fillHover:"#1c1c22";border.width:1;border.color:chat.edge}
-                    contentItem:Text{text:"+";color:chat.ink;font.pixelSize:chat.fs(11);horizontalAlignment:Text.AlignHCenter;verticalAlignment:Text.AlignVCenter}
-                }
-                // Pane size toggle (560 <-> 760, or drag divider left/right anytime)
-                C.AbstractButton {
-                    implicitWidth:24;implicitHeight:24;hoverEnabled:true;Accessible.name:"Tarayıcı boyutunu büyüt/küçült"
-                    onClicked:inlineBrowserPane.setPaneWidth(inlineBrowserPane.paneWidth>640?500:inlineBrowserPane.paneWidth+140)
-                    background:Rectangle{radius:6;color:parent.hovered?Style.fillHover:"#1c1c22";border.width:1;border.color:chat.edge}
-                    contentItem:Text{text:inlineBrowserPane.paneWidth>640?"▸◂":"◂▸";color:chat.gold;font.pixelSize:chat.fs(10);horizontalAlignment:Text.AlignHCenter;verticalAlignment:Text.AlignVCenter}
+                    contentItem:Text{text:sideWorkspacePane.paneWidth>640?"▸◂":"◂▸";color:chat.gold;font.pixelSize:chat.fs(10);horizontalAlignment:Text.AlignHCenter;verticalAlignment:Text.AlignVCenter}
                 }
                 IconTap {
                     objectName:"aiInlineBrowserCloseBtn"
                     implicitWidth:24;implicitHeight:24
                     text:I18n.t(rootItem,"common.close");iconName:"close";reducedMotion:rootItem.reduceMotion
-                    onClicked:assistant.closeBrowser()
+                    onClicked:{
+                        if(assistant && assistant.browserOpen)assistant.closeBrowser();
+                        chat.setSideMode("");
+                        entry.forceActiveFocus();
+                    }
                 }
             }
 
-            Rectangle {
+            // 1) Multi-tab Built-in Browser (instant RAM HTTP frames + DPI + coalesced scroll)
+            Item {
+                id:inlineBrowserPane
+                objectName:"aiInlineBrowserPane"
+                visible:chat.activeSideTab==="browser"
                 Layout.fillWidth:true;Layout.fillHeight:true
-                radius:Style.radiusField;color:"#0d0d11";clip:true
-                border.width:1;border.color:browserViewport.activeFocus?chat.gold:chat.edge
+                property int frameTick:0
+                property int activeBursts:0
+                property int activeSlot:0
+                property int shownSeq:0
+                property var _waitXhr:null
+                property int _waitGen:0
 
-                Image {
-                    id:browserViewport
-                    anchors.fill:parent;anchors.margins:2
-                    fillMode:Image.PreserveAspectFit
-                    cache:false;asynchronous:false
-                    focus:true
-                    onWidthChanged:if(assistant.browserOpen)browserResizeTimer.restart()
-                    onHeightChanged:if(assistant.browserOpen)browserResizeTimer.restart()
-                    source:(assistant.browserOpen && assistant.browserFramePath)?("file://"+assistant.browserFramePath+"?t="+inlineBrowserPane.frameTick):""
+                function pulseRefresh(){
+                    activeBursts=10;
+                    if(Number(assistant._httpPort||0)>0 && Number(assistant.browserFrameSeq||0)>0){
+                        applyFrameSeq(Number(assistant.browserFrameSeq));
+                        ensureWaitLoop();
+                    }else{
+                        frameTick++;
+                    }
+                }
+                function applyFrameSeq(seq){
+                    if(!assistant.browserOpen || seq<=0)return;
+                    const src=(typeof assistant.browserFrameSrc==="function")?assistant.browserFrameSrc(seq):("file://"+assistant.browserFramePath+"?t="+seq);
+                    if(!src)return;
+                    if(seq===shownSeq && (slot0.source!=="" || slot1.source!==""))return;
+                    shownSeq=seq;
+                    if(activeSlot===0){
+                        slot1.source=src;
+                        if(slot1.status===Image.Ready)activeSlot=1;
+                    }else{
+                        slot0.source=src;
+                        if(slot0.status===Image.Ready)activeSlot=0;
+                    }
+                }
+                function stopWaitLoop(){
+                    _waitGen++;
+                    if(_waitXhr){try{_waitXhr.abort();}catch(e){}_waitXhr=null;}
+                }
+                function ensureWaitLoop(){
+                    if(!inlineBrowserPane.visible || !chat.visible || !assistant.browserOpen)return;
+                    const port=Number(assistant._httpPort||0);const tok=String(assistant._httpToken||"");
+                    if(port<=0 || !tok)return;
+                    if(_waitXhr)return;
+                    const myGen=_waitGen;
+                    const xhr=new XMLHttpRequest();
+                    _waitXhr=xhr;
+                    const curSeq=Number(assistant.browserFrameSeq||0);
+                    const curMeta=Number(assistant.browserMetaEpoch||0);
+                    xhr.open("GET","http://127.0.0.1:"+port+"/wait?seq="+curSeq+"&meta="+curMeta+"&tok="+encodeURIComponent(tok));
+                    xhr.onreadystatechange=function(){
+                        if(xhr.readyState!==XMLHttpRequest.DONE)return;
+                        if(_waitXhr===xhr)_waitXhr=null;
+                        if(myGen!==_waitGen)return;
+                        if(xhr.status===200){
+                            try{
+                                const res=JSON.parse(xhr.responseText);
+                                if(typeof assistant._applyBrowserState==="function")assistant._applyBrowserState(res);
+                                if(res.seq)inlineBrowserPane.applyFrameSeq(Number(res.seq));
+                            }catch(e){}
+                            Qt.callLater(function(){inlineBrowserPane.ensureWaitLoop();});
+                        }else if(inlineBrowserPane.visible && assistant.browserOpen){
+                            waitRetryTimer.restart();
+                        }
+                    };
+                    xhr.send();
+                }
 
-                    MouseArea {
-                        anchors.fill:parent
-                        acceptedButtons:Qt.LeftButton
-                        onClicked:function(mouse){
-                            browserViewport.forceActiveFocus();
-                            if(width>0 && height>0){
-                                assistant.browserMouseClick(mouse.x/width, mouse.y/height);
+                Timer {id:waitRetryTimer;interval:260;repeat:false;onTriggered:inlineBrowserPane.ensureWaitLoop()}
+                // Fallback timer only when loopback HTTP isn't active yet
+                Timer {
+                    interval:140;repeat:true;running:inlineBrowserPane.visible && !!assistant.browserOpen && chat.visible && Number(assistant._httpPort||0)<=0
+                    onTriggered:inlineBrowserPane.frameTick++
+                }
+                onVisibleChanged:{
+                    if(visible && assistant.browserOpen){pulseRefresh();browserResizeTimer.restart();}
+                    else stopWaitLoop();
+                }
+                Component.onDestruction:stopWaitLoop()
+                Connections {
+                    target:chat.assistant
+                    ignoreUnknownSignals:true
+                    function onBrowserUpdated(){
+                        if(Number(assistant._httpPort||0)>0){
+                            inlineBrowserPane.applyFrameSeq(Number(assistant.browserFrameSeq||0));
+                            inlineBrowserPane.ensureWaitLoop();
+                        }else{
+                            inlineBrowserPane.pulseRefresh();
+                        }
+                    }
+                    function onBrowserOpenChanged(){
+                        if(assistant.browserOpen){
+                            inlineBrowserPane.pulseRefresh();
+                            browserResizeTimer.restart();
+                            if(typeof assistant.setBrowserZoom==="function")assistant.setBrowserZoom(Number(assistant.browserZoom||1.0));
+                        }else{
+                            inlineBrowserPane.stopWaitLoop();
+                            slot0.source="";slot1.source="";inlineBrowserPane.shownSeq=0;
+                        }
+                    }
+                }
+                Timer {
+                    id:browserResizeTimer;interval:180;repeat:false
+                    onTriggered:if(assistant.browserOpen && typeof assistant.resizeBrowser==="function" && browserViewportBox.width>=240 && browserViewportBox.height>=200){
+                        assistant.resizeBrowser(browserViewportBox.width, browserViewportBox.height);
+                        inlineBrowserPane.pulseRefresh();
+                    }
+                }
+
+                ColumnLayout {
+                    anchors.fill:parent;spacing:6
+
+                    // Browser Tabs Strip (+ new tab, switch tab, close tab)
+                    RowLayout {
+                        Layout.fillWidth:true;spacing:4
+                        visible:!!assistant.browserOpen
+                        Flickable {
+                            Layout.fillWidth:true;Layout.preferredHeight:26;clip:true
+                            contentWidth:tabsRow.implicitWidth;contentHeight:26
+                            flickableDirection:Flickable.HorizontalFlick;boundsBehavior:Flickable.StopAtBounds
+                            Row {
+                                id:tabsRow;spacing:4
+                                Repeater {
+                                    model:(assistant.browserTabs && assistant.browserTabs.length)?assistant.browserTabs:[]
+                                    delegate:Rectangle {
+                                        required property var modelData
+                                        height:24;width:Math.min(150,Math.max(76,tabTitleTxt.implicitWidth+30));radius:6
+                                        color:modelData.active?"#23242c":"#18181f"
+                                        border.width:1;border.color:modelData.active?chat.gold:chat.edge
+                                        RowLayout {
+                                            anchors.fill:parent;anchors.leftMargin:7;anchors.rightMargin:4;spacing:3
+                                            Text {
+                                                id:tabTitleTxt;Layout.fillWidth:true
+                                                text:String(modelData.title||modelData.url||"Sekme")
+                                                textFormat:Text.PlainText;elide:Text.ElideRight
+                                                color:modelData.active?chat.ink:chat.steel;font.pixelSize:chat.fs(9.5)
+                                            }
+                                            C.AbstractButton {
+                                                implicitWidth:15;implicitHeight:15;hoverEnabled:true
+                                                visible:(assistant.browserTabs||[]).length>1
+                                                onClicked:if(typeof assistant.browserCloseTab==="function")assistant.browserCloseTab(modelData.index)
+                                                background:Rectangle{radius:7.5;color:parent.hovered?Style.fillHover:"transparent"}
+                                                contentItem:Text{text:"×";color:chat.muted;font.pixelSize:chat.fs(10);horizontalAlignment:Text.AlignHCenter;verticalAlignment:Text.AlignVCenter}
+                                            }
+                                        }
+                                        MouseArea {
+                                            anchors.fill:parent;anchors.rightMargin:(assistant.browserTabs||[]).length>1?18:0
+                                            onClicked:if(typeof assistant.browserSwitchTab==="function")assistant.browserSwitchTab(modelData.index)
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                        C.AbstractButton {
+                            objectName:"aiBrowserNewTabBtn"
+                            implicitWidth:24;implicitHeight:24;hoverEnabled:true;Accessible.name:"Yeni sekme aç"
+                            onClicked:if(typeof assistant.browserNewTab==="function")assistant.browserNewTab("")
+                            background:Rectangle{radius:6;color:parent.hovered?Style.fillHover:"#1c1c22";border.width:1;border.color:chat.edge}
+                            contentItem:Text{text:"+";color:chat.gold;font.pixelSize:chat.fs(12);horizontalAlignment:Text.AlignHCenter;verticalAlignment:Text.AlignVCenter}
+                        }
+                    }
+
+                    // Address + Navigation + DPI + Zoom Bar
+                    RowLayout {
+                        Layout.fillWidth:true;spacing:4
+                        IconTap {
+                            implicitWidth:24;implicitHeight:24;text:"Geri";iconName:"back";reducedMotion:rootItem.reduceMotion
+                            onClicked:{assistant.browserNav("back");inlineBrowserPane.pulseRefresh();}
+                        }
+                        IconTap {
+                            implicitWidth:24;implicitHeight:24;text:"İleri";iconName:"back";iconRotation:180;reducedMotion:rootItem.reduceMotion
+                            onClicked:{assistant.browserNav("forward");inlineBrowserPane.pulseRefresh();}
+                        }
+                        IconTap {
+                            implicitWidth:24;implicitHeight:24;text:"Yenile";iconName:"reset";reducedMotion:rootItem.reduceMotion
+                            onClicked:{assistant.browserNav("reload");inlineBrowserPane.pulseRefresh();}
+                        }
+                        Rectangle {
+                            Layout.fillWidth:true;Layout.preferredHeight:28;radius:Style.radiusField;clip:true
+                            color:"#1c1c22";border.width:1;border.color:browserUrlInput.activeFocus?chat.gold:chat.edge
+                            C.TextField {
+                                id:browserUrlInput
+                                anchors.fill:parent;anchors.leftMargin:8;anchors.rightMargin:8;clip:true
+                                text:String(assistant.browserUrl || "https://www.google.com")
+                                placeholderText:"Google'da ara veya URL yaz…";placeholderTextColor:chat.muted
+                                color:chat.ink;font.pixelSize:chat.fs(11);background:Item{}
+                                selectByMouse:true
+                                onAccepted:{browserViewportBox.forceActiveFocus();assistant.openBrowser(browserUrlInput.text);inlineBrowserPane.pulseRefresh();}
+                                Connections {
+                                    target:chat.assistant;ignoreUnknownSignals:true
+                                    function onBrowserUrlChanged(){if(!browserUrlInput.activeFocus)browserUrlInput.text=String(assistant.browserUrl || "https://www.google.com");}
+                                }
+                            }
+                        }
+                        C.AbstractButton {
+                            objectName:"aiBrowserDpiBtn"
+                            implicitWidth:36;implicitHeight:24;hoverEnabled:true
+                            Accessible.name:assistant.browserDpi?"DPI koruması açık (ByeDPI / DoH)":"DPI koruması kapalı"
+                            onClicked:if(typeof assistant.toggleBrowserDpi==="function")assistant.toggleBrowserDpi()
+                            background:Rectangle{
+                                radius:6;color:assistant.browserDpi?(parent.hovered?"#29261b":"#1e1d17"):(parent.hovered?Style.fillHover:"#1c1c22")
+                                border.width:1;border.color:assistant.browserDpi?chat.gold:chat.edge
+                            }
+                            contentItem:Text{text:"DPI";color:assistant.browserDpi?chat.gold:chat.muted;font.pixelSize:chat.fs(9.5);font.weight:Font.DemiBold;horizontalAlignment:Text.AlignHCenter;verticalAlignment:Text.AlignVCenter}
+                        }
+                        C.AbstractButton {
+                            implicitWidth:20;implicitHeight:24;hoverEnabled:true;Accessible.name:"Sayfayı küçült"
+                            onClicked:if(typeof assistant.setBrowserZoom==="function"){assistant.setBrowserZoom((Number(assistant.browserZoom||1.0))-0.1);inlineBrowserPane.pulseRefresh();}
+                            background:Rectangle{radius:6;color:parent.hovered?Style.fillHover:"#1c1c22";border.width:1;border.color:chat.edge}
+                            contentItem:Text{text:"−";color:chat.ink;font.pixelSize:chat.fs(11);horizontalAlignment:Text.AlignHCenter;verticalAlignment:Text.AlignVCenter}
+                        }
+                        C.AbstractButton {
+                            implicitWidth:34;implicitHeight:24;hoverEnabled:true;Accessible.name:"Yakınlaştırmayı sıfırla"
+                            onClicked:if(typeof assistant.setBrowserZoom==="function"){assistant.setBrowserZoom(1.0);inlineBrowserPane.pulseRefresh();}
+                            background:Rectangle{radius:6;color:parent.hovered?Style.fillHover:"#1c1c22";border.width:1;border.color:chat.edge}
+                            contentItem:Text{text:Math.round((Number(assistant.browserZoom||1.0))*100)+"%";color:chat.steel;font.pixelSize:chat.fs(9.5);horizontalAlignment:Text.AlignHCenter;verticalAlignment:Text.AlignVCenter}
+                        }
+                        C.AbstractButton {
+                            implicitWidth:20;implicitHeight:24;hoverEnabled:true;Accessible.name:"Sayfayı büyüt"
+                            onClicked:if(typeof assistant.setBrowserZoom==="function"){assistant.setBrowserZoom((Number(assistant.browserZoom||1.0))+0.1);inlineBrowserPane.pulseRefresh();}
+                            background:Rectangle{radius:6;color:parent.hovered?Style.fillHover:"#1c1c22";border.width:1;border.color:chat.edge}
+                            contentItem:Text{text:"+";color:chat.ink;font.pixelSize:chat.fs(11);horizontalAlignment:Text.AlignHCenter;verticalAlignment:Text.AlignVCenter}
+                        }
+                    }
+
+                    // Flicker-free double-buffered viewport with accurate mouse & wheel delivery
+                    Rectangle {
+                        id:browserViewportBox
+                        Layout.fillWidth:true;Layout.fillHeight:true
+                        radius:Style.radiusField;color:"#0d0d11";clip:true
+                        border.width:1;border.color:browserViewportBox.activeFocus?chat.gold:chat.edge
+                        focus:true
+                        onWidthChanged:if(inlineBrowserPane.visible && assistant.browserOpen)browserResizeTimer.restart()
+                        onHeightChanged:if(inlineBrowserPane.visible && assistant.browserOpen)browserResizeTimer.restart()
+
+                        function normPoint(px,py){
+                            const activeImg=inlineBrowserPane.activeSlot===0?slot0:slot1;
+                            const pw=(activeImg.paintedWidth>10)?activeImg.paintedWidth:width;
+                            const ph=(activeImg.paintedHeight>10)?activeImg.paintedHeight:height;
+                            const ox=(width-pw)/2;const oy=(height-ph)/2;
+                            return {nx:Math.max(0,Math.min(1,(px-ox)/pw)), ny:Math.max(0,Math.min(1,(py-oy)/ph))};
+                        }
+
+                        Image {
+                            id:slot0
+                            anchors.fill:parent;anchors.margins:2
+                            fillMode:Image.PreserveAspectFit;smooth:true;cache:true;asynchronous:true
+                            z:inlineBrowserPane.activeSlot===0?2:1
+                            visible:status===Image.Ready && (inlineBrowserPane.activeSlot===0 || slot1.status!==Image.Ready)
+                            onStatusChanged:if(status===Image.Ready && source!=="" && inlineBrowserPane.activeSlot!==0)inlineBrowserPane.activeSlot=0
+                        }
+                        Image {
+                            id:slot1
+                            anchors.fill:parent;anchors.margins:2
+                            fillMode:Image.PreserveAspectFit;smooth:true;cache:true;asynchronous:true
+                            z:inlineBrowserPane.activeSlot===1?2:1
+                            visible:status===Image.Ready && (inlineBrowserPane.activeSlot===1 || slot0.status!==Image.Ready)
+                            onStatusChanged:if(status===Image.Ready && source!=="" && inlineBrowserPane.activeSlot!==1)inlineBrowserPane.activeSlot=1
+                        }
+                        // Fallback single-file view only when HTTP loopback hasn't connected yet
+                        Image {
+                            id:fallbackView
+                            anchors.fill:parent;anchors.margins:2
+                            fillMode:Image.PreserveAspectFit;smooth:true;cache:false;asynchronous:false
+                            visible:slot0.status!==Image.Ready && slot1.status!==Image.Ready && Number(assistant._httpPort||0)<=0 && !!assistant.browserFramePath
+                            source:(visible && assistant.browserFramePath)?("file://"+assistant.browserFramePath+"?t="+inlineBrowserPane.frameTick):""
+                        }
+
+                        MouseArea {
+                            id:browserMouseArea
+                            anchors.fill:parent
+                            acceptedButtons:Qt.LeftButton | Qt.BackButton | Qt.ForwardButton
+                            onClicked:function(mouse){
+                                browserViewportBox.forceActiveFocus();
+                                if(mouse.button===Qt.BackButton){assistant.browserNav("back");return;}
+                                if(mouse.button===Qt.ForwardButton){assistant.browserNav("forward");return;}
+                                const c=browserViewportBox.normPoint(mouse.x,mouse.y);
+                                assistant.browserMouseClick(c.nx,c.ny);
                                 inlineBrowserPane.pulseRefresh();
                             }
                         }
-                    }
-                    WheelHandler {
-                        onWheel:function(event){
-                            if((event.modifiers & Qt.ControlModifier) && typeof assistant.setBrowserZoom==="function"){
-                                const dz=event.angleDelta.y>0?0.1:-0.1;
-                                assistant.setBrowserZoom((Number(assistant.browserZoom||1.0))+dz);
-                            }else{
-                                assistant.browserWheel(event.angleDelta.y);
+                        WheelHandler {
+                            objectName:"aiBrowserWheelHandler"
+                            target:null
+                            acceptedDevices:PointerDevice.Mouse | PointerDevice.TouchPad
+                            enabled:inlineBrowserPane.visible && !!assistant.browserOpen
+                            onWheel:function(event){
+                                const hasPx=event.pixelDelta && (Math.abs(event.pixelDelta.y)>0 || Math.abs(event.pixelDelta.x)>0);
+                                const dy=hasPx?event.pixelDelta.y:(event.angleDelta?event.angleDelta.y*0.85:0);
+                                const dx=hasPx?event.pixelDelta.x:(event.angleDelta?event.angleDelta.x*0.85:0);
+                                if((event.modifiers & Qt.ControlModifier) && typeof assistant.setBrowserZoom==="function"){
+                                    const dz=dy>0?0.1:-0.1;
+                                    assistant.setBrowserZoom((Number(assistant.browserZoom||1.0))+dz);
+                                }else if(Math.abs(dy)>0 || Math.abs(dx)>0){
+                                    const px=(typeof event.x==="number")?event.x:(browserViewportBox.width/2);
+                                    const py=(typeof event.y==="number")?event.y:(browserViewportBox.height/2);
+                                    const c=browserViewportBox.normPoint(px,py);
+                                    assistant.browserWheel(dy,dx,c.nx,c.ny);
+                                }
+                                event.accepted=true;
                             }
-                            inlineBrowserPane.pulseRefresh();
+                        }
+                        Keys.onPressed:function(event){
+                            if(event.key===Qt.Key_Return || event.key===Qt.Key_Enter || event.key===Qt.Key_Backspace || event.key===Qt.Key_Tab || event.key===Qt.Key_Escape || event.text){
+                                assistant.browserKey(event.text||"", event.key);
+                                inlineBrowserPane.pulseRefresh();
+                                event.accepted=true;
+                            }
                         }
                     }
-                    Keys.onPressed:function(event){
-                        if(event.key===Qt.Key_Return || event.key===Qt.Key_Enter || event.key===Qt.Key_Backspace || event.key===Qt.Key_Tab || event.key===Qt.Key_Escape || event.text){
-                            assistant.browserKey(event.text||"", event.key);
-                            inlineBrowserPane.pulseRefresh();
-                            event.accepted=true;
+                }
+            }
+
+            // 2) Embedded PTY Terminal (keeps objectNames aiInlineTerminalPane/Input/Output for UI tests)
+            Rectangle {
+                id:inlineTermPane
+                objectName:"aiInlineTerminalPane"
+                visible:chat.activeSideTab==="terminal"
+                Layout.fillWidth:true;Layout.fillHeight:true
+                radius:Style.radiusField;color:"#0e0e12"
+                border.width:1;border.color:termInput.activeFocus?chat.gold:chat.edge
+                property var cmdHistory:[]
+                property int histIndex:-1
+
+                ColumnLayout {
+                    anchors.fill:parent;anchors.margins:8;spacing:6
+                    RowLayout {
+                        Layout.fillWidth:true;spacing:6
+                        IslandIcon {Layout.preferredWidth:14;Layout.preferredHeight:14;iconName:"terminal";tint:chat.gold}
+                        Text {
+                            Layout.fillWidth:true;elide:Text.ElideMiddle;textFormat:Text.PlainText
+                            text:I18n.t(rootItem,"ai.terminal_title")+(inlineTerm.cwd?(" · "+inlineTerm.cwd.split("/").pop()):"")
+                            color:chat.ink;font.pixelSize:chat.fs(11);font.weight:Font.DemiBold
+                        }
+                        IconTap {
+                            implicitWidth:24;implicitHeight:24
+                            text:I18n.t(rootItem,"ai.terminal_interrupt");iconName:"close";reducedMotion:rootItem.reduceMotion
+                            enabled:inlineTerm.running
+                            onClicked:{inlineTerm.sendInterrupt();termInput.forceActiveFocus();}
+                        }
+                        IconTap {
+                            implicitWidth:24;implicitHeight:24
+                            text:I18n.t(rootItem,"ai.terminal_clear");iconName:"trash";reducedMotion:rootItem.reduceMotion
+                            onClicked:{inlineTerm.clear();termInput.forceActiveFocus();}
+                        }
+                        IconTap {
+                            objectName:"aiInlineTerminalCloseBtn"
+                            implicitWidth:24;implicitHeight:24
+                            text:I18n.t(rootItem,"common.close");iconName:"go-previous";reducedMotion:rootItem.reduceMotion
+                            onClicked:{if(chat.terminalOpen)chat.toggleInlineTerminal();entry.forceActiveFocus();}
+                        }
+                    }
+
+                    Flickable {
+                        id:termScroll
+                        Layout.fillWidth:true;Layout.fillHeight:true
+                        clip:true;contentWidth:width;contentHeight:termOutText.implicitHeight
+                        boundsBehavior:Flickable.StopAtBounds;flickableDirection:Flickable.VerticalFlick
+                        TextEdit {
+                            id:termOutText
+                            objectName:"aiInlineTerminalOutput"
+                            width:termScroll.width
+                            readOnly:true;selectByMouse:true;wrapMode:TextEdit.WrapAnywhere
+                            text:inlineTerm.outputText
+                            textFormat:TextEdit.PlainText
+                            color:"#d9dde4"
+                            selectionColor:Style.fillPress;selectedTextColor:chat.ink
+                            font.family:Style.fontMono;font.pixelSize:chat.fs(10.5)
+                        }
+                    }
+
+                    Rectangle {
+                        Layout.fillWidth:true;Layout.preferredHeight:32;radius:8
+                        color:chat.panel;border.width:1;border.color:termInput.activeFocus?chat.gold:chat.edge
+                        RowLayout {
+                            anchors.fill:parent;anchors.leftMargin:8;anchors.rightMargin:6;spacing:4
+                            Text {text:"$";color:chat.gold;font.family:Style.fontMono;font.pixelSize:chat.fs(11);font.weight:Font.DemiBold}
+                            C.TextField {
+                                id:termInput
+                                objectName:"aiInlineTerminalInput"
+                                Layout.fillWidth:true
+                                placeholderText:I18n.t(rootItem,"ai.terminal_placeholder");placeholderTextColor:chat.muted
+                                color:chat.ink;selectionColor:Style.fillPress;selectedTextColor:chat.ink
+                                font.family:Style.fontMono;font.pixelSize:chat.fs(11);background:Item{}
+                                selectByMouse:true
+                                onAccepted:{
+                                    const c=termInput.text;
+                                    if(c.trim()){
+                                        const nxt=inlineTermPane.cmdHistory.slice(-40);
+                                        if(!nxt.length || nxt[nxt.length-1]!==c)nxt.push(c);
+                                        inlineTermPane.cmdHistory=nxt;
+                                    }
+                                    inlineTermPane.histIndex=-1;
+                                    if(!inlineTerm.running){
+                                        const rdir=(assistant && assistant.fileRoots && assistant.fileRoots.length)?String(assistant.fileRoots[0]):"";
+                                        inlineTerm.start(rdir);
+                                    }
+                                    inlineTerm.sendCommand(c);
+                                    termInput.clear();
+                                }
+                                Keys.onPressed:function(ev){
+                                    if((ev.modifiers & Qt.ControlModifier) && ev.key===Qt.Key_C){inlineTerm.sendInterrupt();ev.accepted=true;return;}
+                                    if((ev.modifiers & Qt.ControlModifier) && ev.key===Qt.Key_L){inlineTerm.clear();ev.accepted=true;return;}
+                                    if(ev.key===Qt.Key_Up && inlineTermPane.cmdHistory.length>0){
+                                        const nextIdx=inlineTermPane.histIndex<0?inlineTermPane.cmdHistory.length-1:Math.max(0,inlineTermPane.histIndex-1);
+                                        inlineTermPane.histIndex=nextIdx;
+                                        termInput.text=inlineTermPane.cmdHistory[nextIdx]||"";
+                                        termInput.cursorPosition=termInput.length;
+                                        ev.accepted=true;
+                                    }else if(ev.key===Qt.Key_Down && inlineTermPane.histIndex>=0){
+                                        const nextIdx=inlineTermPane.histIndex+1;
+                                        if(nextIdx>=inlineTermPane.cmdHistory.length){
+                                            inlineTermPane.histIndex=-1;
+                                            termInput.clear();
+                                        }else{
+                                            inlineTermPane.histIndex=nextIdx;
+                                            termInput.text=inlineTermPane.cmdHistory[nextIdx]||"";
+                                            termInput.cursorPosition=termInput.length;
+                                        }
+                                        ev.accepted=true;
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+
+            // 3) Inline File Explorer (browses authorized fileRoots via sandboxed files tool + previews files)
+            Item {
+                id:inlineFilesPane
+                objectName:"aiInlineFilesPane"
+                visible:chat.activeSideTab==="files"
+                Layout.fillWidth:true;Layout.fillHeight:true
+                property string currentPath:""
+                property var entries:[]
+                property string previewPath:""
+                property string previewText:""
+                property string loadErr:""
+                Native.LinuxTools {
+                    id:explorerRunner
+                    helper:Qt.resolvedUrl("../code/linux_tools.py")
+                    onChanged:{
+                        if(explorerRunner.busy)return;
+                        if(explorerRunner.error){inlineFilesPane.loadErr=explorerRunner.error;return;}
+                        const d=explorerRunner.data||{};
+                        inlineFilesPane.loadErr="";
+                        if(d.tool==="list"){
+                            inlineFilesPane.currentPath=String(d.path||"");
+                            inlineFilesPane.entries=Array.isArray(d.entries)?d.entries:[];
+                        }else if(d.tool==="read"){
+                            inlineFilesPane.previewPath=String(d.path||"");
+                            inlineFilesPane.previewText=String(d.content||"");
+                        }
+                    }
+                }
+                function openDir(pathStr){
+                    if(!assistant || !assistant.fileRoots || !assistant.fileRoots.length || explorerRunner.busy)return;
+                    previewPath="";previewText="";
+                    explorerRunner.query("files",JSON.stringify({roots:assistant.fileRoots,tool:"list",path:String(pathStr||"")}));
+                }
+                function openFile(pathStr){
+                    if(!assistant || !assistant.fileRoots || !assistant.fileRoots.length || explorerRunner.busy)return;
+                    explorerRunner.query("files",JSON.stringify({roots:assistant.fileRoots,tool:"read",path:String(pathStr||""),offset:0}));
+                }
+                onVisibleChanged:if(visible && assistant && assistant.fileRoots && assistant.fileRoots.length)openDir(currentPath)
+
+                ColumnLayout {
+                    anchors.fill:parent;spacing:6
+                    Column {
+                        visible:!(assistant && assistant.fileRoots && assistant.fileRoots.length)
+                        Layout.fillWidth:true;Layout.alignment:Qt.AlignVCenter;spacing:10
+                        Text {
+                            width:parent.width;horizontalAlignment:Text.AlignHCenter;wrapMode:Text.Wrap
+                            text:"Dosya Gezgini için önce klasör erişimini aç.";color:chat.steel;font.pixelSize:chat.fs(12)
+                        }
+                        NotchPillButton {
+                            anchors.horizontalCenter:parent.horizontalCenter
+                            textScale:rootItem.setting("fontScale",115);reducedMotion:rootItem.reduceMotion
+                            text:I18n.t(rootItem,"ai.open_folders")
+                            onClicked:{assistant.quickEnableFoldersRequested();Qt.callLater(function(){inlineFilesPane.openDir("");});}
+                        }
+                    }
+                    RowLayout {
+                        visible:!!(assistant && assistant.fileRoots && assistant.fileRoots.length)
+                        Layout.fillWidth:true;spacing:4
+                        IconTap {
+                            implicitWidth:24;implicitHeight:24;text:"Üst klasör";iconName:"back";reducedMotion:rootItem.reduceMotion
+                            onClicked:{
+                                const cur=inlineFilesPane.currentPath;
+                                const idx=cur.lastIndexOf("/");
+                                inlineFilesPane.openDir(idx>0?cur.slice(0,idx):"");
+                            }
+                        }
+                        Rectangle {
+                            Layout.fillWidth:true;Layout.preferredHeight:26;radius:6;color:"#1c1c22";border.width:1;border.color:chat.edge
+                            Text {
+                                anchors.fill:parent;anchors.leftMargin:8;anchors.rightMargin:8;verticalAlignment:Text.AlignVCenter
+                                elide:Text.ElideLeft;textFormat:Text.PlainText
+                                text:inlineFilesPane.currentPath || (assistant.fileRoots[0]||"")
+                                color:chat.ink;font.pixelSize:chat.fs(10.5)
+                            }
+                        }
+                        IconTap {
+                            implicitWidth:24;implicitHeight:24;text:"Yenile";iconName:"reset";reducedMotion:rootItem.reduceMotion
+                            onClicked:inlineFilesPane.openDir(inlineFilesPane.currentPath)
+                        }
+                    }
+                    Row {
+                        visible:!!(assistant && assistant.fileRoots && assistant.fileRoots.length>1)
+                        Layout.fillWidth:true;spacing:4
+                        Repeater {
+                            model:assistant.fileRoots||[]
+                            delegate:NotchPillButton {
+                                required property string modelData
+                                textScale:rootItem.setting("fontScale",115);reducedMotion:rootItem.reduceMotion
+                                text:modelData.split("/").pop()||modelData
+                                onClicked:inlineFilesPane.openDir(modelData)
+                            }
+                        }
+                    }
+                    Text {visible:!!inlineFilesPane.loadErr;Layout.fillWidth:true;text:inlineFilesPane.loadErr;color:chat.alert;font.pixelSize:chat.fs(10);wrapMode:Text.Wrap}
+                    ListView {
+                        visible:!!(assistant && assistant.fileRoots && assistant.fileRoots.length) && !inlineFilesPane.previewPath
+                        Layout.fillWidth:true;Layout.fillHeight:true;clip:true;spacing:3
+                        boundsBehavior:Flickable.StopAtBounds
+                        model:inlineFilesPane.entries
+                        delegate:Rectangle {
+                            required property var modelData
+                            width:ListView.view.width;height:28;radius:6
+                            color:rowMouse.containsMouse?"#202128":"#17171d"
+                            RowLayout {
+                                anchors.fill:parent;anchors.leftMargin:8;anchors.rightMargin:8;spacing:6
+                                IslandIcon {Layout.preferredWidth:13;Layout.preferredHeight:13;iconName:modelData.folder?"folder":"sparkles";tint:modelData.folder?chat.gold:chat.steel}
+                                Text {Layout.fillWidth:true;text:modelData.name;elide:Text.ElideRight;textFormat:Text.PlainText;color:chat.ink;font.pixelSize:chat.fs(11)}
+                                Text {visible:!modelData.folder;text:modelData.size>1024?(Math.round(modelData.size/1024)+" KB"):(modelData.size+" B");color:chat.muted;font.pixelSize:chat.fs(9.5)}
+                            }
+                            MouseArea {
+                                id:rowMouse;anchors.fill:parent;hoverEnabled:true
+                                onClicked:{
+                                    const base=inlineFilesPane.currentPath;
+                                    const full=base.replace(/\/+$/,"")+"/"+modelData.name;
+                                    if(modelData.folder)inlineFilesPane.openDir(full);
+                                    else inlineFilesPane.openFile(full);
+                                }
+                            }
+                        }
+                    }
+                    ColumnLayout {
+                        visible:!!inlineFilesPane.previewPath
+                        Layout.fillWidth:true;Layout.fillHeight:true;spacing:6
+                        RowLayout {
+                            Layout.fillWidth:true;spacing:6
+                            IconTap {implicitWidth:24;implicitHeight:24;text:"Listeye dön";iconName:"back";reducedMotion:rootItem.reduceMotion;onClicked:{inlineFilesPane.previewPath="";inlineFilesPane.previewText="";}}
+                            Text {Layout.fillWidth:true;text:inlineFilesPane.previewPath.split("/").pop();elide:Text.ElideMiddle;color:chat.gold;font.pixelSize:chat.fs(11);font.weight:Font.DemiBold}
+                            NotchPillButton {
+                                textScale:rootItem.setting("fontScale",115);reducedMotion:rootItem.reduceMotion;text:"Sohbete ekle"
+                                onClicked:{entry.text=(entry.text?entry.text+" ":"")+inlineFilesPane.previewPath+" ";entry.forceActiveFocus();}
+                            }
+                        }
+                        Flickable {
+                            Layout.fillWidth:true;Layout.fillHeight:true;clip:true
+                            contentWidth:width;contentHeight:filePreviewEdit.implicitHeight;boundsBehavior:Flickable.StopAtBounds
+                            TextEdit {
+                                id:filePreviewEdit;width:parent.width;readOnly:true;selectByMouse:true;wrapMode:TextEdit.WrapAnywhere
+                                text:inlineFilesPane.previewText;textFormat:TextEdit.PlainText;color:"#d8dce4"
+                                font.family:Style.fontMono;font.pixelSize:chat.fs(10.5)
+                            }
+                        }
+                    }
+                }
+            }
+
+            // 4) Inline Side Chat (parallel local-model mini-chat that doesn't pollute main thread)
+            Item {
+                id:inlineSideChatPane
+                objectName:"aiInlineSideChatPane"
+                visible:chat.activeSideTab==="sidechat"
+                Layout.fillWidth:true;Layout.fillHeight:true
+                property var sideMessages:[]
+                property bool sideBusy:false
+                function sendSide(){
+                    const q=sideInput.text.trim();
+                    if(!q || sideBusy)return;
+                    sideInput.clear();
+                    const next=sideMessages.concat([{role:"user",content:q}]);
+                    sideMessages=next;sideBusy=true;
+                    assistant.askQuickSide(q,next.slice(0,-1),function(ans,_ok){
+                        inlineSideChatPane.sideBusy=false;
+                        inlineSideChatPane.sideMessages=inlineSideChatPane.sideMessages.concat([{role:"assistant",content:ans}]);
+                        Qt.callLater(function(){if(sideScroll.contentHeight>sideScroll.height)sideScroll.contentY=sideScroll.contentHeight-sideScroll.height;});
+                    });
+                }
+
+                ColumnLayout {
+                    anchors.fill:parent;spacing:6
+                    RowLayout {
+                        Layout.fillWidth:true;spacing:6
+                        Text {Layout.fillWidth:true;text:"Hızlı Yan Sohbet ("+(assistant.model||"Yerel")+")";elide:Text.ElideRight;color:chat.steel;font.pixelSize:chat.fs(10.5)}
+                        IconTap {implicitWidth:24;implicitHeight:24;text:"Temizle";iconName:"trash";reducedMotion:rootItem.reduceMotion;enabled:!inlineSideChatPane.sideBusy && inlineSideChatPane.sideMessages.length>0;onClicked:inlineSideChatPane.sideMessages=[]}
+                    }
+                    Flickable {
+                        id:sideScroll
+                        Layout.fillWidth:true;Layout.fillHeight:true;clip:true
+                        contentWidth:width;contentHeight:sideCol.implicitHeight;boundsBehavior:Flickable.StopAtBounds
+                        Column {
+                            id:sideCol;width:sideScroll.width;spacing:8
+                            Text {
+                                visible:inlineSideChatPane.sideMessages.length===0
+                                width:parent.width;wrapMode:Text.Wrap;color:chat.muted;font.pixelSize:chat.fs(11)
+                                text:"Ana sohbet bağlamını bozmadan hızlı sorular sorabilir, not veya taslak hazırlatabilirsin."
+                            }
+                            Repeater {
+                                model:inlineSideChatPane.sideMessages
+                                delegate:Rectangle {
+                                    required property var modelData
+                                    readonly property bool isMe:modelData.role==="user"
+                                    width:Math.min(sideCol.width-8,sideMsgTxt.implicitWidth+20)
+                                    height:sideMsgTxt.implicitHeight+14
+                                    x:isMe?sideCol.width-width:0
+                                    radius:10;color:isMe?chat.smoke:"#1a1b22"
+                                    border.width:1;border.color:isMe?Style.solidEdge:"transparent"
+                                    TextEdit {
+                                        id:sideMsgTxt;x:10;y:7
+                                        width:Math.min(sideCol.width-28,implicitWidth)
+                                        readOnly:true;selectByMouse:true;wrapMode:TextEdit.Wrap
+                                        text:modelData.content;textFormat:TextEdit.PlainText;color:chat.ink;font.pixelSize:chat.fs(11.5)
+                                    }
+                                }
+                            }
+                            Text {visible:inlineSideChatPane.sideBusy;text:"Yanıtlanıyor…";color:chat.gold;font.pixelSize:chat.fs(10.5)}
+                        }
+                    }
+                    Rectangle {
+                        Layout.fillWidth:true;Layout.preferredHeight:34;radius:8
+                        color:chat.panel;border.width:1;border.color:sideInput.activeFocus?chat.gold:chat.edge
+                        RowLayout {
+                            anchors.fill:parent;anchors.leftMargin:8;anchors.rightMargin:4;spacing:4
+                            C.TextField {
+                                id:sideInput;objectName:"aiSideChatInput";Layout.fillWidth:true
+                                placeholderText:"Yan sohbette sor…";placeholderTextColor:chat.muted
+                                color:chat.ink;font.pixelSize:chat.fs(11.5);background:Item{}
+                                enabled:!inlineSideChatPane.sideBusy;selectByMouse:true;onAccepted:inlineSideChatPane.sendSide()
+                            }
+                            IconTap {implicitWidth:26;implicitHeight:26;text:"Gönder";iconName:"back";iconRotation:180;reducedMotion:rootItem.reduceMotion;enabled:!inlineSideChatPane.sideBusy && !!sideInput.text.trim();onClicked:inlineSideChatPane.sendSide()}
                         }
                     }
                 }

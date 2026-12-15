@@ -666,6 +666,21 @@ PlasmoidItem {
     property string reopenLastGroupId: ""
     property int reopenLastTabId: -1
     property bool assistantTerminalOpen: false
+    property string assistantSideMode: ""
+    onAssistantTerminalOpenChanged: {
+        if (assistantTerminalOpen) {
+            if (assistantSideMode !== "terminal") assistantSideMode = "terminal";
+        } else if (assistantSideMode === "terminal") {
+            assistantSideMode = "";
+        }
+    }
+    onAssistantSideModeChanged: {
+        if (assistantSideMode === "terminal") {
+            if (!assistantTerminalOpen) assistantTerminalOpen = true;
+        } else if (assistantTerminalOpen) {
+            assistantTerminalOpen = false;
+        }
+    }
     Loader {
         id: gameReplayLoader
         active: false
