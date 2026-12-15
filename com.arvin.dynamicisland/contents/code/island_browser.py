@@ -49,7 +49,7 @@ JSON.stringify((() => {
     return low === 'erişilebilirlik yardımı' || low === 'oturum açın' || low === 'google uygulamaları' || low === 'temizle' || low === 'harf çevirme aracı' || low === 'sesle arama yapın' || low === 'görselle arama';
   };
   let nextId = 1;
-  const addEl = (el, customLabel) => {
+  const addEl = (el, customLabel, customSite) => {
     if (!el || items.length >= 22) return;
     const r = el.getBoundingClientRect();
     if (r.width <= 0 || r.height <= 0) return;
@@ -57,28 +57,34 @@ JSON.stringify((() => {
     const label = (customLabel || el.innerText || el.getAttribute('aria-label') || el.getAttribute('placeholder') || el.getAttribute('value') || el.getAttribute('title') || el.getAttribute('name') || '').replace(/\s+/g, ' ').trim().slice(0, 90);
     if (!label && tag !== 'input' && tag !== 'textarea') return;
     if (isNavBoilerplate(el, label)) return;
-    const href = tag === 'a' ? (el.href || '').slice(0, 140) : '';
-    const key = tag + '|' + label + '|' + href;
+    const rawHref = tag === 'a' ? (el.href || '').slice(0, 140) : '';
+    const site = (customSite || '').replace(/\s+/g, ' ').trim().slice(0, 80);
+    const key = tag + '|' + label + '|' + (site || rawHref);
     if (seen.has(key)) return;
     seen.add(key);
     const idVal = String(nextId++);
     el.setAttribute('data-island-id', idVal);
-    items.push({
+    const entry = {
       tag,
       label,
       selector: '[data-island-id="' + idVal + '"]',
-      href
-    });
+      href: rawHref
+    };
+    if (site) entry.site = site;
+    items.push(entry);
   };
   // 1) Primary inputs first
   for (const inp of document.querySelectorAll('textarea[name="q"], input[name="q"], input[name="search_query"], input[type="search"], input[type="text"], textarea')) {
     if (items.length >= 2) break;
     addEl(inp);
   }
-  // 2) Google / YouTube / article result links (prioritize real links with headings or content region)
+  // 2) Google / YouTube / article result links (prioritize real links with headings + visible <cite> domain)
   for (const h3 of document.querySelectorAll('#rso h3, #search h3, main h3')) {
     const a = h3.closest('a[href]');
-    if (a) addEl(a, h3.innerText);
+    if (!a) continue;
+    const box = a.closest('.MjjYud, .g, [data-hveid]') || a.parentElement;
+    const cite = box ? box.querySelector('cite') : null;
+    addEl(a, h3.innerText, cite ? cite.innerText : '');
   }
   for (const a of document.querySelectorAll('#contents a#video-title, #rso a[href], #search a[href], main a[href], article a[href]')) {
     if (a.closest('[role="navigation"]')) continue;
@@ -420,10 +426,27 @@ class IslandBrowserEngine:
             def _on_click(data):
                 self.mark_dirty(1.5)
                 if data.get("ok"):
-                    def _finish_click():
+                    finished = [False]
+                    start_url = self.view.url().toString()
+
+                    def _finish_click(_loaded=None):
+                        if finished[0]:
+                            return
+                        finished[0] = True
                         self.grab_frame(force=True)
                         done_cb(self._state_payload(data))
-                    QTimer.singleShot(850, _finish_click)
+
+                    if data.get("href"):
+                        engine_ref = self
+
+                        class _ClickWaiter:
+                            def set(self):
+                                if engine_ref.view.url().toString() != start_url or not engine_ref._loading:
+                                    _finish_click(True)
+                        self._load_waiters.append((_ClickWaiter(), {}))
+                        QTimer.singleShot(2200, lambda: _finish_click(None))
+                    else:
+                        QTimer.singleShot(450, lambda: _finish_click(None))
                 else:
                     done_cb(data)
             self._run_js(js, _on_click)
