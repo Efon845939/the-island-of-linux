@@ -1,20 +1,21 @@
 <p align="center">
   <picture>
     <source media="(prefers-color-scheme: dark)" srcset="docs/assets/readme/logo-dark.svg">
-    <img src="docs/assets/readme/logo.svg" width="210" alt="The Island of Linux logo">
+    <img src="docs/assets/readme/logo.svg" width="220" alt="The Island of Linux logo">
   </picture>
 </p>
 
 <h1 align="center">The Island of Linux</h1>
 
 <p align="center">
-  One top-panel Dynamic Island doing the job of a dozen Linux desktop tools.<br>
+  One top-panel Dynamic Island and floating Dynamic Dock doing the job of a dozen Linux desktop tools.<br>
   Native KDE Plasma 6 glass, hardware Safelock, local AI &amp; modular controls.
 </p>
 
 <p align="center">
   <a href="#install">Install</a> ·
   <a href="#everything-it-does">Features</a> ·
+  <a href="#dynamic-dock">Dock</a> ·
   <a href="#private-by-default">Privacy</a> ·
   <a href="CHANGELOG.md">Changelog</a> ·
   <a href="docs/TROUBLESHOOTING.md">Troubleshooting</a> ·
@@ -31,10 +32,10 @@
 </p>
 
 <p align="center">
-  <img src="docs/assets/readme/panel-home.png" width="214" alt="Always-present icon-only Control Center sidebar with hairline divider, 6 icon toggles (DND, Game, Keep Awake, Mic Mute, Record, Screenshot), and borderless cards">
+  <img src="docs/assets/readme/panel-home.png" width="214" alt="Control Center Home with icon toggles (DND, Game, Keep Awake, Mic Mute, Record, Screenshot) and compact media bar">
   <img src="docs/assets/readme/panel-cc-network.png" width="214" alt="Control Center Network and Power group with Wi-Fi, Bluetooth, segmented Power Profile, telemetry, and Speedtest">
-  <img src="docs/assets/readme/panel-weather.png" width="214" alt="Direct 5-day Weather view opened inside the unified persistent sidebar frame">
-  <img src="docs/assets/readme/panel-calendar.png" width="206" alt="Expanded two-pane borderless Calendar Island with interactive monthly grid and upcoming agenda">
+  <img src="docs/assets/readme/panel-weather.png" width="214" alt="Interactive 5-day Weather view opened inside the unified sidebar frame">
+  <img src="docs/assets/readme/panel-calendar.png" width="206" alt="Expanded two-pane Calendar Island with interactive monthly grid and upcoming agenda">
 </p>
 
 <p align="center">
@@ -43,11 +44,11 @@
   <img src="docs/assets/readme/panel-game.png" width="268" alt="Game Mode panel showing FPS, CPU and GPU thermals, VRAM, and masked server region">
 </p>
 
-Per-app PipeWire volume mixing, a hardware-level system Safelock, Gaming HUD telemetry, interactive voice &amp; chat controls, clipboard history, an instant XDG launcher, location-aware weather, and a local AI workspace — behind one Wayland glass pill with **zero account, zero analytics, and zero telemetry**.
+Per-app PipeWire volume mixing, a floating glass Dock with right-click per-app mute, a hardware-level system Safelock, Gaming HUD telemetry, interactive voice &amp; chat controls, clipboard history, an instant XDG launcher, location-aware weather, and a local AI workspace with an inline browser — behind one Wayland glass pill with **zero account, zero analytics, and zero telemetry**.
 
 ## Customize and toggle everything
 
-Start with the full toolkit or turn individual modules on and off without touching config files. Pull down with a **3-finger touchpad swipe** for the **always-present icon-only Noctalia-inspired concentric glass Control Center sidebar** and fit-to-content Home with quick icon toggles (**DND**, **Game Mode**, **Keep Awake**, **Mic Mute**, **Screen Record**, **Screenshot**), swipe **left or right with 3 fingers** seamlessly between Controls, Network &amp; Power (with one-click **Lock** and **Display Off** session controls), Display &amp; Lighting (**Dark/Light Mode**, **Night Shift**, and live **Open-Window Brightness** with one-click **Reset 100%**), Media (with live playing waveform indicator plus quick **Lyrics** &amp; **Up Next** pills), Mixer, Weather, Calendar, AI, and Quick Tools, hover over the Calendar pill for a two-pane **Calendar Island** with a monthly grid, or switch live between **English** (default), **Auto (System)**, and **10 languages** (`EN`, `TR`, `ES`, `FR`, `DE`, `PT`, `RU`, `ZH`, `JA`, `KO`).
+Start with the full toolkit or turn individual modules on and off without touching config files. Pull down with a **3-finger touchpad swipe** for the Control Center and fit-to-content Home with quick icon toggles (**DND**, **Game Mode**, **Keep Awake**, **Mic Mute**, **Screen Record**, **Screenshot**), swipe **left or right with 3 fingers** seamlessly between Controls, Network &amp; Power (with one-click **Lock** and **Display Off** session controls), Display &amp; Lighting (**Dark/Light Mode**, **Night Shift**, and live **Open-Window Brightness** with one-click **Reset 100%**), Media (with live waveform indicator plus **Lyrics** &amp; **Up Next**), Mixer, Weather, Calendar, AI, and Quick Tools, hover over the Calendar pill for a two-pane **Calendar Island**, or switch live between **English** (default), **Auto (System)**, and **10 languages** (`EN`, `TR`, `ES`, `FR`, `DE`, `PT`, `RU`, `ZH`, `JA`, `KO`).
 
 <p align="center">
   <img src="docs/assets/readme/pills-strip.png" width="760" alt="Compact dynamic pills for idle clock, active media, Discord call controls, and live game telemetry">
@@ -55,11 +56,26 @@ Start with the full toolkit or turn individual modules on and off without touchi
 
 ## Everything it does
 
+### Dynamic Dock
+
+- **Floating OLED glass dock (`com.arvin.dynamicdock`).** Matches the Dynamic Island surface with native Wayland blur, hairline divider between pinned and running apps, spring hover motion, dodge-windows, and auto-hide.
+- **Right-click per-app mute toggle.** Right-click any app playing audio and toggle **Mute App / Unmute App** directly in its popover menu via `PA.SinkInputModel` — zero extra mixer window needed.
+- **Live window previews &amp; grouped switcher.** Hover over running apps for live thumbnails, switch across grouped windows, toggle **Always on Top**, open a new window, pin/unpin, or close cleanly.
+
+<p align="center">
+  <img src="docs/assets/readme/dock-preview.png" width="660" alt="Floating glass Dynamic Dock with right-click popover menu showing Always on Top, Mute App toggle, New Window, and Remove from Dock">
+</p>
+
 ### Sound
 
 - **Per-app PipeWire mixer.** Adjust volume per running app cleanly, boost quiet streams up to 200%, mute individually, or switch default sinks without extra audio drivers.
 - **Per-stream output routing.** Route Spotify through studio speakers while Discord stays on your headphones.
-- **Inline media player &amp; lyrics.** Control Spotify, Firefox/Zen, or any MPRIS player with album artwork, lyrics, Up Next queues, and optional localhost browser timeline sync (`127.0.0.1:8974`). Non-live streaming VODs (such as Disney+, Netflix, and Prime Video) display clean elapsed time or `—` instead of bogus live badges.
+- **Inline media player &amp; lyrics.** Control Spotify, Firefox/Zen, or any MPRIS player with album artwork, lyrics, Up Next queues, and optional localhost browser timeline sync (`127.0.0.1:8974`). Non-live streaming VODs display clean elapsed time or `—` instead of bogus live badges.
+
+### Network &amp; Wi-Fi diagnostics
+
+- **Real reachability verification.** Combines NetworkManager state with a fast TCP + DNS probe (`1.1.1.1:443` and DNS lookup) so slow/blocked connectivity check servers do not trigger false "no internet" alerts when internet actually works.
+- **Per-network status &amp; expandable details.** Shows real connection status and failure reasons (DNS, gateway, DHCP/IP, captive portal, weak signal) directly under each network row. Click any connected row to expand interface, security, signal, IP/gateway/DNS details and a theme-matched **Disconnect** button.
 
 ### Know what your Linux PC is doing
 
@@ -79,19 +95,20 @@ Start with the full toolkit or turn individual modules on and off without touchi
 
 ### Everyday tools, weather &amp; Game Mode
 
-- **Location-aware interactive 5-day weather.** Automatically resolves your city via HTTPS GeoIP (`ipwho.is` → `get.geojs.io` → timezone fallback) or custom city override in settings; click any forecast day card to inspect its detailed temperature, feels-like, min/max, humidity, wind, and precipitation chance.
-- **Gaming HUD &amp; stream-safe IP privacy.** Auto-detects Steam, Proton, Wine, LUTRIS, and GameMode sessions with split FPS, frame times, CPU/GPU thermals, VRAM bars, quick power profile switches, and **masked server IPs by default** (`showGameServerIp = false`).
+- **Location-aware interactive 5-day weather.** Automatically resolves your city via HTTPS GeoIP (`ipwho.is` → `get.geojs.io` → timezone fallback) or custom city override in settings; click any forecast day card to inspect detailed conditions.
+- **Gaming HUD &amp; stream-safe IP privacy.** Auto-detects Steam, Proton, Wine, Lutris, and GameMode sessions with split FPS, frame times, CPU/GPU thermals, VRAM bars, quick power profile switches, and **masked server IPs by default** (`showGameServerIp = false`).
 - **Instant XDG launcher &amp; clipboard history.** Search apps with keyboard navigation and filter clipboard text/images locally.
 
 <p align="center">
   <img src="docs/assets/readme/panel-media.png" width="268" alt="Expanded Media card with artwork, timeline scrubbing, lyrics and Up Next queue">
-  <img src="docs/assets/readme/panel-weather.png" width="268" alt="Location-aware Open-Meteo Weather card with 5 interactive daily forecast tiles">
+  <img src="docs/assets/readme/panel-wifi.png" width="268" alt="Wi-Fi menu with expandable active network details, theme-matched Disconnect button, and per-row DNS diagnostic">
   <img src="docs/assets/readme/panel-apps.png" width="268" alt="Instant XDG application launcher grid with live search filter">
 </p>
 
-### Local AI assistant
+### Local AI assistant &amp; inline browser
 
-- **Runs against your local LLM servers.** Connects to Ollama (`11434`), `llama.cpp` (`8080`), LM Studio (`1234`), or Jan (`1337`) on `localhost` with screen capture attachments and chat history.
+- **Runs against your local LLM servers.** Connects to Ollama (`11434`), `llama.cpp` (`8080`), LM Studio (`1234`), or Jan (`1337`) on `localhost` with **Thinking**, **Web**, and **Autonomous** toggles, screen capture attachments, and chat history.
+- **Inline browser &amp; adaptive side panel.** Open tabbed web previews right next to chat with Google search, zoom controls, DPI proxy support, smooth mouse-wheel scrolling, and a slim side panel menu for switching between browser, terminal, side chat, and file explorer.
 - **Sandboxed local file &amp; tool guardrails.** File reads/diffs work only inside explicitly approved folders with `O_NOFOLLOW` traversal checks, secret pattern exclusions (`*.env`, `*key*`, `*token*`), visual diff approval cards, and cloud-model tool blocks (`verify_assistant_security.py`).
 
 <p align="center">
@@ -107,6 +124,12 @@ One-line install (Fedora &amp; Arch — clones, builds `libislandglass.so`, inst
 
 ```bash
 curl -fsSL https://raw.githubusercontent.com/Efon845939/the-island-of-linux/main/install.sh | bash
+```
+
+**Optional Dynamic Dock (`com.arvin.dynamicdock`):**
+
+```bash
+kpackagetool6 -t Plasma/Applet -i com.arvin.dynamicdock
 ```
 
 **NixOS / Home Manager (`flake.nix` &amp; `nixpkgs` RFC 140 recipe):**
@@ -135,7 +158,7 @@ cd the-island-of-linux
 ./install.sh
 ```
 
-Then restart Plasma (or log out/in) and add **Dynamic Island** to your top panel:
+Then restart Plasma (or log out/in) and add **Dynamic Island** (and optionally **Dynamic Dock**) to your panel:
 
 ```bash
 systemctl --user restart plasma-plasmashell.service
