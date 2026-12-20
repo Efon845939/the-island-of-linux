@@ -1,0 +1,22 @@
+{
+  "KPlugin": {
+    "Id": "com.arvin.dynamicdock",
+    "Name": "Dynamic Dock",
+    "Description": "Dynamic Island aesthetic bottom dock with spring hover, SF Pro labels and KWin blur",
+    "Version": "1.0",
+    "License": "GPL-3.0-or-later",
+    "Authors": [
+      {
+        "Name": "Efon & Antigravity"
+      }
+    ],
+    "Category": "Windows and Tasks",
+    "Icon": "preferences-system-windows",
+    "EnabledByDefault": true
+  },
+  "KPackageStructure": "Plasma/Applet",
+  "X-Plasma-API-Minimum-Version": "6.0",
+  "X-Plasma-FormFactors": [
+    "panel"
+  ]
+}

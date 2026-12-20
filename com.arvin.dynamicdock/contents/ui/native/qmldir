@@ -1,0 +1,3 @@
+module native
+plugin dockglass
+classname DockGlassPlugin
